@@ -146,13 +146,13 @@ BASE_URL=https://your-app.example.com ./scripts/smoke-test.sh
 
 Extend `scripts/smoke-test.sh` with your domain-specific endpoints.
 
-## Architecture decisions
+## Documentation
 
-See [`CLAUDE.md`](CLAUDE.md) for detailed documentation of:
-- IOutboxContext pattern and module boundary rules
-- EF Core conventions (named filters, migrations, interceptors)
-- Mapster mapping rules (ProjectTo vs Adapt)
-- CPM conventions (Directory.Packages.props vs Directory.Build.props)
-- JWT security and refresh token rotation
-- Git workflow, conventional commits, and CI/CD gotchas
-- Known gotchas and edge cases
+| Document | Description |
+|----------|-------------|
+| [`docs/architecture.md`](docs/architecture.md) | Architecture overview — layers, module responsibilities, data flows, tech stack |
+| [`docs/workflow.md`](docs/workflow.md) | Developer workflow — setup, adding features, adding modules, releasing |
+| [`docs/module-communication.md`](docs/module-communication.md) | How modules communicate — Outbox vs sync interfaces, examples, forbidden patterns |
+| [`docs/outbox-vs-hangfire.md`](docs/outbox-vs-hangfire.md) | Decision guide — when to use Outbox, Hangfire, or both |
+| [`docs/architecture-misuse.md`](docs/architecture-misuse.md) | What NOT to do — 12 anti-patterns with explanations and the tests that catch them |
+| [`CLAUDE.md`](CLAUDE.md) | AI developer guide — patterns, gotchas, EF rules, CPM, git workflow, CI/CD |

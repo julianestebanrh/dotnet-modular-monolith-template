@@ -1,0 +1,243 @@
+# Architecture Overview
+
+## What is this?
+
+A **Modular Monolith** — a single deployable unit organized as independent modules with strict boundary enforcement. It gives you the simplicity of a monolith (one database, one deployment, no distributed systems overhead) while imposing the discipline of microservices (explicit contracts, no shared state, bounded contexts).
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  API Host (ASP.NET Core 10)                                         │
+│  ┌──────────┐  ┌──────────────┐  ┌───────────────┐  ┌──────────┐  │
+│  │ Identity │  │ Notifications│  │ Administration│  │ Example* │  │
+│  │ Module   │  │ Module       │  │ Module        │  │ Module   │  │
+│  └────┬─────┘  └──────┬───────┘  └───────┬───────┘  └─────┬────┘  │
+│       │               │                  │                 │        │
+│  ─────┼───────────────┼──────────────────┼─────────────────┼─────  │
+│       │         Shared Kernel            │                 │        │
+│  ┌────▼──────────────────────────────────▼─────────────────▼────┐  │
+│  │  Shared/Domain  │  Shared/Application  │  Shared/Contracts   │  │
+│  └───────────────────────────────────────────────────────────────┘  │
+│  ┌──────────────────────────────────────────────────────────────┐   │
+│  │  Shared/Infrastructure (IOutboxContext, BaseModuleDbContext, │   │
+│  │  ProcessOutboxMessagesJob, CleanupOutboxMessagesJob, Redis)  │   │
+│  └──────────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────────┘
+              │                                        │
+         PostgreSQL                                  Redis
+    (one schema per module)                      (cache + idempotency)
+
+* Example module is optional (--ExampleModule false)
+```
+
+---
+
+## Layer Responsibilities
+
+### Shared/Domain
+**What**: Primitives that belong to no single module. Never changes.
+
+| Type | Purpose |
+|------|---------|
+| `Entity<TId>` | Base for all aggregate roots. Holds domain events, equality-by-Id. |
+| `IDomainEvent` / `DomainEvent` | Marker + base record for domain events. |
+| `IHasDomainEvents` | Exposes domain event accumulation (used by interceptor). |
+| `IAuditable` | `CreatedAt` / `UpdatedAt` read-only properties. Set by infrastructure. |
+| `IUserOwned` | `UserId` property. Drives `UserIsolation` query filter. |
+
+**Rule**: Zero EF Core. Zero Application references. Pure C# records and interfaces.
+
+---
+
+### Shared/Application
+**What**: Contracts and building blocks that all modules depend on.
+
+| Type | Purpose |
+|------|---------|
+| `ICommand<T>` / `IQuery<T>` | CQRS marker interfaces. |
+| `ICommandHandler<,>` / `IQueryHandler<,>` | Handler contracts. |
+| `IAuditableCommand` | Marker: commands that trigger the Audit decorator. |
+| `ICurrentUser` | Port — reads identity from HttpContext. Identity implements it. |
+| `ICacheService` | Port — cache abstraction. Infrastructure implements it (Singleton). |
+| `IUserManagementService` | Port — Identity implements, Administration consumes. |
+| `IItemAdminService` | Port — Example implements, Administration consumes. |
+| Decorators | `Logging → Validation → Audit → Handler` pipeline. |
+| `CursorHelper` | Base64 cursor encoding/decoding for pagination. |
+| `PagedResult<T>` | Wrapper for paginated responses. |
+
+**Rule**: No EF Core. No HTTP. Only abstractions and pure logic.
+
+---
+
+### Shared/Infrastructure
+**What**: Technical concerns shared across all modules.
+
+| Component | Purpose |
+|-----------|---------|
+| `IOutboxContext` | Interface ANY DbContext implements to join the Outbox. |
+| `BaseModuleDbContext` | Default base for modules without inheritance constraints. |
+| `ConvertDomainEventsToOutboxMessagesInterceptor` | Drains domain events → `OutboxMessage` rows in the same TX. |
+| `ProcessOutboxMessagesJob` | Hangfire job: dispatches outbox messages to `IEventHandler<T>`. |
+| `CleanupOutboxMessagesJob` | Hangfire job: deletes processed rows older than 7 days. |
+| `RedisCacheService` | `ICacheService` implementation (Singleton). |
+
+---
+
+### Shared/Contracts
+**What**: Cross-module event records. The ONLY types modules share with each other.
+
+```
+Shared/Contracts/Events/
+├── UserRegisteredEvent.cs
+├── PasswordResetRequestedEvent.cs
+├── EmailConfirmationRequestedEvent.cs
+└── ExampleItemCreatedEvent.cs   ← excluded when --ExampleModule false
+```
+
+**Rule**: Only records (immutable). No logic. No module-private types.
+
+---
+
+## Module Responsibilities
+
+### Identity
+Full authentication: Register, Login, Logout, RefreshToken, GetCurrentUser, ForgotPassword, ResetPassword, ConfirmEmail.
+
+- Owns `identity` PostgreSQL schema
+- `IdentityModuleDbContext : IdentityDbContext<ApplicationUser>, IOutboxContext`
+- Implements `ICurrentUser`, `IUserManagementService`
+- Raises `UserRegisteredEvent`, `PasswordResetRequestedEvent`, `EmailConfirmationRequestedEvent` → Outbox
+- Does NOT call `IEmailSender` directly — emails go via Notifications
+
+### Notifications
+Event-driven email delivery. Stateless — no DbContext.
+
+- Consumes Outbox events from Identity via `IEventHandler<T>`
+- Owns module-level `IEmailSender` (never exposed to other modules)
+- Implementations: `SmtpEmailSender` (prod), `FakeEmailSender` (tests)
+
+### Administration
+Cross-module read access with elevated permissions.
+
+- No DbContext — reads via `IUserManagementService` and `IItemAdminService`
+- `GET /api/v1/admin/users` — all users across the system
+- `GET /api/v1/admin/items` — all items bypassing `UserIsolation` filter
+- Demonstrates `IgnoreQueryFilters(["UserIsolation"])` in executable code
+
+### Example *(optional)*
+A reference business slice. Remove when you understand the patterns.
+
+- `Item` entity: CQRS, named filters (UserIsolation + SoftDelete), cursor pagination, fire-and-forget, feature flags, Outbox
+
+---
+
+## Data Flow
+
+### Normal request (user creates an item)
+
+```
+HTTP POST /api/v1/items
+  │
+  ├─ Authentication middleware (validates JWT, populates ICurrentUser)
+  ├─ Rate limiter
+  ├─ Idempotency middleware (checks Redis cache)
+  │
+  └─ CreateItemEndpoint.MapEndpoint()
+       │ injects ICommandHandler<CreateItemCommand, CreateItemResponse>
+       │
+       └─ [Logging decorator]
+            └─ [Validation decorator]  ← runs FluentValidation
+                 └─ [Audit decorator]  ← writes to audit_logs if IAuditableCommand
+                      └─ CreateItemCommandHandler
+                           │  creates Item.Create(name, userId)
+                           │  ↳ raises ItemCreatedDomainEvent (internal)
+                           │  ↳ adds ExampleItemCreatedEvent to outbox
+                           │
+                           └─ SaveChangesAsync()
+                                └─ ConvertDomainEventsToOutboxMessagesInterceptor
+                                     serializes domain events → OutboxMessage rows
+                                     (same database transaction as the Item row)
+```
+
+### Outbox delivery (10 seconds later)
+
+```
+ProcessOutboxMessagesJob (Hangfire, every 10s)
+  │
+  ├─ GetServices<IOutboxContext>()  → [IdentityModuleDbContext, ExampleModuleDbContext]
+  │
+  ├─ FOR EACH context:
+  │    SELECT * FROM outbox_messages
+  │    WHERE processed_on_utc IS NULL
+  │    ORDER BY occurred_on_utc ASC
+  │    FOR UPDATE SKIP LOCKED
+  │    LIMIT 20
+  │
+  └─ FOR EACH message:
+       Type.GetType(message.Type) → resolve IEventHandler<T>
+       handler.HandleAsync(event)
+         └─ ExampleItemCreatedEventHandler: logs "item created"
+       mark processed_on_utc = NOW()
+```
+
+### Cross-module sync read (admin reads all items)
+
+```
+HTTP GET /api/v1/admin/items
+  │
+  └─ GetAllItemsQueryHandler
+       │ injects IItemAdminService
+       │
+       └─ ItemAdminService (in Example module)
+            dbContext.Items
+              .IgnoreQueryFilters(["UserIsolation"])  ← bypass user isolation
+              .AsNoTracking()
+              .Where(i => i.DeletedAt == null)        ← SoftDelete still enforced manually
+              .OrderByDescending(i => i.CreatedAt)
+              .ProjectToType<ItemAdminDto>()
+              .ToListAsync()
+```
+
+---
+
+## Database Layout
+
+Each module owns its own PostgreSQL schema — cross-schema joins are FORBIDDEN.
+
+```
+PostgreSQL
+├── identity schema
+│   ├── asp_net_users
+│   ├── asp_net_roles
+│   ├── asp_net_user_roles
+│   ├── refresh_tokens
+│   └── outbox_messages
+│
+├── example schema
+│   ├── items
+│   └── outbox_messages
+│
+└── shared schema
+    └── audit_logs
+```
+
+---
+
+## Technology Stack
+
+| Layer | Technology | Version |
+|-------|-----------|---------|
+| Runtime | .NET / ASP.NET Core | 10 |
+| ORM | EF Core + Npgsql | 10.0.x |
+| Auth | ASP.NET Identity + JWT Bearer | 10.0.x |
+| Cache | StackExchange.Redis | 2.x |
+| Background jobs | Hangfire + PostgreSQL storage | 1.8.x |
+| Observability | OpenTelemetry + Serilog | 1.15.x |
+| Mapping | Mapster | 10.x |
+| Feature flags | Microsoft.FeatureManagement | 4.x |
+| API docs | Scalar + ASP.NET Core OpenAPI | 2.x / 10.x |
+| Dev orchestration | .NET Aspire | 9.3 |
+| Unit tests | xUnit + NSubstitute + FluentAssertions | — |
+| Integration tests | Testcontainers (pg:17, redis:7) + WAF | — |
+| Architecture tests | NetArchTest.Rules | 1.3.x |
+| Versioning | GitVersion (automatic semver) | 6.x |
+| Git hooks | Husky.Net | 0.9.x |
