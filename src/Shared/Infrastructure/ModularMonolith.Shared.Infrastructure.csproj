@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>ModularMonolith.Shared.Infrastructure</RootNamespace>
+    <AssemblyName>ModularMonolith.Shared.Infrastructure</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Domain\ModularMonolith.Shared.Domain.csproj" />
+    <ProjectReference Include="..\Application\ModularMonolith.Shared.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Hangfire.AspNetCore" />
+    <PackageReference Include="Hangfire.PostgreSql" />
+    <PackageReference Include="StackExchange.Redis" />
+    <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
+    <!-- Force Newtonsoft.Json >= 13.0.4 to override Hangfire's transitive pull (CVE GHSA-5crp-9r3c-p9vr).
+         VersionOverride is intentional — documented deviation from CPM, see CLAUDE.md Section 8. -->
+    <PackageReference Include="Newtonsoft.Json" VersionOverride="13.0.4" />
+  </ItemGroup>
+
+</Project>

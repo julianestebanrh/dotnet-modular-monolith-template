@@ -1,0 +1,61 @@
+name: CI — develop
+
+on:
+  push:
+    branches: [develop]
+
+jobs:
+  ci:
+    name: Test · Version · Pre-release
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout (full history for GitVersion)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # REQUIRED — GitVersion needs full history to compute semver correctly
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.x"
+
+      - name: Restore
+        run: dotnet restore
+        env:
+          CI: "true"
+
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v3
+        with:
+          versionSpec: "6.x"
+
+      - name: Determine version
+        id: gitversion
+        uses: gittools/actions/gitversion/execute@v3
+        with:
+          useConfigFile: true
+
+      - name: Run unit tests
+        run: dotnet test tests/UnitTests/ --no-restore --verbosity minimal
+
+      - name: Run architecture tests
+        run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal
+
+      - name: Run integration tests
+        run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal
+
+      - name: Create pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.gitversion.outputs.fullSemVer }}
+          name: v${{ steps.gitversion.outputs.fullSemVer }}
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            ## Pre-release — develop
+
+            **Version**: `${{ steps.gitversion.outputs.fullSemVer }}`
+            **Commit**: `${{ github.sha }}`
+
+            > Alpha pre-release from develop. Not ready for staging.

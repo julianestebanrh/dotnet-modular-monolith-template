@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>ModularMonolith.Shared.Domain</RootNamespace>
+    <AssemblyName>ModularMonolith.Shared.Domain</AssemblyName>
+  </PropertyGroup>
+
+  <!-- No NuGet dependencies — domain purity. This layer must never reference Infrastructure or Application. -->
+
+</Project>

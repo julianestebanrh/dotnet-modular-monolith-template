@@ -1,0 +1,88 @@
+using System.Reflection;
+using FluentValidation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Application.Decorators;
+
+namespace ModularMonolith.Shared.Application.Extensions;
+
+public static class ServiceCollectionExtensions
+{
+    /// <summary>
+    /// Registers a command handler with the full decorator stack.
+    /// Runtime order (outermost first): Audit → Logging → Validation → Handler
+    /// </summary>
+    public static IServiceCollection AddCommandHandler<TCommand, TResult, THandler>(
+        this IServiceCollection services)
+        where TCommand : ICommand<TResult>
+        where THandler : class, ICommandHandler<TCommand, TResult>
+    {
+        services.AddScoped<THandler>();
+
+        services.AddScoped<ICommandHandler<TCommand, TResult>>(sp =>
+        {
+            ICommandHandler<TCommand, TResult> handler = sp.GetRequiredService<THandler>();
+
+            // Innermost: handler
+            // Then wrap Validation
+            handler = new ValidationCommandHandlerDecorator<TCommand, TResult>(
+                handler,
+                sp.GetServices<IValidator<TCommand>>());
+
+            // Then wrap Logging
+            handler = new LoggingCommandHandlerDecorator<TCommand, TResult>(
+                handler,
+                sp.GetRequiredService<ILogger<LoggingCommandHandlerDecorator<TCommand, TResult>>>());
+
+            // Outermost: Audit
+            handler = new AuditCommandHandlerDecorator<TCommand, TResult>(
+                handler,
+                sp.GetService<IAuditLogService>());
+
+            return handler;
+        });
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers a query handler with the decorator stack:
+    /// QueryLoggingDecorator → Handler (innermost)
+    /// </summary>
+    public static IServiceCollection AddQueryHandler<TQuery, TResult, THandler>(
+        this IServiceCollection services)
+        where TQuery : IQuery<TResult>
+        where THandler : class, IQueryHandler<TQuery, TResult>
+    {
+        services.AddScoped<THandler>();
+
+        services.AddScoped<IQueryHandler<TQuery, TResult>>(sp =>
+        {
+            IQueryHandler<TQuery, TResult> handler = sp.GetRequiredService<THandler>();
+
+            handler = new QueryLoggingDecorator<TQuery, TResult>(
+                handler,
+                sp.GetRequiredService<ILogger<QueryLoggingDecorator<TQuery, TResult>>>());
+
+            return handler;
+        });
+
+        return services;
+    }
+
+    /// <summary>
+    /// Scans the given assembly for all non-abstract IEndpoint implementations and registers them as Transient.
+    /// </summary>
+    public static IServiceCollection AddEndpoints(this IServiceCollection services, Assembly assembly)
+    {
+        var endpointTypes = assembly.GetTypes()
+            .Where(t => t is { IsAbstract: false, IsInterface: false }
+                     && t.IsAssignableTo(typeof(IEndpoint)));
+
+        foreach (var type in endpointTypes)
+            services.AddTransient(typeof(IEndpoint), type);
+
+        return services;
+    }
+}

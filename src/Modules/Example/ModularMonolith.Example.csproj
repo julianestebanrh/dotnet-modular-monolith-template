@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>ModularMonolith.Modules.Example</RootNamespace>
+    <AssemblyName>ModularMonolith.Modules.Example</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Allow test projects to access internal domain events for unit testing -->
+    <InternalsVisibleTo Include="ModularMonolith.UnitTests" />
+    <InternalsVisibleTo Include="ModularMonolith.ArchitectureTests" />
+    <InternalsVisibleTo Include="ModularMonolith.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Shared\Domain\ModularMonolith.Shared.Domain.csproj" />
+    <ProjectReference Include="..\..\Shared\Application\ModularMonolith.Shared.Application.csproj" />
+    <ProjectReference Include="..\..\Shared\Infrastructure\ModularMonolith.Shared.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\Shared\Contracts\ModularMonolith.Shared.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="EFCore.NamingConventions" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Mapster" />
+    <PackageReference Include="Mapster.DependencyInjection" />
+    <PackageReference Include="Mapster.EFCore" />
+    <PackageReference Include="Microsoft.FeatureManagement.AspNetCore" />
+    <PackageReference Include="Scrutor" />
+    <PackageReference Include="ErrorOr" />
+  </ItemGroup>
+
+</Project>

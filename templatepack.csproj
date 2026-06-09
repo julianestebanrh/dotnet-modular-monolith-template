@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageType>Template</PackageType>
+    <PackageId>ModularMonolith.Template</PackageId>
+    <Version>1.0.0</Version>
+    <PackageVersion>1.0.0</PackageVersion>
+    <Title>.NET Modular Monolith Template</Title>
+    <Description>Production-ready .NET 10 modular monolith with ASP.NET Identity, Outbox pattern, Aspire, and optional Example module.</Description>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <ContentTargetFolders>content</ContentTargetFolders>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- This project is TEMPLATE-ONLY: it packs the template content but is NOT part of the generated solution. -->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="**\*"
+             Exclude="**\bin\**;**\obj\**;templatepack.csproj;**\*.user;artifacts\**;TestResults\**" />
+    <Compile Remove="**\*" />
+  </ItemGroup>
+</Project>

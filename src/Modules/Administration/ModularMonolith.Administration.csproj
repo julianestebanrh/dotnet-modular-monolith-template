@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!--#if (ExampleModule)-->
+    <!-- Keep GetAllItems feature conditional blocks active when ExampleModule is included. -->
+    <DefineConstants>$(DefineConstants);ExampleModule</DefineConstants>
+    <!--#endif-->
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- ADR-8: Administration ONLY depends on Shared.Application (no Identity, Example, EF Core, Hangfire) -->
+    <ProjectReference Include="..\..\Shared\Application\ModularMonolith.Shared.Application.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ErrorOr" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="Scrutor" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,50 @@
+<Solution>
+  <Folder Name="/tests/" />
+  <Folder Name="/tests/ArchitectureTests/">
+    <Project Path="tests/ArchitectureTests/ModularMonolith.ArchitectureTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/IntegrationTests/">
+    <Project Path="tests/IntegrationTests/ModularMonolith.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/UnitTests/">
+    <Project Path="tests/UnitTests/ModularMonolith.UnitTests.csproj" />
+  </Folder>
+  <Folder Name="/src/" />
+  <Folder Name="/src/Api/">
+    <Project Path="src/Api/ModularMonolith.Api.csproj" />
+  </Folder>
+  <Folder Name="/src/AppHost/">
+    <Project Path="src/AppHost/ModularMonolith.AppHost.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Administration/">
+    <Project Path="src/Modules/Administration/ModularMonolith.Administration.csproj" />
+  </Folder>
+  <!--#if (ExampleModule)-->
+  <Folder Name="/src/Modules/Example/">
+    <Project Path="src/Modules/Example/ModularMonolith.Example.csproj" />
+  </Folder>
+  <!--#endif-->
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/ModularMonolith.Identity.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Notifications/">
+    <Project Path="src/Modules/Notifications/ModularMonolith.Notifications.csproj" />
+  </Folder>
+  <Folder Name="/src/ServiceDefaults/">
+    <Project Path="src/ServiceDefaults/ModularMonolith.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/" />
+  <Folder Name="/src/Shared/Application/">
+    <Project Path="src/Shared/Application/ModularMonolith.Shared.Application.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/Contracts/">
+    <Project Path="src/Shared/Contracts/ModularMonolith.Shared.Contracts.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/Domain/">
+    <Project Path="src/Shared/Domain/ModularMonolith.Shared.Domain.csproj" />
+  </Folder>
+  <Folder Name="/src/Shared/Infrastructure/">
+    <Project Path="src/Shared/Infrastructure/ModularMonolith.Shared.Infrastructure.csproj" />
+  </Folder>
+</Solution>

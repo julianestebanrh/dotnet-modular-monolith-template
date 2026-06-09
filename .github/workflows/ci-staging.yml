@@ -1,0 +1,78 @@
+name: CI — staging
+
+on:
+  push:
+    branches: [staging]
+
+jobs:
+  ci:
+    name: Test · Version · RC Release
+    runs-on: ubuntu-latest
+
+    outputs:
+      version: ${{ steps.gitversion.outputs.fullSemVer }}
+
+    steps:
+      - name: Checkout (full history for GitVersion)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # REQUIRED — GitVersion needs full history to compute semver correctly
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.x"
+
+      - name: Restore
+        run: dotnet restore
+        env:
+          CI: "true"
+
+      - name: Install GitVersion
+        uses: gittools/actions/gitversion/setup@v3
+        with:
+          versionSpec: "6.x"
+
+      - name: Determine version
+        id: gitversion
+        uses: gittools/actions/gitversion/execute@v3
+        with:
+          useConfigFile: true
+
+      - name: Run unit tests
+        run: dotnet test tests/UnitTests/ --no-restore --verbosity minimal
+
+      - name: Run architecture tests
+        run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal
+
+      - name: Run integration tests
+        run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal
+
+      - name: Create release candidate
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.gitversion.outputs.fullSemVer }}
+          name: v${{ steps.gitversion.outputs.fullSemVer }}
+          prerelease: true
+          generate_release_notes: true
+          body: |
+            ## Release Candidate — staging
+
+            **Version**: `${{ steps.gitversion.outputs.fullSemVer }}`
+            **Commit**: `${{ github.sha }}`
+
+            > This RC is ready for QA validation. Deploy to staging before promoting to main.
+
+  deploy-staging:
+    name: Deploy to Staging
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: staging   # Requires manual approval in GitHub → Settings → Environments
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy
+        run: echo "Deploy v${{ needs.ci.outputs.version }} to staging"
+        # Replace with your actual deploy command

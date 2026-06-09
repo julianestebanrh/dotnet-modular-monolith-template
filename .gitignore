@@ -1,0 +1,67 @@
+## .NET gitignore
+
+# Build artifacts
+bin/
+obj/
+out/
+artifacts/
+
+# Visual Studio files
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Rider
+.idea/
+
+# VS Code
+.vscode/
+
+# NuGet
+packages/
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+artifacts/
+
+# Test results
+TestResults/
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+
+# Publish output
+publish/
+**/publish/
+
+# Azure
+csx/
+*.azurePubxml
+*.pubxml
+*.publishsettings
+
+# User secrets
+secrets.json
+
+# Environment
+.env
+.env.local
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker
+docker-compose.override.yml
+
+# Aspire
+.aspire/

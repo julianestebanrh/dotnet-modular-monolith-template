@@ -1,0 +1,67 @@
+# Full-stack compose — API + infrastructure in containers.
+# Use for staging-like environments or when you don't want to run dotnet locally.
+#
+# Usage:
+#   docker compose -f docker-compose.full.yml up --build
+#
+# The API image is built from the Dockerfile at the repo root.
+# Connection strings are injected via environment variables — no secrets in this file.
+# Set JWT secret before running:
+#   export JWT_SECRET="your-secret-32-chars-min"
+#   docker compose -f docker-compose.full.yml up --build
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: modularmonolith
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "5000:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=modularmonolith;Username=postgres;Password=postgres"
+      ConnectionStrings__Cache: "redis:6379"
+      JwtSettings__Issuer: ModularMonolith
+      JwtSettings__Audience: ModularMonolith
+      JwtSettings__ExpiryMinutes: "15"
+      JwtSettings__Secret: "${JWT_SECRET:?JWT_SECRET env var is required}"
+      SmtpSettings__Host: "${SMTP_HOST:-localhost}"
+      SmtpSettings__Port: "${SMTP_PORT:-587}"
+      SmtpSettings__FromEmail: "${SMTP_FROM_EMAIL:-noreply@modularmonolith.dev}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:

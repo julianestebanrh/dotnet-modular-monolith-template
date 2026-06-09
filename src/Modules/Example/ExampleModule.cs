@@ -1,0 +1,79 @@
+using FluentValidation;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FeatureManagement;
+using ModularMonolith.Modules.Example.Application;
+using ModularMonolith.Modules.Example.Features.CreateItem;
+using ModularMonolith.Modules.Example.Features.DeleteItem;
+using ModularMonolith.Modules.Example.Features.GetItems;
+using ModularMonolith.Modules.Example.Infrastructure;
+using ModularMonolith.Modules.Example.Infrastructure.Persistence;
+using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Application.Extensions;
+using ModularMonolith.Shared.Application.Pagination;
+using ModularMonolith.Shared.Application.Ports;
+using ModularMonolith.Shared.Infrastructure.Outbox;
+using ErrorOr;
+
+namespace ModularMonolith.Modules.Example;
+
+public static class ExampleModule
+{
+    public static IServiceCollection AddExampleModule(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        // DbContext — wires the interceptor so domain events are converted to Outbox messages
+        services.AddDbContext<ExampleModuleDbContext>((sp, options) =>
+        {
+            options.UseNpgsql(configuration.GetConnectionString("Database"))
+                   .UseSnakeCaseNamingConvention();
+            options.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>());
+        });
+
+        // CRITICAL: forward IOutboxContext to Example's DbContext so ProcessOutboxMessagesJob discovers it
+        services.AddScoped<IOutboxContext>(sp => sp.GetRequiredService<ExampleModuleDbContext>());
+
+        // Infrastructure services
+        services.AddScoped<IItemViewTracker, ItemViewTracker>();
+
+        // Admin port — exposes all items without user isolation filter (admin cross-user reads)
+        services.AddScoped<IItemAdminService, ItemAdminService>();
+
+        // Feature management
+        services.AddFeatureManagement();
+
+        // Validators
+        services.AddScoped<IValidator<CreateItemCommand>, CreateItemCommandValidator>();
+
+        // Command handlers (with full decorator pipeline: Audit → Logging → Validation → Handler)
+        services.AddCommandHandler<CreateItemCommand, CreateItemResponse, CreateItemCommandHandler>();
+        services.AddCommandHandler<DeleteItemCommand, Success, DeleteItemCommandHandler>();
+
+        // Query handlers (with logging decorator)
+        services.AddQueryHandler<GetItemsQuery, PagedResult<ItemSummaryDto>, GetItemsQueryHandler>();
+
+        // Endpoints
+        services.AddEndpoints(typeof(ExampleModule).Assembly);
+
+        // Event handlers via Scrutor
+        services.Scan(scan => scan
+            .FromAssemblies(typeof(ExampleModule).Assembly)
+            .AddClasses(c => c.AssignableTo(typeof(IEventHandler<>)))
+            .AsImplementedInterfaces()
+            .WithScopedLifetime());
+
+        return services;
+    }
+
+    public static IEndpointRouteBuilder MapExampleEndpoints(this IEndpointRouteBuilder app)
+    {
+        var endpoints = app.ServiceProvider.GetRequiredService<IEnumerable<IEndpoint>>();
+        foreach (var endpoint in endpoints)
+            endpoint.MapEndpoint(app);
+        return app;
+    }
+}

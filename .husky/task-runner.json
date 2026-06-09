@@ -1,0 +1,22 @@
+{
+  "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
+  "tasks": [
+    {
+      "name": "commit-msg-lint",
+      "command": "bash",
+      "args": [ ".husky/scripts/validate-commit-msg.sh", "${args}" ],
+      "type": "commit-msg"
+    },
+    {
+      "name": "pre-push-tests",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "ModularMonolith.slnx",
+        "--verbosity", "quiet",
+        "--filter", "FullyQualifiedName!~IntegrationTests"
+      ],
+      "type": "pre-push"
+    }
+  ]
+}

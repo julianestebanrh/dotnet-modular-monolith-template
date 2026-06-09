@@ -1,0 +1,6 @@
+Welcome to {AppName}, {UserName}!
+
+Please confirm your email address by clicking the link below:
+{ConfirmationLink}
+
+If you did not create this account, you can safely ignore this email.

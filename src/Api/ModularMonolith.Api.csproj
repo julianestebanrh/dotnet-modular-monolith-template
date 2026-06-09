@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <UserSecretsId>modular-monolith-api-secrets</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ServiceDefaults\ModularMonolith.ServiceDefaults.csproj" />
+    <ProjectReference Include="..\Shared\Infrastructure\ModularMonolith.Shared.Infrastructure.csproj" />
+    <ProjectReference Include="..\Shared\Application\ModularMonolith.Shared.Application.csproj" />
+    <ProjectReference Include="..\Modules\Administration\ModularMonolith.Administration.csproj" />
+    <ProjectReference Include="..\Modules\Identity\ModularMonolith.Identity.csproj" />
+    <ProjectReference Include="..\Modules\Notifications\ModularMonolith.Notifications.csproj" />
+    <!--#if (ExampleModule)-->
+    <ProjectReference Include="..\Modules\Example\ModularMonolith.Example.csproj" />
+    <!--#endif-->
+  </ItemGroup>
+
+  <!-- Auto-installs Husky git hooks on dotnet restore. Skipped in CI (CI=true). -->
+  <Target Name="husky" AfterTargets="Restore;CollectPackageReferences" Condition="'$(CI)' == ''">
+    <Exec Command="dotnet tool restore" StandardOutputImportance="Low" />
+    <Exec Command="dotnet husky install" StandardOutputImportance="Low" WorkingDirectory="../../" ContinueOnError="true" />
+  </Target>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Enrichers.Environment" />
+    <PackageReference Include="Serilog.Enrichers.Process" />
+    <PackageReference Include="AspNetCore.HealthChecks.NpgSql" />
+    <PackageReference Include="AspNetCore.HealthChecks.Redis" />
+    <PackageReference Include="AspNetCore.HealthChecks.Hangfire" />
+    <PackageReference Include="AspNetCore.HealthChecks.UI.Client" />
+    <PackageReference Include="Hangfire.AspNetCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.FeatureManagement.AspNetCore" />
+  </ItemGroup>
+
+</Project>

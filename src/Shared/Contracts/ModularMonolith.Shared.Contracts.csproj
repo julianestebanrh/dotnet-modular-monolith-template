@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>ModularMonolith.Shared.Contracts</RootNamespace>
+    <AssemblyName>ModularMonolith.Shared.Contracts</AssemblyName>
+  </PropertyGroup>
+
+  <!-- No project references — Contracts is a pure record library with no dependencies. -->
+  <!-- Modules communicate via these event records through the Outbox. -->
+
+</Project>
