@@ -131,18 +131,84 @@ This project enforces [Conventional Commits](https://www.conventionalcommits.org
 
 ## CI/CD
 
-GitHub Actions workflows (`.github/workflows/`) run on push to each protected branch:
+Two ready-to-use pipeline options are included. Pick one — or use both side by side.
+
+### GitHub Actions (default)
+
+Workflows in `.github/workflows/` run on push to each protected branch:
 
 1. Restore → Unit tests → Architecture tests → Integration tests
 2. **GitVersion** computes the semantic version from commit history
 3. A GitHub Release is created automatically with generated release notes
 4. A manual-approval deploy job targets the environment (staging / production)
 
-> **Required**: repositories must have GitHub Environments `staging` and `production` configured in Settings → Environments with required reviewers.
+> **Required**: create GitHub Environments `staging` and `production` in Settings → Environments and add required reviewers.
+
+### Jenkins
+
+A declarative `Jenkinsfile` is included in the repo root for teams using Jenkins. It mirrors the GitHub Actions flow with the same 4-step test suite plus Docker image build and deploy placeholders.
+
+#### Agent prerequisites
+
+The Jenkins agent must have the following tools on `PATH`:
+
+| Tool | Version | Notes |
+|------|---------|-------|
+| .NET SDK | 10.x | `dotnet` CLI |
+| Docker | any recent | daemon must be accessible — required by Testcontainers |
+| Git | 2.x+ | — |
+| `dotnet-gitversion` | 6.x | **optional** — pipeline falls back to `git describe` if absent |
+
+> **Testcontainers**: integration tests spin up Postgres and Redis containers. The agent must either run on a host with Docker or have the host socket mounted (`-v /var/run/docker.sock:/var/run/docker.sock`).
+
+#### Setup steps
+
+**1. Configure pipeline parameters** (first run in Jenkins UI or via seed job):
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `DOCKER_REGISTRY` | _(empty)_ | Registry host, e.g. `ghcr.io/your-org` |
+| `IMAGE_NAME` | `modular-monolith` | Image name inside the registry |
+| `RUN_INTEGRATION_TESTS` | `true` | Set `false` if the agent has no Docker daemon |
+| `DEPLOY_URL` | _(empty)_ | Live URL for the smoke test after deploy |
+
+**2. Add credentials** to the Jenkins Credentials Store before wiring the push/deploy stages:
+
+| Credential ID | Type | Used for |
+|---------------|------|----------|
+| `DOCKER_REGISTRY_CREDS` | Username + Password | `docker login` to your registry |
+| `KUBECONFIG_ID` | Secret File | kubectl deploy (Option A) |
+| `FLY_API_TOKEN` | Secret Text | fly.io deploy (Option B) |
+| `DEPLOY_SSH_KEY` | SSH Private Key | SSH + docker compose deploy (Option C) |
+
+Add only the credentials for the deploy option your team will use.
+
+**3. Uncomment the Push stage** (`Jenkinsfile` line ~194) and replace `DOCKER_REGISTRY_CREDS` with your credential ID.
+
+**4. Uncomment one deploy pattern** in the Deploy stage (~line 237) — three options are provided:
+- **Option A** — `kubectl set image` for Kubernetes
+- **Option B** — `fly deploy` for fly.io
+- **Option C** — SSH + `docker compose up -d` for a plain VPS
+
+**5. Set `DEPLOY_URL`** to the live environment URL so the smoke test runs after deploy.
+
+**6. (Optional) Wire failure notifications** in `post { failure { } }` — a Slack example is commented out.
+
+#### How versioning works
+
+GitVersion reads the full commit history and branch name to compute the semver:
+
+| Branch | Version format | Example |
+|--------|---------------|---------|
+| `main` | `1.2.0` | stable release |
+| `staging` | `1.2.0-rc.3` | release candidate |
+| `develop` | `1.3.0-alpha.7` | pre-release |
+
+> **Critical**: the Jenkinsfile forces a full-history clone (`CloneOption(shallow: false, depth: 0)`). Never override this — a shallow clone causes GitVersion to silently produce `0.1.0` on every commit.
 
 ### Smoke test
 
-After deploying, run the generic smoke test against the live environment:
+After deploying, the pipeline runs the smoke test automatically if `DEPLOY_URL` is set. You can also run it manually:
 
 ```bash
 BASE_URL=https://your-app.example.com ./scripts/smoke-test.sh
