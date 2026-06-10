@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FeatureManagement;
 using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
+using ModularMonolith.Shared.Infrastructure.Auditing;
 #if (ExampleModule)
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
 #endif
@@ -96,6 +97,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
         await using var scope = Factory.Services.CreateAsyncScope();
         var sp = scope.ServiceProvider;
 
+        await sp.GetRequiredService<SharedAuditDbContext>().Database.MigrateAsync();
         await sp.GetRequiredService<IdentityModuleDbContext>().Database.MigrateAsync();
 #if (ExampleModule)
         await sp.GetRequiredService<ExampleModuleDbContext>().Database.MigrateAsync();

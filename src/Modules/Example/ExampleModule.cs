@@ -1,4 +1,6 @@
 using FluentValidation;
+using Mapster;
+using MapsterMapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +44,11 @@ public static class ExampleModule
 
         // Admin port — exposes all items without user isolation filter (admin cross-user reads)
         services.AddScoped<IItemAdminService, ItemAdminService>();
+
+        // Mapster — scan this assembly for IRegister implementations
+        TypeAdapterConfig.GlobalSettings.Scan(typeof(ExampleModule).Assembly);
+        services.AddSingleton(TypeAdapterConfig.GlobalSettings);
+        services.AddScoped<IMapper, ServiceMapper>();
 
         // Feature management
         services.AddFeatureManagement();

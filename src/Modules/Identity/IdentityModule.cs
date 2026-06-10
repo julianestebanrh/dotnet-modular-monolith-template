@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ModularMonolith.Modules.Identity.Domain;
 using ModularMonolith.Modules.Identity.Features.ConfirmEmail;
@@ -77,22 +78,23 @@ public static class IdentityModule
         // IHttpContextAccessor (needed by CurrentUserService + GetCurrentUser query handler)
         services.AddHttpContextAccessor();
 
-        // JWT Bearer authentication
-        var jwtSection = configuration.GetSection("JwtSettings");
-        var secret = jwtSection["Secret"] ?? string.Empty;
-
+        // JWT Bearer authentication — options resolved at runtime so test/env overrides are respected
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(options =>
+            .AddJwtBearer();
+
+        services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
+            .Configure<IOptions<JwtSettings>>((jwtBearerOptions, jwtSettings) =>
             {
-                options.TokenValidationParameters = new TokenValidationParameters
+                var s = jwtSettings.Value;
+                jwtBearerOptions.TokenValidationParameters = new TokenValidationParameters
                 {
                     ValidateIssuer = true,
                     ValidateAudience = true,
                     ValidateLifetime = true,
                     ValidateIssuerSigningKey = true,
-                    ValidIssuer = jwtSection["Issuer"],
-                    ValidAudience = jwtSection["Audience"],
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret)),
+                    ValidIssuer = s.Issuer,
+                    ValidAudience = s.Audience,
+                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(s.Secret)),
                     ClockSkew = TimeSpan.Zero
                 };
             });

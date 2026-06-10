@@ -27,11 +27,11 @@ internal sealed class GetItemsQueryHandler(
         if (decoded.HasValue)
         {
             var cursorCreatedAt = decoded.Value.CreatedAt;
-            var cursorId = decoded.Value.Id;
+            var cursorItemId = ItemId.From(decoded.Value.Id);
 
             q = q.Where(i =>
                 i.CreatedAt < cursorCreatedAt ||
-                (i.CreatedAt == cursorCreatedAt && i.Id.Value < cursorId));
+                (i.CreatedAt == cursorCreatedAt && i.Id < cursorItemId));
         }
 
         // FeatureFlags.ExampleFeature gates the sort strategy:
@@ -39,8 +39,8 @@ internal sealed class GetItemsQueryHandler(
         //   ON            — alphabetical (Name ASC), useful for a "browse" view
         // This is the canonical pattern for a flag-gated behavioral branch.
         q = isExampleFeatureEnabled
-            ? q.OrderBy(i => i.Name).ThenBy(i => i.Id.Value)
-            : q.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Id.Value);
+            ? q.OrderBy(i => i.Name).ThenBy(i => EF.Property<Guid>(i, "Id"))
+            : q.OrderByDescending(i => i.CreatedAt).ThenByDescending(i => EF.Property<Guid>(i, "Id"));
 
         var items = await q
             .Take(pageSize + 1)
