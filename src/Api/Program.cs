@@ -58,8 +58,8 @@ builder.Services.AddOpenApiWithScalar();
 
 var app = builder.Build();
 
-// Register Hangfire recurring jobs AFTER app.Build() — Hangfire server must be started first
-OutboxServiceExtensions.RegisterOutboxRecurringJobs();
+// Register Hangfire recurring jobs after the host fully starts so JobStorage.Current is initialized
+app.Lifetime.ApplicationStarted.Register(OutboxServiceExtensions.RegisterOutboxRecurringJobs);
 
 // Middleware pipeline — ORDER IS NON-NEGOTIABLE
 app.UseSerilogRequestLogging();
