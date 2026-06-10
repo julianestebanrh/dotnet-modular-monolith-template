@@ -8,10 +8,6 @@
     <IsTestProject>true</IsTestProject>
     <!-- xUnit test methods use underscores by convention. Suppress CA1707. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
-    <!--#if (ExampleModule)-->
-    <!-- Keep Example module conditional blocks active when ExampleModule is included. -->
-    <DefineConstants>$(DefineConstants);ExampleModule</DefineConstants>
-    <!--#endif-->
   </PropertyGroup>
 
   <ItemGroup>

@@ -9,5 +9,10 @@
     <!-- CA1716: 'Shared' is a VB.NET keyword — suppress since this is a C#-only project.
          The template namespace is ModularMonolith.Shared.* by design. -->
     <NoWarn>$(NoWarn);CA1716</NoWarn>
+    <!--#if (ExampleModule)-->
+    <!-- ExampleModule is included by default. When the template is generated without it,
+         this constant is removed so all #if (ExampleModule) blocks are stripped. -->
+    <DefineConstants>$(DefineConstants);ExampleModule</DefineConstants>
+    <!--#endif-->
   </PropertyGroup>
 </Project>

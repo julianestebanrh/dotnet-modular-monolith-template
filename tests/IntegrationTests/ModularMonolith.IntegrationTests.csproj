@@ -8,10 +8,7 @@
     <IsTestProject>true</IsTestProject>
     <!-- xUnit test methods use underscores by convention (Method_When_Should). Suppress CA1707. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
-    <!--#if (ExampleModule)-->
-    <!-- Enable the Example module so all endpoints are registered during integration tests. -->
-    <DefineConstants>$(DefineConstants);ExampleModule</DefineConstants>
-    <!--#endif-->
+    <!-- ExampleModule constant defined in Directory.Build.props — no override needed here -->
   </PropertyGroup>
 
   <ItemGroup>
