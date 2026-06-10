@@ -21,7 +21,7 @@ jobs:
           dotnet-version: "10.x"
 
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore ModularMonolith.slnx
         env:
           CI: "true"
 
