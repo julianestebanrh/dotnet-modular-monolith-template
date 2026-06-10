@@ -10,7 +10,11 @@ A production-ready .NET 10 modular monolith built from the `modular-monolith` te
 # From NuGet (once published)
 dotnet new install ModularMonolith.Template
 
-# Or directly from the repo root (faster dev loop)
+# Or directly from the repo (no NuGet publish needed)
+git clone https://github.com/julianestebanrh/dotnet-modular-monolith-template.git
+dotnet new install ./dotnet-modular-monolith-template
+
+# Or from the repo root during dev
 dotnet new install .
 ```
 
