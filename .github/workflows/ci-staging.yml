@@ -8,6 +8,8 @@ jobs:
   ci:
     name: Test · Version · RC Release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     outputs:
       version: ${{ steps.gitversion.outputs.fullSemVer }}

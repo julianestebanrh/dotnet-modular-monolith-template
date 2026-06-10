@@ -8,6 +8,8 @@ jobs:
   ci:
     name: Test · Version · Pre-release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout (full history for GitVersion)
