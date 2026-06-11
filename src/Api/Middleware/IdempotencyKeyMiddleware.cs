@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Api.Middleware;
@@ -50,7 +51,12 @@ internal sealed class IdempotencyKeyMiddleware(
             return;
         }
 
-        var cacheKey = $"idempotency:{keyHeader}";
+        // Scope by user + path: the same key from another user (or another endpoint)
+        // must NEVER replay someone else's cached response
+        var userId = context.User.FindFirstValue("sub")
+                  ?? context.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                  ?? "anonymous";
+        var cacheKey = $"idempotency:{userId}:{context.Request.Path}:{keyHeader}";
 
         // Return cached response if it exists
         var cached = await cache.GetAsync<IdempotencyEntry>(cacheKey, context.RequestAborted);
