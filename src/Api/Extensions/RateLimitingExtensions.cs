@@ -39,25 +39,36 @@ internal static class RateLimitingExtensions
                 var authPermitLimit = cfg.GetValue<int>("RateLimiting:AuthPermitLimit", defaultValue: 10);
                 var windowSeconds = cfg.GetValue<int>("RateLimiting:WindowSeconds", defaultValue: 60);
 
-                // Default policy — applied to all endpoints unless a more specific policy is used
-                options.AddFixedWindowLimiter("default-policy", opt =>
-                {
-                    opt.PermitLimit = permitLimit;
-                    opt.Window = TimeSpan.FromSeconds(windowSeconds);
-                    opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                    opt.QueueLimit = 0;
-                });
+                // Global limiter — applies to EVERY endpoint, partitioned per client IP
+                // so one client can never exhaust the budget of the others
+                options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        ClientKey(httpContext),
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = permitLimit,
+                            Window = TimeSpan.FromSeconds(windowSeconds),
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0
+                        }));
 
-                // Stricter policy for auth routes (/api/v1/auth/*)
-                options.AddFixedWindowLimiter("auth-policy", opt =>
-                {
-                    opt.PermitLimit = authPermitLimit;
-                    opt.Window = TimeSpan.FromSeconds(windowSeconds);
-                    opt.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
-                    opt.QueueLimit = 0;
-                });
+                // Stricter policy for auth routes (/api/v1/auth/*) — also per client IP
+                options.AddPolicy("auth-policy", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        ClientKey(httpContext),
+                        _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = authPermitLimit,
+                            Window = TimeSpan.FromSeconds(windowSeconds),
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 0
+                        }));
             });
 
         return services;
     }
+
+    // Behind a reverse proxy, configure ForwardedHeaders so RemoteIpAddress is the real client IP
+    private static string ClientKey(HttpContext httpContext) =>
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 }
