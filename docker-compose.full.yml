@@ -51,7 +51,8 @@ services:
       ConnectionStrings__Cache: "redis:6379"
       JwtSettings__Issuer: ModularMonolith
       JwtSettings__Audience: ModularMonolith
-      JwtSettings__ExpiryMinutes: "15"
+      JwtSettings__AccessTokenMinutes: "15"
+      JwtSettings__RefreshTokenDays: "7"
       JwtSettings__Secret: "${JWT_SECRET:?JWT_SECRET env var is required}"
       SmtpSettings__Host: "${SMTP_HOST:-localhost}"
       SmtpSettings__Port: "${SMTP_PORT:-587}"

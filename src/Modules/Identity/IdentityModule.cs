@@ -38,7 +38,20 @@ public static class IdentityModule
         IConfiguration configuration)
     {
         // Bind JWT settings — Secret MUST come from User Secrets or env var, never appsettings.json
-        services.Configure<JwtSettings>(configuration.GetSection("JwtSettings"));
+        // ValidateOnStart: fail fast at startup instead of obscurely on the first login.
+        // HS256 requires a key of at least 256 bits (32 bytes).
+        services.AddOptions<JwtSettings>()
+            .Bind(configuration.GetSection("JwtSettings"))
+            .Validate(
+                s => !string.IsNullOrWhiteSpace(s.Secret) && Encoding.UTF8.GetByteCount(s.Secret) >= 32,
+                "JwtSettings:Secret is missing or shorter than 32 bytes. Set it via 'dotnet user-secrets set \"JwtSettings__Secret\" ...' (dev) or the JwtSettings__Secret env var (prod).")
+            .Validate(
+                s => !string.IsNullOrWhiteSpace(s.Issuer) && !string.IsNullOrWhiteSpace(s.Audience),
+                "JwtSettings:Issuer and JwtSettings:Audience must be configured.")
+            .Validate(
+                s => s.AccessTokenMinutes > 0 && s.RefreshTokenDays > 0,
+                "JwtSettings:AccessTokenMinutes and JwtSettings:RefreshTokenDays must be positive.")
+            .ValidateOnStart();
 
         // DbContext — wires the ConvertDomainEventsToOutboxMessagesInterceptor so Outbox participation works
         services.AddDbContext<IdentityModuleDbContext>((sp, options) =>
