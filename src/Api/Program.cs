@@ -73,12 +73,12 @@ app.UseIdempotencyKey();
 
 // Endpoints
 app.MapDefaultEndpoints();       // /health, /alive (from Aspire ServiceDefaults)
-app.MapOpenApi();                 // /openapi/v1.json
-app.MapScalarApiReference();      // /scalar/v1
 
-// Hangfire dashboard — no auth in development
+// API docs + Hangfire dashboard — Development ONLY, never expose in production
 if (app.Environment.IsDevelopment())
 {
+    app.MapOpenApi();                 // /openapi/v1.json
+    app.MapScalarApiReference();      // /scalar/v1
     app.UseHangfireDashboard("/hangfire", new DashboardOptions
     {
         Authorization = []
