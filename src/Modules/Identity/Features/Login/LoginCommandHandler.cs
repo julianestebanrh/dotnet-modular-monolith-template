@@ -1,5 +1,6 @@
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Options;
 using ModularMonolith.Modules.Identity.Domain;
 using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
@@ -11,7 +12,8 @@ namespace ModularMonolith.Modules.Identity.Features.Login;
 internal sealed class LoginCommandHandler(
     UserManager<ApplicationUser> userManager,
     IJwtService jwtService,
-    IdentityModuleDbContext dbContext) : ICommandHandler<LoginCommand, LoginResponse>
+    IdentityModuleDbContext dbContext,
+    IOptions<JwtSettings> jwtSettings) : ICommandHandler<LoginCommand, LoginResponse>
 {
     public async Task<ErrorOr<LoginResponse>> Handle(LoginCommand command, CancellationToken ct)
     {
@@ -40,13 +42,13 @@ internal sealed class LoginCommandHandler(
         var roles = await userManager.GetRolesAsync(user);
         var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, roles);
 
-        var refreshToken = Domain.RefreshToken.Create(user.Id);
+        var (refreshToken, rawRefreshToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays);
         dbContext.RefreshTokens.Add(refreshToken);
         await dbContext.SaveChangesAsync(ct);
 
         return new LoginResponse(
             accessToken,
-            refreshToken.Token,
+            rawRefreshToken,
             refreshToken.ExpiresAt);
     }
 }

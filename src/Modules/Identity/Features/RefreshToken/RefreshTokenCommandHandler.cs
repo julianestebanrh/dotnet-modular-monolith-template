@@ -1,6 +1,7 @@
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ModularMonolith.Modules.Identity.Domain;
 using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
@@ -12,15 +13,33 @@ namespace ModularMonolith.Modules.Identity.Features.RefreshToken;
 internal sealed class RefreshTokenCommandHandler(
     IdentityModuleDbContext dbContext,
     UserManager<ApplicationUser> userManager,
-    IJwtService jwtService) : ICommandHandler<RefreshTokenCommand, RefreshTokenResponse>
+    IJwtService jwtService,
+    IOptions<JwtSettings> jwtSettings) : ICommandHandler<RefreshTokenCommand, RefreshTokenResponse>
 {
     public async Task<ErrorOr<RefreshTokenResponse>> Handle(RefreshTokenCommand command, CancellationToken ct)
     {
+        // Tokens are stored hashed — hash the presented value before lookup
+        var tokenHash = Domain.RefreshToken.HashToken(command.RefreshToken);
         var existingToken = await dbContext.RefreshTokens
-            .FirstOrDefaultAsync(t => t.Token == command.RefreshToken, ct);
+            .FirstOrDefaultAsync(t => t.Token == tokenHash, ct);
 
-        if (existingToken is null || !existingToken.IsActive)
+        if (existingToken is null)
             return IdentityErrors.InvalidRefreshToken;
+
+        // REUSE DETECTION: presenting a revoked/expired token is a theft signal —
+        // revoke every active token of the user so a stolen chain dies entirely
+        if (!existingToken.IsActive)
+        {
+            var activeTokens = await dbContext.RefreshTokens
+                .Where(t => t.UserId == existingToken.UserId && t.RevokedAt == null)
+                .ToListAsync(ct);
+
+            foreach (var token in activeTokens)
+                token.Revoke();
+
+            await dbContext.SaveChangesAsync(ct);
+            return IdentityErrors.InvalidRefreshToken;
+        }
 
         var user = await userManager.FindByIdAsync(existingToken.UserId.ToString());
         if (user is null)
@@ -29,7 +48,7 @@ internal sealed class RefreshTokenCommandHandler(
         // ROTATION: revoke old, issue new — atomic in one SaveChangesAsync
         existingToken.Revoke();
 
-        var newRefreshToken = Domain.RefreshToken.Create(user.Id);
+        var (newRefreshToken, newRawToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays);
         dbContext.RefreshTokens.Add(newRefreshToken);
 
         await dbContext.SaveChangesAsync(ct);
@@ -39,7 +58,7 @@ internal sealed class RefreshTokenCommandHandler(
 
         return new RefreshTokenResponse(
             accessToken,
-            newRefreshToken.Token,
+            newRawToken,
             newRefreshToken.ExpiresAt);
     }
 }

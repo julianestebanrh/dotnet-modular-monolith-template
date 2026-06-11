@@ -172,6 +172,8 @@ There is NO database reset between tests. Each test uses UNIQUE email addresses 
 - Dev: `dotnet user-secrets set "JwtSettings__Secret" "your-key" --project src/Api`
 - Prod: environment variable `JwtSettings__Secret`
 - `ClockSkew = TimeSpan.Zero` — no tolerance for clock drift
+- Validated at startup (`ValidateOnStart`): Secret ≥ 32 bytes, Issuer/Audience present, lifetimes positive — the app refuses to boot misconfigured
+- Token lifetimes: `JwtSettings:AccessTokenMinutes` (default 15) and `JwtSettings:RefreshTokenDays` (default 7). `RefreshToken.Create` receives the lifetime from config — never hardcode it
 
 ### Anti-Enumeration
 
@@ -183,6 +185,8 @@ There is NO database reset between tests. Each test uses UNIQUE email addresses 
 - Every successful `/identity/refresh` call: revoke old row, insert new row, issue new JWT — atomically
 - Every `/identity/logout` call: revoke the refresh token row immediately
 - Refresh tokens stored in DB (not Redis): durable, auditable, revocable
+- Tokens are stored as **SHA-256 hashes** (`RefreshToken.HashToken`) — the raw value is returned once to the client and never persisted. A leaked DB cannot be replayed against the API.
+- **Reuse detection**: presenting a revoked/expired refresh token revokes ALL of the user's active tokens (theft signal — the whole stolen chain dies)
 
 ### No Hardcoded Secrets
 
@@ -321,7 +325,7 @@ Login handler checks lockout state before validating credentials. After 5 consec
 2. **SaveChangesInterceptor registration** — add to `DbContextOptionsBuilder.AddInterceptors()` via DI, not `OnConfiguring`. The interceptor must be resolved from DI so it can inject dependencies.
 3. **IdentityDbContext.OnModelCreating** — always call `base.OnModelCreating(modelBuilder)` FIRST, or Identity tables won't be configured.
 4. **Mapster ProjectTo vs Adapt** — see Section 9. Wrong choice causes N+1 or missing SQL projections.
-5. **Refresh token lookup** — always look up by the token VALUE (string), never by ID at login time.
+5. **Refresh token lookup** — tokens are stored HASHED. Always hash the presented raw value with `RefreshToken.HashToken(...)` before querying; never store or compare the raw token.
 6. **ClockSkew = TimeSpan.Zero** — must be set on JWT validation options. Default 5-minute skew causes tokens to appear valid 5 minutes after expiry.
 7. **FOR UPDATE SKIP LOCKED** — requires PostgreSQL 9.5+. Never use without `SKIP LOCKED` in a multi-instance deployment; without it, all instances serialize on the same lock.
 8. **Named query filters require EF 10** — `HasQueryFilter(name, predicate)` is an EF 10 API. Earlier EF versions only support `HasQueryFilter(predicate)` (global, cannot be individually bypassed).
