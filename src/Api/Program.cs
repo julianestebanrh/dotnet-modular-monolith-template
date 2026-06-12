@@ -2,6 +2,7 @@ using Hangfire;
 using Hangfire.Dashboard;
 using Hangfire.PostgreSql;
 using Microsoft.FeatureManagement;
+using ModularMonolith.Api.Authorization;
 using ModularMonolith.Api.Extensions;
 using ModularMonolith.Api.Infrastructure;
 using ModularMonolith.Api.Middleware;
@@ -11,6 +12,7 @@ using ModularMonolith.Modules.Notifications;
 #if (ExampleModule)
 using ModularMonolith.Modules.Example;
 #endif
+using ModularMonolith.Shared.Application.Constants;
 using ModularMonolith.Shared.Infrastructure.Extensions;
 using Serilog;
 
@@ -74,16 +76,18 @@ app.UseIdempotencyKey();
 // Endpoints
 app.MapDefaultEndpoints();       // /health, /alive (from Aspire ServiceDefaults)
 
-// API docs + Hangfire dashboard — Development ONLY, never expose in production
+// API docs — Development ONLY (developer tooling, not ops tooling)
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();                 // /openapi/v1.json
     app.MapScalarApiReference();      // /scalar/v1
-    app.UseHangfireDashboard("/hangfire", new DashboardOptions
-    {
-        Authorization = []
-    });
 }
+
+// Hangfire dashboard — all environments, protected by role-based filter
+app.UseHangfireDashboard("/hangfire", new DashboardOptions
+{
+    Authorization = [new HangfireRoleAuthorizationFilter(Roles.Admin)]
+});
 
 app.MapEndpoints();              // All IEndpoint implementations from all modules
 

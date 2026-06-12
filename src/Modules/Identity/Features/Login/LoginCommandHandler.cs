@@ -40,7 +40,7 @@ internal sealed class LoginCommandHandler(
         await userManager.ResetAccessFailedCountAsync(user);
 
         var roles = await userManager.GetRolesAsync(user);
-        var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, roles);
+        var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, roles, roles);
 
         var (refreshToken, rawRefreshToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays);
         dbContext.RefreshTokens.Add(refreshToken);

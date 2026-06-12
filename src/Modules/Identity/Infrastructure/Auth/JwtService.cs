@@ -10,7 +10,11 @@ internal sealed class JwtService(IOptions<JwtSettings> settings) : IJwtService
 {
     private readonly JwtSettings _settings = settings.Value;
 
-    public string GenerateAccessToken(Guid userId, string email, IEnumerable<string> permissions)
+    public string GenerateAccessToken(
+        Guid userId,
+        string email,
+        IEnumerable<string> permissions,
+        IEnumerable<string>? roles = null)
     {
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
@@ -27,6 +31,10 @@ internal sealed class JwtService(IOptions<JwtSettings> settings) : IJwtService
 
         // Each permission is a separate claim — consumed by PermissionAuthorizationPolicyProvider
         claims.AddRange(permissions.Select(p => new Claim("permissions", p)));
+
+        // Role claims — consumed by ClaimsPrincipal.IsInRole() (e.g. HangfireRoleAuthorizationFilter)
+        if (roles is not null)
+            claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
 
         var token = new JwtSecurityToken(
             issuer: _settings.Issuer,

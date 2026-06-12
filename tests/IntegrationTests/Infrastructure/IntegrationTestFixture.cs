@@ -119,7 +119,8 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
         return jwtService.GenerateAccessToken(
             Guid.NewGuid(),
             "admin@test.com",
-            ["items:manage", "users:manage"]);
+            ["items:manage", "users:manage"],
+            roles: ["Admin"]);
     }
 
     public async Task DisposeAsync()

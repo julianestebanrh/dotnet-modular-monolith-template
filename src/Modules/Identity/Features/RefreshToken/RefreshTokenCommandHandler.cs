@@ -54,7 +54,7 @@ internal sealed class RefreshTokenCommandHandler(
         await dbContext.SaveChangesAsync(ct);
 
         var roles = await userManager.GetRolesAsync(user);
-        var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, roles);
+        var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, roles, roles);
 
         return new RefreshTokenResponse(
             accessToken,

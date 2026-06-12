@@ -268,7 +268,7 @@ Migrations run on startup (`MigrateAsync()` in `Program.cs`). In tests, the fixt
 
 - Postgres: connected via `ConnectionStrings__appdb` (injected by Aspire, never hardcoded)
 - Redis: connected via `ConnectionStrings__redis` (injected by Aspire)
-- Hangfire dashboard: available at `/hangfire` in Development only
+- Hangfire dashboard: available at `/hangfire` in **all environments** — protected by `HangfireRoleAuthorizationFilter` (requires `ClaimTypes.Role = "Admin"` in the JWT). Anonymous and non-Admin requests receive 401/302.
 - Scalar API docs: available at `/scalar/v1` in Development only
 
 ---
