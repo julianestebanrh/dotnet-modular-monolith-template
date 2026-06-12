@@ -1,7 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Application.Ports;
 using ModularMonolith.Shared.Infrastructure.Auditing;
 
 namespace ModularMonolith.Shared.Infrastructure.Extensions;

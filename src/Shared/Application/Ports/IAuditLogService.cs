@@ -1,4 +1,4 @@
-namespace ModularMonolith.Shared.Application.Abstractions;
+namespace ModularMonolith.Shared.Application.Ports;
 
 public interface IAuditLogService
 {

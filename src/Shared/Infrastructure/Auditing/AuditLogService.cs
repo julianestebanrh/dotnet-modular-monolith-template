@@ -1,5 +1,5 @@
 using System.Text.Json;
-using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Shared.Infrastructure.Auditing;
 

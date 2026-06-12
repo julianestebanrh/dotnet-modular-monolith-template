@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Application.Pipeline;
+using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Shared.Application.Extensions;
 
