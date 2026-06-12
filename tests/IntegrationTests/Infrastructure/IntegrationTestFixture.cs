@@ -61,6 +61,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                         ["JwtSettings:Audience"] = "ModularMonolith",
                         ["JwtSettings:AccessTokenMinutes"] = "15",
                         ["JwtSettings:RefreshTokenDays"] = "7",
+                        ["AppSettings:BaseUrl"] = "http://localhost",
                         ["RateLimiting:PermitLimit"] = "10000",
                         ["RateLimiting:AuthPermitLimit"] = "10000",
                         ["SmtpSettings:Host"] = "localhost",

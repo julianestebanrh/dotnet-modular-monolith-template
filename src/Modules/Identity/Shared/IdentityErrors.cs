@@ -18,4 +18,7 @@ internal static class IdentityErrors
 
     public static readonly Error UserNotFound =
         Error.NotFound("Identity.UserNotFound", "User not found");
+
+    public static readonly Error InvalidToken =
+        Error.Validation("Identity.InvalidToken", "Invalid or expired token");
 }

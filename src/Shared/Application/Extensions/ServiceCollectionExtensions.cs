@@ -39,7 +39,8 @@ public static class ServiceCollectionExtensions
             // Outermost: Audit
             handler = new AuditCommandHandlerDecorator<TCommand, TResult>(
                 handler,
-                sp.GetService<IAuditLogService>());
+                sp.GetService<IAuditLogService>(),
+                sp.GetService<ICurrentUser>());
 
             return handler;
         });

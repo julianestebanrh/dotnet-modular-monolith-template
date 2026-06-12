@@ -1,8 +1,9 @@
 using System.Text.Json;
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Options;
 using ModularMonolith.Modules.Identity.Domain;
+using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
 using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Contracts.Events;
@@ -13,7 +14,7 @@ namespace ModularMonolith.Modules.Identity.Features.ForgotPassword;
 internal sealed class ForgotPasswordCommandHandler(
     UserManager<ApplicationUser> userManager,
     IdentityModuleDbContext dbContext,
-    IConfiguration configuration) : ICommandHandler<ForgotPasswordCommand, Success>
+    IOptions<AppSettings> appSettings) : ICommandHandler<ForgotPasswordCommand, Success>
 {
     public async Task<ErrorOr<Success>> Handle(ForgotPasswordCommand command, CancellationToken ct)
     {
@@ -23,7 +24,7 @@ internal sealed class ForgotPasswordCommandHandler(
             return Result.Success;
 
         var resetToken = await userManager.GeneratePasswordResetTokenAsync(user);
-        var baseUrl = configuration["AppSettings:BaseUrl"] ?? string.Empty;
+        var baseUrl = appSettings.Value.BaseUrl;
 
         // ApplicationUser does not inherit Entity<TId>, so write outbox message directly
         var @event = new PasswordResetRequestedEvent(

@@ -6,6 +6,6 @@ public static class RolePermissions
         new Dictionary<string, IReadOnlyList<string>>
         {
             [Roles.Admin] = [Permissions.Items.Manage, Permissions.Users.Manage, Permissions.Profile.Manage],
-            [Roles.User]  = [Permissions.Items.Manage, Permissions.Profile.Manage],
+            [Roles.User]  = [Permissions.Profile.Manage],
         };
 }

@@ -53,6 +53,14 @@ public static class IdentityModule
                 "JwtSettings:AccessTokenMinutes and JwtSettings:RefreshTokenDays must be positive.")
             .ValidateOnStart();
 
+        // Bind app-level settings — BaseUrl used to build email confirmation and password-reset links
+        services.AddOptions<AppSettings>()
+            .Bind(configuration.GetSection("AppSettings"))
+            .Validate(
+                s => !string.IsNullOrWhiteSpace(s.BaseUrl),
+                "AppSettings:BaseUrl must be configured. Set it in appsettings.{Environment}.json or as an env var.")
+            .ValidateOnStart();
+
         // DbContext — wires the ConvertDomainEventsToOutboxMessagesInterceptor so Outbox participation works
         services.AddDbContext<IdentityModuleDbContext>((sp, options) =>
         {
@@ -120,6 +128,12 @@ public static class IdentityModule
 
         // Validators
         services.AddScoped<IValidator<RegisterCommand>, RegisterCommandValidator>();
+        services.AddScoped<IValidator<LoginCommand>, LoginCommandValidator>();
+        services.AddScoped<IValidator<ForgotPasswordCommand>, ForgotPasswordCommandValidator>();
+        services.AddScoped<IValidator<LogoutCommand>, LogoutCommandValidator>();
+        services.AddScoped<IValidator<RefreshTokenCommand>, RefreshTokenCommandValidator>();
+        services.AddScoped<IValidator<ConfirmEmailCommand>, ConfirmEmailCommandValidator>();
+        services.AddScoped<IValidator<ResetPasswordCommand>, ResetPasswordCommandValidator>();
 
         // Command handlers
         services.AddCommandHandler<RegisterCommand, RegisterResponse, RegisterCommandHandler>();

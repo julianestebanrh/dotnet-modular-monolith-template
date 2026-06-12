@@ -16,13 +16,13 @@ public sealed class ForgotPasswordEndpoint : IEndpoint
             ICommandHandler<ForgotPasswordCommand, Success> handler,
             CancellationToken ct) =>
         {
-            // ALWAYS return 200 — no email enumeration
+            // ALWAYS return 204 — no body, no email enumeration signal
             await handler.Handle(command, ct);
-            return TypedResults.Ok();
+            return TypedResults.NoContent();
         })
         .WithTags("Auth")
         .WithName("ForgotPassword")
-        .Produces(StatusCodes.Status200OK)
+        .Produces(StatusCodes.Status204NoContent)
         .RequireRateLimiting("auth-policy")
         .AllowAnonymous();
     }

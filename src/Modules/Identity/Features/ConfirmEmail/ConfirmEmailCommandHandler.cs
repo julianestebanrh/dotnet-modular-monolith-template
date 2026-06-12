@@ -13,7 +13,7 @@ internal sealed class ConfirmEmailCommandHandler(
     {
         var user = await userManager.FindByEmailAsync(command.Email);
         if (user is null)
-            return IdentityErrors.UserNotFound;
+            return IdentityErrors.InvalidToken;
 
         var result = await userManager.ConfirmEmailAsync(user, command.Token);
         if (!result.Succeeded)

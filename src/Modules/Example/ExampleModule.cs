@@ -31,7 +31,7 @@ public static class ExampleModule
         // DbContext — wires the interceptor so domain events are converted to Outbox messages
         services.AddDbContext<ExampleModuleDbContext>((sp, options) =>
         {
-            options.UseNpgsql(configuration.GetConnectionString("Database"))
+            options.UseNpgsql(configuration.GetConnectionString("appdb"))
                    .UseSnakeCaseNamingConvention();
             options.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>());
         });
@@ -55,6 +55,7 @@ public static class ExampleModule
 
         // Validators
         services.AddScoped<IValidator<CreateItemCommand>, CreateItemCommandValidator>();
+        services.AddScoped<IValidator<DeleteItemCommand>, DeleteItemCommandValidator>();
 
         // Command handlers (with full decorator pipeline: Audit → Logging → Validation → Handler)
         services.AddCommandHandler<CreateItemCommand, CreateItemResponse, CreateItemCommandHandler>();

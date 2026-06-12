@@ -61,7 +61,10 @@ public sealed partial class ProcessOutboxMessagesJob(
                 var handler = services.GetService(handlerType);
 
                 if (handler is not null)
-                    await ((dynamic)handler).HandleAsync((dynamic)domainEvent, CancellationToken.None);
+                {
+                    var handleMethod = handler.GetType().GetMethod("HandleAsync")!;
+                    await (Task)handleMethod.Invoke(handler, [domainEvent, CancellationToken.None])!;
+                }
 
                 message.ProcessedOnUtc = DateTime.UtcNow;
             }

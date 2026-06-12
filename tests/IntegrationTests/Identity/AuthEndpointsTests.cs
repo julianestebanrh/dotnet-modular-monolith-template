@@ -178,13 +178,38 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
     }
 
     [Fact]
-    public async Task ForgotPassword_WithNonExistentEmail_Returns200()
+    public async Task ForgotPassword_WithNonExistentEmail_Returns204()
     {
-        // Anti-enumeration: ForgotPassword always returns 200 regardless of whether email exists
+        // Anti-enumeration: ForgotPassword always returns 204 regardless of whether email exists
         var response = await _client.PostAsJsonAsync("api/v1/auth/forgot-password",
             new { email = $"nonexistent_{Guid.NewGuid():N}@example.com" });
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task RefreshToken_Reuse_RevokesEntireFamily_SubsequentRefreshFails()
+    {
+        // Login → get token A
+        var (email, password) = await RegisterAndConfirmAsync();
+        var tokensA = await LoginAsync(email, password);
+
+        // Use token A to get token B (valid rotation)
+        var rotateResponse = await _client.PostAsJsonAsync("api/v1/auth/refresh",
+            new { refreshToken = tokensA.RefreshToken });
+        rotateResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+        var tokensB = (await rotateResponse.Content.ReadFromJsonAsync<LoginResponse>())!;
+        tokensB.RefreshToken.Should().NotBe(tokensA.RefreshToken);
+
+        // Present token A again (reuse) — theft signal: entire family must be revoked
+        var reuseResponse = await _client.PostAsJsonAsync("api/v1/auth/refresh",
+            new { refreshToken = tokensA.RefreshToken });
+        reuseResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // Token B must also be rejected — it was part of the compromised family
+        var tokenBResponse = await _client.PostAsJsonAsync("api/v1/auth/refresh",
+            new { refreshToken = tokensB.RefreshToken });
+        tokenBResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
