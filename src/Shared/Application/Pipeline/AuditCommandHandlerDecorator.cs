@@ -1,7 +1,7 @@
 using ErrorOr;
 using ModularMonolith.Shared.Application.Abstractions;
 
-namespace ModularMonolith.Shared.Application.Decorators;
+namespace ModularMonolith.Shared.Application.Pipeline;
 
 internal sealed class AuditCommandHandlerDecorator<TCommand, TResult>(
     ICommandHandler<TCommand, TResult> inner,

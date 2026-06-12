@@ -2,7 +2,7 @@ using ErrorOr;
 using FluentValidation;
 using FluentValidation.Results;
 using ModularMonolith.Shared.Application.Abstractions;
-using ModularMonolith.Shared.Application.Decorators;
+using ModularMonolith.Shared.Application.Pipeline;
 using NSubstitute;
 
 namespace ModularMonolith.UnitTests.Shared;

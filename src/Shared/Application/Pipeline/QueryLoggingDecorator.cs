@@ -3,7 +3,7 @@ using ErrorOr;
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
 
-namespace ModularMonolith.Shared.Application.Decorators;
+namespace ModularMonolith.Shared.Application.Pipeline;
 
 internal sealed partial class QueryLoggingDecorator<TQuery, TResult>(
     IQueryHandler<TQuery, TResult> inner,

@@ -1,7 +1,7 @@
 using ErrorOr;
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
-using ModularMonolith.Shared.Application.Decorators;
+using ModularMonolith.Shared.Application.Pipeline;
 using NSubstitute;
 
 namespace ModularMonolith.UnitTests.Shared;

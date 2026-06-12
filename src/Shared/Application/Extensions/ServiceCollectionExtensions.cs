@@ -3,7 +3,7 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
-using ModularMonolith.Shared.Application.Decorators;
+using ModularMonolith.Shared.Application.Pipeline;
 
 namespace ModularMonolith.Shared.Application.Extensions;
 

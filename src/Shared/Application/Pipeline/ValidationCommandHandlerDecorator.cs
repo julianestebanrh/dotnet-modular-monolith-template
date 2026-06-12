@@ -2,7 +2,7 @@ using ErrorOr;
 using FluentValidation;
 using ModularMonolith.Shared.Application.Abstractions;
 
-namespace ModularMonolith.Shared.Application.Decorators;
+namespace ModularMonolith.Shared.Application.Pipeline;
 
 internal sealed class ValidationCommandHandlerDecorator<TCommand, TResult>(
     ICommandHandler<TCommand, TResult> inner,
