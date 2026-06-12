@@ -3,7 +3,7 @@ using ModularMonolith.Modules.Example.Domain;
 
 namespace ModularMonolith.Modules.Example.Features.GetItems;
 
-public sealed class ItemMappingConfig : IRegister
+internal sealed class ItemMappingConfig : IRegister
 {
     public void Register(TypeAdapterConfig config)
     {

@@ -6,7 +6,8 @@ using ModularMonolith.Shared.Application.Abstractions;
 namespace ModularMonolith.Modules.Identity.Features.Logout;
 
 internal sealed class LogoutCommandHandler(
-    IdentityModuleDbContext dbContext) : ICommandHandler<LogoutCommand, Success>
+    IdentityModuleDbContext dbContext,
+    TimeProvider timeProvider) : ICommandHandler<LogoutCommand, Success>
 {
     public async Task<ErrorOr<Success>> Handle(LogoutCommand command, CancellationToken ct)
     {
@@ -15,8 +16,9 @@ internal sealed class LogoutCommandHandler(
         var refreshToken = await dbContext.RefreshTokens
             .FirstOrDefaultAsync(t => t.Token == tokenHash, ct);
 
-        if (refreshToken is not null && refreshToken.IsActive)
-            refreshToken.Revoke();
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        if (refreshToken is not null && refreshToken.IsActive(utcNow))
+            refreshToken.Revoke(utcNow);
 
         await dbContext.SaveChangesAsync(ct);
 

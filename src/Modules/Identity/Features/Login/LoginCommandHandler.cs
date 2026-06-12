@@ -14,7 +14,8 @@ internal sealed class LoginCommandHandler(
     IJwtService jwtService,
     IPermissionService permissionService,
     IdentityModuleDbContext dbContext,
-    IOptions<JwtSettings> jwtSettings) : ICommandHandler<LoginCommand, LoginResponse>
+    IOptions<JwtSettings> jwtSettings,
+    TimeProvider timeProvider) : ICommandHandler<LoginCommand, LoginResponse>
 {
     public async Task<ErrorOr<LoginResponse>> Handle(LoginCommand command, CancellationToken ct)
     {
@@ -44,7 +45,8 @@ internal sealed class LoginCommandHandler(
         var permissions = await permissionService.GetPermissionsAsync(user);
         var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, permissions, roles);
 
-        var (refreshToken, rawRefreshToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays);
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var (refreshToken, rawRefreshToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays, utcNow);
         dbContext.RefreshTokens.Add(refreshToken);
         await dbContext.SaveChangesAsync(ct);
 

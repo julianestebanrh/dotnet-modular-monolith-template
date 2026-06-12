@@ -16,6 +16,7 @@ internal static class SharedInfrastructureExtensions
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        services.AddSingleton(TimeProvider.System);
         services.AddCacheInfrastructure(configuration);
         services.AddOutboxProcessor();
         services.AddAuditInfrastructure(configuration);

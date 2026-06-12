@@ -15,7 +15,8 @@ internal sealed class RefreshTokenCommandHandler(
     UserManager<ApplicationUser> userManager,
     IJwtService jwtService,
     IPermissionService permissionService,
-    IOptions<JwtSettings> jwtSettings) : ICommandHandler<RefreshTokenCommand, RefreshTokenResponse>
+    IOptions<JwtSettings> jwtSettings,
+    TimeProvider timeProvider) : ICommandHandler<RefreshTokenCommand, RefreshTokenResponse>
 {
     public async Task<ErrorOr<RefreshTokenResponse>> Handle(RefreshTokenCommand command, CancellationToken ct)
     {
@@ -27,16 +28,18 @@ internal sealed class RefreshTokenCommandHandler(
         if (existingToken is null)
             return IdentityErrors.InvalidRefreshToken;
 
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+
         // REUSE DETECTION: presenting a revoked/expired token is a theft signal —
         // revoke every active token of the user so a stolen chain dies entirely
-        if (!existingToken.IsActive)
+        if (!existingToken.IsActive(utcNow))
         {
             var activeTokens = await dbContext.RefreshTokens
                 .Where(t => t.UserId == existingToken.UserId && t.RevokedAt == null)
                 .ToListAsync(ct);
 
             foreach (var token in activeTokens)
-                token.Revoke();
+                token.Revoke(utcNow);
 
             await dbContext.SaveChangesAsync(ct);
             return IdentityErrors.InvalidRefreshToken;
@@ -47,9 +50,9 @@ internal sealed class RefreshTokenCommandHandler(
             return IdentityErrors.InvalidRefreshToken;
 
         // ROTATION: revoke old, issue new — atomic in one SaveChangesAsync
-        existingToken.Revoke();
+        existingToken.Revoke(utcNow);
 
-        var (newRefreshToken, newRawToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays);
+        var (newRefreshToken, newRawToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays, utcNow);
         dbContext.RefreshTokens.Add(newRefreshToken);
 
         await dbContext.SaveChangesAsync(ct);
