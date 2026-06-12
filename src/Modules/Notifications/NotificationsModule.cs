@@ -2,7 +2,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Notifications.Application;
 using ModularMonolith.Modules.Notifications.Infrastructure;
-using ModularMonolith.Shared.Infrastructure.Outbox;
+using ModularMonolith.Shared.Application.Abstractions;
 
 namespace ModularMonolith.Modules.Notifications;
 

@@ -1,4 +1,4 @@
-namespace ModularMonolith.Shared.Infrastructure.Outbox;
+namespace ModularMonolith.Shared.Application.Abstractions;
 
 /// <summary>
 /// Event handler contract. Modules register implementations for each Contracts event they consume.

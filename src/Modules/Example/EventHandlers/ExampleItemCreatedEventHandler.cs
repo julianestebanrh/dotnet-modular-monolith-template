@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Contracts.Events;
-using ModularMonolith.Shared.Infrastructure.Outbox;
+using ModularMonolith.Shared.Application.Abstractions;
 
 namespace ModularMonolith.Modules.Example.EventHandlers;
 
