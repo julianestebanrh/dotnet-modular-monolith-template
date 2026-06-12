@@ -12,6 +12,7 @@ namespace ModularMonolith.Modules.Identity.Features.Login;
 internal sealed class LoginCommandHandler(
     UserManager<ApplicationUser> userManager,
     IJwtService jwtService,
+    IPermissionService permissionService,
     IdentityModuleDbContext dbContext,
     IOptions<JwtSettings> jwtSettings) : ICommandHandler<LoginCommand, LoginResponse>
 {
@@ -40,7 +41,8 @@ internal sealed class LoginCommandHandler(
         await userManager.ResetAccessFailedCountAsync(user);
 
         var roles = await userManager.GetRolesAsync(user);
-        var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, roles, roles);
+        var permissions = await permissionService.GetPermissionsAsync(user);
+        var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, permissions, roles);
 
         var (refreshToken, rawRefreshToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays);
         dbContext.RefreshTokens.Add(refreshToken);

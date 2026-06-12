@@ -14,6 +14,7 @@ internal sealed class RefreshTokenCommandHandler(
     IdentityModuleDbContext dbContext,
     UserManager<ApplicationUser> userManager,
     IJwtService jwtService,
+    IPermissionService permissionService,
     IOptions<JwtSettings> jwtSettings) : ICommandHandler<RefreshTokenCommand, RefreshTokenResponse>
 {
     public async Task<ErrorOr<RefreshTokenResponse>> Handle(RefreshTokenCommand command, CancellationToken ct)
@@ -54,7 +55,8 @@ internal sealed class RefreshTokenCommandHandler(
         await dbContext.SaveChangesAsync(ct);
 
         var roles = await userManager.GetRolesAsync(user);
-        var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, roles, roles);
+        var permissions = await permissionService.GetPermissionsAsync(user);
+        var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, permissions, roles);
 
         return new RefreshTokenResponse(
             accessToken,

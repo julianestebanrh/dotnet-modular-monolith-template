@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FeatureManagement;
 using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
+using ModularMonolith.Modules.Identity.Infrastructure.Seeders;
 using ModularMonolith.Shared.Infrastructure.Auditing;
 #if (ExampleModule)
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
@@ -91,6 +92,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 
         // Run EF migrations before any test touches the database
         await MigrateAsync();
+        await SeedAsync();
     }
 
     private async Task MigrateAsync()
@@ -103,6 +105,13 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 #if (ExampleModule)
         await sp.GetRequiredService<ExampleModuleDbContext>().Database.MigrateAsync();
 #endif
+    }
+
+    private async Task SeedAsync()
+    {
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var seeder = scope.ServiceProvider.GetRequiredService<IdentitySeeder>();
+        await seeder.SeedAsync();
     }
 
     /// <summary>Creates a fresh DI scope for direct repository / service access in tests.</summary>
