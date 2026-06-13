@@ -342,6 +342,8 @@ Login handler checks lockout state before validating credentials. After 5 consec
 19. **Outbox type resolution** — `ProcessOutboxMessagesJob` uses `Type.GetType(AssemblyQualifiedName)`. If you rename or move a Contracts event TYPE after messages are queued, Type.GetType will return null and the message will be dead-lettered. Never rename queued event types without a migration strategy.
 20. **BaseModuleDbContext interceptor wiring** — the interceptor is registered as Singleton in DI. Pass it via `DbContextOptionsBuilder.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>())` in the module's `AddDbContext` call.
 
+21. **`IAuditable.CreatedAt`/`UpdatedAt` are `default(DateTime)` until `SaveChangesAsync`** — `BaseModuleDbContext.OnBeforeSaveChanges` sets them via the change tracker just before the DB write. If you read `item.CreatedAt` immediately after `Item.Create(...)` but before `SaveChangesAsync`, you'll see `DateTime.MinValue`. Never assert these timestamps in unit tests — assert them in integration tests after the save.
+
 **Extra**: **ICacheService must be Singleton** — `RedisCacheService` wraps `IDistributedCache` which is stateless. Registering it as `Scoped` or `Transient` works at runtime but adds unnecessary allocation per-request. More importantly, if you inject `ICacheService` into a Singleton service (e.g., a background job), you MUST register it as Singleton too — consuming a Scoped from a Singleton will throw at runtime.
 
 ---
