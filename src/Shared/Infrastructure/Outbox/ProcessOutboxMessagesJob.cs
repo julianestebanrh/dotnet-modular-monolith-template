@@ -60,10 +60,9 @@ public sealed partial class ProcessOutboxMessagesJob(
                 var handlerType = typeof(IEventHandler<>).MakeGenericType(type);
                 var handler = services.GetService(handlerType);
 
-                if (handler is not null)
+                if (handler is IEventHandler baseHandler)
                 {
-                    var handleMethod = handler.GetType().GetMethod("HandleAsync")!;
-                    await (Task)handleMethod.Invoke(handler, [domainEvent, CancellationToken.None])!;
+                    await baseHandler.HandleAsync(domainEvent, CancellationToken.None);
                 }
 
                 message.ProcessedOnUtc = DateTime.UtcNow;

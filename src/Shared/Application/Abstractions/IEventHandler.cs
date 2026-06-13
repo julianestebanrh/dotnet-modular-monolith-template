@@ -1,12 +1,20 @@
 namespace ModularMonolith.Shared.Application.Abstractions;
 
-/// <summary>
-/// Event handler contract. Modules register implementations for each Contracts event they consume.
-/// ProcessOutboxMessagesJob resolves handlers via IServiceProvider and dispatches deserialized events.
-/// </summary>
-#pragma warning disable CA1711 // IEventHandler intentionally ends in EventHandler — it IS a handler for events dispatched from the Outbox
-public interface IEventHandler<TEvent>
+// Non-generic base: lets ProcessOutboxMessagesJob cast without reflection.
+// The default implementation bridges object → typed TEvent dispatch.
+#pragma warning disable CA1711
+public interface IEventHandler
+#pragma warning restore CA1711
+{
+    Task HandleAsync(object domainEvent, CancellationToken ct);
+}
+
+#pragma warning disable CA1711
+public interface IEventHandler<TEvent> : IEventHandler
 #pragma warning restore CA1711
 {
     Task HandleAsync(TEvent domainEvent, CancellationToken ct);
+
+    Task IEventHandler.HandleAsync(object domainEvent, CancellationToken ct)
+        => HandleAsync((TEvent)domainEvent, ct);
 }
