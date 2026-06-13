@@ -2,29 +2,53 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ModularMonolith.Modules.Identity.Domain;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
+using ModularMonolith.Shared.Application.Pagination;
 using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Modules.Identity.Infrastructure;
 
 /// <summary>
-/// Implements IUserManagementService using a 2-query pattern.
-/// Query 1: all users via UserManager (no N+1).
-/// Query 2: all UserRole+Role rows in a single JOIN, grouped in memory.
-/// NEVER calls GetRolesAsync(user) per user — that would be O(n) queries.
+/// Cursor-based pagination: ordered by CreatedAt DESC, Id DESC.
+/// Roles fetched only for the current page — no O(n) per-user roundtrip.
 /// </summary>
 internal sealed class UserManagementService(
     UserManager<ApplicationUser> userManager,
     IdentityModuleDbContext dbContext) : IUserManagementService
 {
-    public async Task<IReadOnlyList<UserDto>> GetAllUsersAsync(CancellationToken ct = default)
+    public async Task<PagedResult<UserDto>> GetAllUsersAsync(
+        string? cursor, int pageSize, CancellationToken ct = default)
     {
-        // Query 1 — all users (no tracking needed; read-only projection)
-        var users = await userManager.Users
-            .AsNoTracking()
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var decoded = CursorHelper.Decode(cursor);
+
+        var q = userManager.Users.AsNoTracking();
+
+        if (decoded.HasValue)
+        {
+            var (cursorCreatedAt, cursorId) = decoded.Value;
+            q = q.Where(u =>
+                u.CreatedAt < cursorCreatedAt ||
+                (u.CreatedAt == cursorCreatedAt && u.Id < cursorId));
+        }
+
+        var users = await q
+            .OrderByDescending(u => u.CreatedAt)
+            .ThenByDescending(u => u.Id)
+            .Take(pageSize + 1)
             .ToListAsync(ct);
 
-        // Query 2 — single JOIN across UserRoles + Roles; no per-user roundtrip
+        string? nextCursor = null;
+        if (users.Count > pageSize)
+        {
+            users.RemoveAt(users.Count - 1);
+            var last = users[^1];
+            nextCursor = CursorHelper.Encode(last.CreatedAt, last.Id);
+        }
+
+        // Fetch roles only for this page
+        var userIds = users.Select(u => u.Id).ToList();
         var userRoles = await dbContext.UserRoles
+            .Where(ur => userIds.Contains(ur.UserId))
             .Join(
                 dbContext.Roles,
                 ur => ur.RoleId,
@@ -32,17 +56,19 @@ internal sealed class UserManagementService(
                 (ur, r) => new { ur.UserId, RoleName = r.Name! })
             .ToListAsync(ct);
 
-        // Group role names by UserId in memory — O(n) not O(n*m)
         var rolesByUser = userRoles
             .GroupBy(ur => ur.UserId)
             .ToDictionary(g => g.Key, g => g.Select(x => x.RoleName).ToList());
 
-        return users
+        var dtos = users
             .Select(u => new UserDto(
                 u.Id,
                 u.Email ?? string.Empty,
                 u.UserName ?? string.Empty,
-                rolesByUser.GetValueOrDefault(u.Id, [])))
+                rolesByUser.GetValueOrDefault(u.Id, []),
+                u.CreatedAt))
             .ToList();
+
+        return new PagedResult<UserDto>(dtos, nextCursor);
     }
 }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Administration.Features.GetAllUsers;
 using ModularMonolith.Shared.Application.Extensions;
+using ModularMonolith.Shared.Application.Pagination;
 using ModularMonolith.Shared.Application.Ports;
 #if (ExampleModule)
 using ModularMonolith.Modules.Administration.Features.GetAllItems;
@@ -13,11 +14,11 @@ public static class AdministrationModule
     public static IServiceCollection AddAdministrationModule(this IServiceCollection services)
     {
         // GetAllUsers — always registered (Administration is a non-optional module)
-        services.AddQueryHandler<GetAllUsersQuery, IReadOnlyList<UserDto>, GetAllUsersQueryHandler>();
+        services.AddQueryHandler<GetAllUsersQuery, PagedResult<UserDto>, GetAllUsersQueryHandler>();
 
 #if (ExampleModule)
         // GetAllItems — registered only when the Example module is included
-        services.AddQueryHandler<GetAllItemsQuery, IReadOnlyList<ItemAdminDto>, GetAllItemsQueryHandler>();
+        services.AddQueryHandler<GetAllItemsQuery, PagedResult<ItemAdminDto>, GetAllItemsQueryHandler>();
 #endif
 
         // Register all IEndpoint implementations in this assembly
