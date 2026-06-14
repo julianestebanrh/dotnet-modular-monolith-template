@@ -103,6 +103,9 @@
     <!-- CVE GHSA-5crp-9r3c-p9vr: Newtonsoft.Json < 13.0.1 remote code execution.
          Pin to 13.0.4 which is the latest patch. Do NOT downgrade. See CLAUDE.md Section 8. -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
+    <!-- CVE GHSA-hv8m-jj95-wg3x: MessagePack 2.5.192 high severity vulnerability.
+         Transitive dependency from Aspire.Hosting.AppHost — not directly referenced.
+         NU1903 is suppressed in AppHost.csproj. Remove suppression when Aspire upgrades. -->
   </ItemGroup>
 
   <ItemGroup Label="Testing">
