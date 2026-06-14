@@ -84,6 +84,8 @@
 
   <ItemGroup Label="API Versioning">
     <PackageVersion Include="Asp.Versioning.Http" Version="10.0.0" />
+    <!-- AddApiExplorer(Action<ApiExplorerOptions>) lives here, not in Asp.Versioning.Http. Required for OpenAPI group naming. -->
+    <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.0.0" />
   </ItemGroup>
 
   <ItemGroup Label="Serilog">
