@@ -1,11 +1,13 @@
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Modules.Notifications.Application;
-using ModularMonolith.Shared.Contracts.Events;
 using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Contracts.Events;
+using ModularMonolith.Shared.Infrastructure.Inbox;
 
 namespace ModularMonolith.Modules.Notifications.EventHandlers;
 
 #pragma warning disable CA1711 // IEventHandler intentionally ends in EventHandler
+[InboxHandlerKey("notifications.email-confirmation-requested.handler")]
 public sealed partial class EmailConfirmationRequestedEventHandler(
     IEmailSender emailSender,
     ILogger<EmailConfirmationRequestedEventHandler> logger) : IEventHandler<EmailConfirmationRequestedEvent>
