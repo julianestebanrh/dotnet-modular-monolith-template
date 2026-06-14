@@ -47,6 +47,9 @@ jobs:
       - name: Run architecture tests
         run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal
 
+      - name: Warm up Testcontainers images
+        run: docker pull postgres:17-alpine && docker pull redis:7-alpine
+
       - name: Run integration tests
         run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal
 
