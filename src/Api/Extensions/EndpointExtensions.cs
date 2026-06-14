@@ -1,4 +1,6 @@
 using System.Reflection;
+using Asp.Versioning;
+using Asp.Versioning.Builder;
 using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Application.Extensions;
 
@@ -22,13 +24,19 @@ internal static class EndpointExtensions
     }
 
     /// <summary>
-    /// Maps all IEndpoint implementations registered in the DI container.
+    /// Maps all IEndpoint implementations into a versioned route group.
+    /// Endpoints register relative routes (e.g. "auth/login") — the group
+    /// provides the "api/v{version:apiVersion}" prefix.
     /// </summary>
     public static IEndpointRouteBuilder MapEndpoints(this IEndpointRouteBuilder app)
     {
+        var v1 = app.NewVersionedApi()
+            .MapGroup("api/v{version:apiVersion}")
+            .HasApiVersion(new ApiVersion(1, 0));
+
         var endpoints = app.ServiceProvider.GetRequiredService<IEnumerable<IEndpoint>>();
         foreach (var endpoint in endpoints)
-            endpoint.MapEndpoint(app);
+            endpoint.MapEndpoint(v1);
 
         return app;
     }

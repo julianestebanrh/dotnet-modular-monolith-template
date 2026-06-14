@@ -13,7 +13,7 @@ public sealed class GetAllItemsEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("api/v1/admin/items",
+        app.MapGet("admin/items",
             async (
                 string? cursor,
                 int pageSize,

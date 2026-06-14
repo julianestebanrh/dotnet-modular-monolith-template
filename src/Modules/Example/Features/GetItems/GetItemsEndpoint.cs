@@ -12,7 +12,7 @@ public sealed class GetItemsEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("api/v1/items", async (
+        app.MapGet("items", async (
             string? cursor,
             int pageSize,
             IQueryHandler<GetItemsQuery, PagedResult<ItemSummaryDto>> handler,

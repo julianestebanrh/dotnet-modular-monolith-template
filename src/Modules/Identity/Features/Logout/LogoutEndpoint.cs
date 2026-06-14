@@ -11,7 +11,7 @@ public sealed class LogoutEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/v1/auth/logout", async (
+        app.MapPost("auth/logout", async (
             LogoutRequest request,
             ICommandHandler<LogoutCommand, Success> handler,
             CancellationToken ct) =>

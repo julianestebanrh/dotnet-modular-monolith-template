@@ -12,7 +12,7 @@ public sealed class GetAllUsersEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("api/v1/admin/users",
+        app.MapGet("admin/users",
             async (
                 string? cursor,
                 int pageSize,

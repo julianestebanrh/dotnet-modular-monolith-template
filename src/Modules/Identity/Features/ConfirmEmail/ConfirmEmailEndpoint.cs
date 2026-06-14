@@ -11,8 +11,8 @@ public sealed class ConfirmEmailEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        // GET with query string: /api/v1/auth/confirm-email?email=...&token=...
-        app.MapGet("api/v1/auth/confirm-email", async (
+        // GET with query string: /api/v{version}/auth/confirm-email?email=...&token=...
+        app.MapGet("auth/confirm-email", async (
             string email,
             string token,
             ICommandHandler<ConfirmEmailCommand, Success> handler,

@@ -11,7 +11,7 @@ public sealed class CreateItemEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/v1/items", async (
+        app.MapPost("items", async (
             CreateItemCommand command,
             ICommandHandler<CreateItemCommand, CreateItemResponse> handler,
             CancellationToken ct) =>

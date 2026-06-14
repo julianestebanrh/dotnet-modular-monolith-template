@@ -11,7 +11,7 @@ public sealed class ForgotPasswordEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/v1/auth/forgot-password", async (
+        app.MapPost("auth/forgot-password", async (
             ForgotPasswordCommand command,
             ICommandHandler<ForgotPasswordCommand, Success> handler,
             CancellationToken ct) =>
