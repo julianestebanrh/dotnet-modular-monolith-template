@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -24,7 +25,9 @@ public sealed class ConvertDomainEventsToOutboxMessagesInterceptor : SaveChanges
             .Select(domainEvent => new OutboxMessage
             {
                 Id = Guid.NewGuid(),
-                Type = domainEvent.GetType().AssemblyQualifiedName ?? domainEvent.GetType().Name,
+                Type = domainEvent.GetType().GetCustomAttribute<EventTypeNameAttribute>()?.Name
+                    ?? domainEvent.GetType().AssemblyQualifiedName
+                    ?? domainEvent.GetType().FullName!,
                 Content = JsonSerializer.Serialize(domainEvent, domainEvent.GetType()),
                 OccurredOnUtc = DateTime.UtcNow
             })
