@@ -13,8 +13,8 @@ public static class AdministrationModule
 {
     public static IServiceCollection AddAdministrationModule(this IServiceCollection services)
     {
-        // GetAllUsers — always registered (Administration is a non-optional module)
-        services.AddQueryHandler<GetAllUsersQuery, PagedResult<UserDto>, GetAllUsersQueryHandler>();
+        // GetAllUsers — cached for 5 min; uses AddCachedQueryHandler (Cache → Logging → Handler)
+        services.AddCachedQueryHandler<GetAllUsersQuery, PagedResult<UserDto>, GetAllUsersQueryHandler>();
 
 #if (ExampleModule)
         // GetAllItems — registered only when the Example module is included

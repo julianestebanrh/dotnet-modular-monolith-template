@@ -4,4 +4,9 @@ using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Modules.Administration.Features.GetAllUsers;
 
-public sealed record GetAllUsersQuery(string? Cursor, int PageSize = 20) : IQuery<PagedResult<UserDto>>;
+public sealed record GetAllUsersQuery(string? Cursor, int PageSize = 20)
+    : ICacheableQuery<PagedResult<UserDto>>
+{
+    public string CacheKey => $"admin:users:{Cursor ?? "start"}:{PageSize}";
+    public TimeSpan CacheDuration => TimeSpan.FromMinutes(5);
+}

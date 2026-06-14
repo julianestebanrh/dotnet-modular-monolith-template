@@ -74,6 +74,37 @@ public static class ServiceCollectionExtensions
     }
 
     /// <summary>
+    /// Registers a query handler with caching + logging decorators.
+    /// Pipeline order (outermost first): Cache → Logging → Handler
+    /// TQuery must implement ICacheableQuery&lt;TResult&gt; and provide CacheKey + CacheDuration.
+    /// </summary>
+    public static IServiceCollection AddCachedQueryHandler<TQuery, TResult, THandler>(
+        this IServiceCollection services)
+        where TQuery : ICacheableQuery<TResult>
+        where THandler : class, IQueryHandler<TQuery, TResult>
+    {
+        services.AddScoped<THandler>();
+
+        services.AddScoped<IQueryHandler<TQuery, TResult>>(sp =>
+        {
+            IQueryHandler<TQuery, TResult> handler = sp.GetRequiredService<THandler>();
+
+            handler = new QueryLoggingDecorator<TQuery, TResult>(
+                handler,
+                sp.GetRequiredService<ILogger<QueryLoggingDecorator<TQuery, TResult>>>());
+
+            handler = new CachingQueryHandlerDecorator<TQuery, TResult>(
+                handler,
+                sp.GetRequiredService<ICacheService>(),
+                sp.GetRequiredService<ILogger<CachingQueryHandlerDecorator<TQuery, TResult>>>());
+
+            return handler;
+        });
+
+        return services;
+    }
+
+    /// <summary>
     /// Scans the given assembly for all non-abstract IEndpoint implementations and registers them as Transient.
     /// </summary>
     public static IServiceCollection AddEndpoints(this IServiceCollection services, Assembly assembly)
