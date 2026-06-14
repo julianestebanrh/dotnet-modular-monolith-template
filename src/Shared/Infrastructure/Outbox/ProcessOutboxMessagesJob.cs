@@ -1,8 +1,11 @@
+using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Domain;
+using ModularMonolith.Shared.Infrastructure.Inbox;
 
 namespace ModularMonolith.Shared.Infrastructure.Outbox;
 
@@ -14,6 +17,10 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 /// CRITICAL: resolves contexts via GetServices&lt;IOutboxContext&gt;() — NOT GetServices&lt;BaseModuleDbContext&gt;().
 /// This allows Identity (which inherits IdentityDbContext, not BaseModuleDbContext) to participate.
 /// See CLAUDE.md Section 1.
+///
+/// Inbox check makes dispatch effectively-once: (MessageId, HandlerType) composite key prevents
+/// re-execution when the job retries. Handlers must still be idempotent for the slim window
+/// between handler success and MarkProcessedAsync (a crash there causes a single re-run).
 /// </summary>
 public sealed partial class ProcessOutboxMessagesJob(
     IServiceScopeFactory scopeFactory,
@@ -34,12 +41,13 @@ public sealed partial class ProcessOutboxMessagesJob(
     private async Task ProcessContextAsync(IServiceProvider services, IOutboxContext db)
     {
         var messages = await FetchBatchAsync(db);
+        var inbox = services.GetRequiredService<IInboxService>();
 
         foreach (var message in messages)
         {
             try
             {
-                var type = Type.GetType(message.Type);
+                var type = ResolveEventType(message.Type);
                 if (type is null)
                 {
                     LogTypeNotFound(logger, message.Type, message.Id);
@@ -62,7 +70,18 @@ public sealed partial class ProcessOutboxMessagesJob(
 
                 if (handler is IEventHandler baseHandler)
                 {
+                    var handlerKey = handler.GetType().GetCustomAttribute<InboxHandlerKeyAttribute>()?.Key
+                        ?? handler.GetType().FullName!;
+
+                    if (await inbox.IsProcessedAsync(message.Id, handlerKey))
+                    {
+                        LogInboxHit(logger, message.Id, handlerKey);
+                        message.ProcessedOnUtc = DateTime.UtcNow;
+                        continue;
+                    }
+
                     await baseHandler.HandleAsync(domainEvent, CancellationToken.None);
+                    await inbox.MarkProcessedAsync(message.Id, handlerKey, DateTime.UtcNow);
                 }
 
                 message.ProcessedOnUtc = DateTime.UtcNow;
@@ -111,6 +130,28 @@ public sealed partial class ProcessOutboxMessagesJob(
             .ToListAsync();
 #pragma warning restore EF1002
     }
+
+    /// <summary>
+    /// Resolves the CLR type for a stored outbox message type string.
+    /// Resolution order:
+    ///   1. Scan loaded assemblies for [EventTypeName(name)] — handles stable alias format.
+    ///   2. Type.GetType — backward compat for messages stored as AssemblyQualifiedName.
+    /// </summary>
+    private static Type? ResolveEventType(string typeName)
+    {
+        var byAlias = AppDomain.CurrentDomain.GetAssemblies()
+            .SelectMany(a =>
+            {
+                try { return a.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { return ex.Types.OfType<Type>(); }
+            })
+            .FirstOrDefault(t => t.GetCustomAttribute<EventTypeNameAttribute>()?.Name == typeName);
+
+        return byAlias ?? Type.GetType(typeName);
+    }
+
+    [LoggerMessage(Level = LogLevel.Debug, Message = "Inbox hit — skipping outbox message {Id} for handler {HandlerKey}")]
+    private static partial void LogInboxHit(ILogger logger, Guid id, string handlerKey);
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not resolve type {Type} for outbox message {Id}")]
     private static partial void LogTypeNotFound(ILogger logger, string type, Guid id);

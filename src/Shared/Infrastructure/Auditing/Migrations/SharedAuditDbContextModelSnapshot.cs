@@ -72,6 +72,30 @@ namespace ModularMonolith.Shared.Infrastructure.Auditing.Migrations
 
                     b.ToTable("audit_logs", "shared");
                 });
+
+            modelBuilder.Entity("ModularMonolith.Shared.Infrastructure.Inbox.InboxMessage", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<string>("HandlerType")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("handler_type");
+
+                    b.Property<DateTime>("ProcessedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("processed_at_utc");
+
+                    b.HasKey("MessageId", "HandlerType")
+                        .HasName("pk_inbox_messages");
+
+                    b.HasIndex("ProcessedAtUtc")
+                        .HasDatabaseName("ix_inbox_messages_processed_at_utc");
+
+                    b.ToTable("inbox_messages", "shared");
+                });
 #pragma warning restore 612, 618
         }
     }

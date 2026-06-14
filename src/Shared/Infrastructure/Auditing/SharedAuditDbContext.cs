@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using ModularMonolith.Shared.Infrastructure.Inbox;
 
 namespace ModularMonolith.Shared.Infrastructure.Auditing;
 
@@ -6,10 +7,12 @@ public sealed class SharedAuditDbContext(DbContextOptions<SharedAuditDbContext> 
     : DbContext(options)
 {
     public DbSet<AuditLog> AuditLogs { get; set; } = null!;
+    public DbSet<InboxMessage> InboxMessages { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema("shared");
         modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
+        modelBuilder.ApplyConfiguration(new InboxMessageConfiguration());
     }
 }

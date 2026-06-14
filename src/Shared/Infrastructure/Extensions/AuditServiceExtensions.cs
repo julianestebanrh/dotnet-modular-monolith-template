@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Shared.Application.Ports;
 using ModularMonolith.Shared.Infrastructure.Auditing;
+using ModularMonolith.Shared.Infrastructure.Inbox;
 
 namespace ModularMonolith.Shared.Infrastructure.Extensions;
 
@@ -17,6 +18,7 @@ public static class AuditServiceExtensions
                    .UseSnakeCaseNamingConvention());
 
         services.AddScoped<IAuditLogService, AuditLogService>();
+        services.AddScoped<IInboxService, InboxService>();
 
         return services;
     }
