@@ -18,7 +18,8 @@ public sealed partial class IdentitySeeder(
     RoleManager<IdentityRole<Guid>> roleManager,
     IWebHostEnvironment env,
     IConfiguration configuration,
-    ILogger<IdentitySeeder> logger)
+    ILogger<IdentitySeeder> logger,
+    TimeProvider timeProvider)
 {
     [LoggerMessage(Level = LogLevel.Information, Message = "Created role {Role}")]
     private partial void LogRoleCreated(string role);
@@ -96,7 +97,7 @@ public sealed partial class IdentitySeeder(
         if (existing is not null)
             return;
 
-        var admin = ApplicationUser.Create(adminEmail, adminUserName);
+        var admin = ApplicationUser.Create(adminEmail, adminUserName, timeProvider.GetUtcNow().UtcDateTime);
         admin.EmailConfirmed = true;
 
         var result = await userManager.CreateAsync(admin, adminPassword);
