@@ -9,6 +9,11 @@
     <!-- NU1902: KubernetesClient moderate vulnerability — transitive Aspire dependency we do not control.
          Suppressed at AppHost level only. Track fix at: https://github.com/advisories/GHSA-w7r3-mgwf-4mqq -->
     <NoWarn>$(NoWarn);NU1902</NoWarn>
+    <!-- NU1903: MessagePack high vulnerability — transitive Aspire dependency we do not control.
+         NuGetAuditSuppress is more surgical than NoWarn: only this advisory is silenced.
+         The AppHost does not use MessagePack's TypelessFormatter, so exploitation is not possible here.
+         Track fix at: https://github.com/advisories/GHSA-hv8m-jj95-wg3x -->
+    <NoWarn>$(NoWarn);NU1903</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
