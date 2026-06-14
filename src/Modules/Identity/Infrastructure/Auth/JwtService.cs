@@ -6,7 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ModularMonolith.Modules.Identity.Infrastructure.Auth;
 
-internal sealed class JwtService(IOptions<JwtSettings> settings) : IJwtService
+internal sealed class JwtService(IOptions<JwtSettings> settings, TimeProvider timeProvider) : IJwtService
 {
     private readonly JwtSettings _settings = settings.Value;
 
@@ -16,6 +16,7 @@ internal sealed class JwtService(IOptions<JwtSettings> settings) : IJwtService
         IEnumerable<string> permissions,
         IEnumerable<string>? roles = null)
     {
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
@@ -25,7 +26,7 @@ internal sealed class JwtService(IOptions<JwtSettings> settings) : IJwtService
             new(JwtRegisteredClaimNames.Email, email),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new(JwtRegisteredClaimNames.Iat,
-                DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
+                new DateTimeOffset(utcNow).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture),
                 ClaimValueTypes.Integer64)
         };
 
@@ -40,8 +41,8 @@ internal sealed class JwtService(IOptions<JwtSettings> settings) : IJwtService
             issuer: _settings.Issuer,
             audience: _settings.Audience,
             claims: claims,
-            notBefore: DateTime.UtcNow,
-            expires: DateTime.UtcNow.AddMinutes(_settings.AccessTokenMinutes),
+            notBefore: utcNow,
+            expires: utcNow.AddMinutes(_settings.AccessTokenMinutes),
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
