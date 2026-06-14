@@ -11,14 +11,14 @@ public sealed class ApplicationUser : IdentityUser<Guid>, IAuditable
     // Required by EF Core for materialization
     private ApplicationUser() { }
 
-    public static ApplicationUser Create(string email, string userName)
+    public static ApplicationUser Create(string email, string userName, DateTime utcNow)
     {
         return new ApplicationUser
         {
             Id = Guid.NewGuid(),
             Email = email,
             UserName = userName,
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = utcNow
         };
     }
 }

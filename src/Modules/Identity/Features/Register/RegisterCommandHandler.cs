@@ -24,7 +24,8 @@ internal sealed class RegisterCommandHandler(
         if (existing is not null)
             return IdentityErrors.EmailAlreadyExists;
 
-        var user = ApplicationUser.Create(command.Email, command.UserName);
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var user = ApplicationUser.Create(command.Email, command.UserName, utcNow);
 
         var result = await userManager.CreateAsync(user, command.Password);
         if (!result.Succeeded)
@@ -40,7 +41,6 @@ internal sealed class RegisterCommandHandler(
         // Generate confirmation token for email verification
         var confirmationToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
         var baseUrl = appSettings.Value.BaseUrl;
-        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
         // ApplicationUser does not inherit Entity<TId> (inherits IdentityUser<Guid>),
         // so we cannot call RaiseDomainEvent. Write outbox messages directly in the same transaction.
