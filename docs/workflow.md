@@ -173,12 +173,14 @@ public sealed class CreateYourEntityCommandValidator
 // CreateYourEntityCommandHandler.cs
 internal sealed class CreateYourEntityCommandHandler(
     YourModuleDbContext dbContext,
-    ICurrentUser currentUser) : ICommandHandler<CreateYourEntityCommand, CreateYourEntityResponse>
+    ICurrentUser currentUser,
+    TimeProvider timeProvider) : ICommandHandler<CreateYourEntityCommand, CreateYourEntityResponse>
 {
     public async Task<ErrorOr<CreateYourEntityResponse>> Handle(
         CreateYourEntityCommand command, CancellationToken ct)
     {
-        var entity = YourEntity.Create(command.Name, currentUser.UserId);
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var entity = YourEntity.Create(command.Name, currentUser.UserId, utcNow);
         dbContext.YourEntities.Add(entity);
         await dbContext.SaveChangesAsync(ct);
 
@@ -189,6 +191,8 @@ internal sealed class CreateYourEntityCommandHandler(
 public sealed record CreateYourEntityResponse(Guid Id);
 ```
 
+> Use `TimeProvider` (injected) rather than `DateTime.UtcNow` directly — this makes unit tests deterministic. Domain methods receive `DateTime utcNow` as a plain parameter to keep the Domain layer free of infrastructure concerns.
+
 ### 4. Endpoint
 
 ```csharp
@@ -197,7 +201,8 @@ public sealed class CreateYourEntityEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/v1/your-entities",
+        // Route is RELATIVE — the versioned group adds "api/v{version:apiVersion}/"
+        app.MapPost("your-entities",
             async (CreateYourEntityCommand command,
                 ICommandHandler<CreateYourEntityCommand, CreateYourEntityResponse> handler,
                 CancellationToken ct) =>
@@ -286,8 +291,11 @@ When module A needs to notify module B about something:
 
 ### 1. Add the event to Shared/Contracts
 
+Apply `[EventTypeName]` immediately — it makes the event rename-safe in the outbox forever.
+
 ```csharp
 // src/Shared/Contracts/Events/YourEntityCreatedEvent.cs
+[EventTypeName("yourmodule.your-entity-created")]   // stable alias — survives class/namespace renames
 public sealed record YourEntityCreatedEvent(
     Guid EntityId,
     string Name,
@@ -297,20 +305,19 @@ public sealed record YourEntityCreatedEvent(
 ### 2. Raise it from the source handler
 
 ```csharp
-// In YourModuleDbContext or handler, write to OutboxMessages directly:
-dbContext.OutboxMessages.Add(new OutboxMessage
-{
-    Id = Guid.NewGuid(),
-    Type = typeof(YourEntityCreatedEvent).AssemblyQualifiedName!,
-    Content = JsonSerializer.Serialize(new YourEntityCreatedEvent(entity.Id.Value, entity.Name, entity.UserId)),
-    OccurredOnUtc = DateTime.UtcNow
-});
+// Domain approach (preferred) — entity raises event in Create(), interceptor serializes it:
+entity.RaiseYourEntityCreatedEvent();
 ```
+
+The interceptor reads `[EventTypeName]` and stores the alias, not the `AssemblyQualifiedName`.
 
 ### 3. Add the handler in the consuming module
 
+Apply `[InboxHandlerKey]` to make the deduplication key rename-safe.
+
 ```csharp
 // src/Modules/TargetModule/EventHandlers/YourEntityCreatedEventHandler.cs
+[InboxHandlerKey("targetmodule.your-entity-created.handler")]  // stable key — survives class renames
 internal sealed class YourEntityCreatedEventHandler(/* dependencies */)
     : IEventHandler<YourEntityCreatedEvent>
 {
@@ -326,6 +333,39 @@ internal sealed class YourEntityCreatedEventHandler(/* dependencies */)
 ```csharp
 // In TargetModule.cs AddTargetModule():
 services.AddScoped<IEventHandler<YourEntityCreatedEvent>, YourEntityCreatedEventHandler>();
+```
+
+---
+
+## Adding a Cacheable Query
+
+Use this when a query's results are expensive to compute and can be safely served stale for a short window (e.g. admin lists, product catalogs).
+
+### 1. Implement `ICacheableQuery` instead of `IQuery`
+
+```csharp
+public sealed record GetProductsQuery(string? Cursor, int PageSize = 20)
+    : ICacheableQuery<PagedResult<ProductDto>>
+{
+    public string CacheKey => $"products:{Cursor ?? "start"}:{PageSize}";
+    public TimeSpan CacheDuration => TimeSpan.FromMinutes(5);
+}
+```
+
+### 2. Register with `AddCachedQueryHandler`
+
+```csharp
+// In your module's registration
+services.AddCachedQueryHandler<GetProductsQuery, PagedResult<ProductDto>, GetProductsQueryHandler>();
+```
+
+This wires the pipeline as **Cache → Logging → Handler**. A cache hit bypasses the handler entirely.
+
+### 3. Invalidate on write (if needed)
+
+```csharp
+// In the command handler that mutates the data:
+await cache.RemoveAsync($"products:start:{defaultPageSize}", ct);
 ```
 
 ---

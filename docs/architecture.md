@@ -56,13 +56,15 @@ A **Modular Monolith** — a single deployable unit organized as independent mod
 | `ICommand<T>` / `IQuery<T>` | CQRS marker interfaces. |
 | `ICommandHandler<,>` / `IQueryHandler<,>` | Handler contracts. |
 | `IAuditableCommand` | Marker: commands that trigger the Audit decorator. |
+| `ICacheableQuery<T>` | Opt-in marker for cacheable queries. Activates the Cache decorator. |
 | `ICurrentUser` | Port — reads identity from HttpContext. Identity implements it. |
 | `ICacheService` | Port — cache abstraction. Infrastructure implements it (Singleton). |
 | `IUserManagementService` | Port — Identity implements, Administration consumes. |
 | `IItemAdminService` | Port — Example implements, Administration consumes. |
-| Decorators | `Logging → Validation → Audit → Handler` pipeline. |
+| Command decorators | `Audit → Logging → Validation → Handler` pipeline. |
+| Query decorators | `Cache → Logging → Handler` (cacheable) or `Logging → Handler` (standard). |
 | `CursorHelper` | Base64 cursor encoding/decoding for pagination. |
-| `PagedResult<T>` | Wrapper for paginated responses. |
+| `PagedResult<T>` | Wrapper for paginated responses (`Items` + `NextCursor`). |
 
 **Rule**: No EF Core. No HTTP. Only abstractions and pure logic.
 
@@ -75,10 +77,14 @@ A **Modular Monolith** — a single deployable unit organized as independent mod
 |-----------|---------|
 | `IOutboxContext` | Interface ANY DbContext implements to join the Outbox. |
 | `BaseModuleDbContext` | Default base for modules without inheritance constraints. |
-| `ConvertDomainEventsToOutboxMessagesInterceptor` | Drains domain events → `OutboxMessage` rows in the same TX. |
-| `ProcessOutboxMessagesJob` | Hangfire job: dispatches outbox messages to `IEventHandler<T>`. |
+| `ConvertDomainEventsToOutboxMessagesInterceptor` | Drains domain events → `OutboxMessage` rows in the same TX. Prefers `[EventTypeName]` alias over `AssemblyQualifiedName`. |
+| `ProcessOutboxMessagesJob` | Hangfire job: dispatches outbox messages to `IEventHandler<T>`. Checks inbox before dispatch (effectively-once). |
 | `CleanupOutboxMessagesJob` | Hangfire job: deletes processed rows older than 7 days. |
+| `IInboxService` / `InboxService` | Deduplication layer for event handlers. `(MessageId, HandlerType)` composite PK. |
+| `InboxMessage` | Entity stored in `shared.inbox_messages`. Key can be stabilized with `[InboxHandlerKey]`. |
+| `SharedAuditDbContext` | Shared schema DbContext. Owns `audit_logs` and `inbox_messages`. |
 | `RedisCacheService` | `ICacheService` implementation (Singleton). |
+| `CorsExtensions` | CORS policy — fail-secure: empty `Cors:AllowedOrigins` blocks all cross-origin requests. |
 
 ---
 
@@ -119,8 +125,8 @@ Event-driven email delivery. Stateless — no DbContext.
 Cross-module read access with elevated permissions.
 
 - No DbContext — reads via `IUserManagementService` and `IItemAdminService`
-- `GET /api/v1/admin/users` — all users across the system
-- `GET /api/v1/admin/items` — all items bypassing `UserIsolation` filter
+- `GET /api/v1/admin/users` — all users, cursor-paginated, results cached 5 min (`GetAllUsersQuery` implements `ICacheableQuery`)
+- `GET /api/v1/admin/items` — all items bypassing `UserIsolation` filter, cursor-paginated
 - Demonstrates `IgnoreQueryFilters(["UserIsolation"])` in executable code
 
 ### Example *(optional)*
@@ -173,9 +179,12 @@ ProcessOutboxMessagesJob (Hangfire, every 10s)
   │    LIMIT 20
   │
   └─ FOR EACH message:
-       Type.GetType(message.Type) → resolve IEventHandler<T>
+       ResolveEventType(message.Type)          ← [EventTypeName] alias first, then Type.GetType fallback
+         → resolve IEventHandler<T>
+       IInboxService.IsProcessedAsync()        ← skip if already handled (idempotency)
        handler.HandleAsync(event)
          └─ ExampleItemCreatedEventHandler: logs "item created"
+       IInboxService.MarkProcessedAsync()      ← ON CONFLICT DO NOTHING
        mark processed_on_utc = NOW()
 ```
 
@@ -217,7 +226,8 @@ PostgreSQL
 │   └── outbox_messages
 │
 └── shared schema
-    └── audit_logs
+    ├── audit_logs
+    └── inbox_messages          ← deduplication; (message_id, handler_type) PK
 ```
 
 ---
@@ -235,6 +245,7 @@ PostgreSQL
 | Mapping | Mapster | 10.x |
 | Feature flags | Microsoft.FeatureManagement | 4.x |
 | API docs | Scalar + ASP.NET Core OpenAPI | 2.x / 10.x |
+| API versioning | Asp.Versioning.Http (URL segment) | 10.0.0 |
 | Dev orchestration | .NET Aspire | 9.3 |
 | Unit tests | xUnit + NSubstitute + FluentAssertions | — |
 | Integration tests | Testcontainers (pg:17, redis:7) + WAF | — |

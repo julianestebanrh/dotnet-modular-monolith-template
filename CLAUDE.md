@@ -330,7 +330,7 @@ Login handler checks lockout state before validating credentials. After 5 consec
 7. **FOR UPDATE SKIP LOCKED** — requires PostgreSQL 9.5+. Never use without `SKIP LOCKED` in a multi-instance deployment; without it, all instances serialize on the same lock.
 8. **Named query filters require EF 10** — `HasQueryFilter(name, predicate)` is an EF 10 API. Earlier EF versions only support `HasQueryFilter(predicate)` (global, cannot be individually bypassed).
 9. **CPM VersionOverride** — if you need a one-off version override in a single project, use `VersionOverride="x.y.z"` on `PackageReference`. Document WHY in a comment — it's a deviation from CPM.
-10. **Testcontainers image pull** — first test run pulls Docker images; CI must have Docker available. Add a `docker pull postgres:17-alpine redis:7-alpine` step to warm the cache.
+10. **Testcontainers image pull** — first test run pulls Docker images; CI must have Docker available. All three CI workflows (`ci-develop.yml`, `ci-main.yml`, `ci-staging.yml`) include a warmup step before integration tests: `docker pull postgres:17-alpine && docker pull redis:7-alpine`.
 11. **EF migrations and Aspire** — `MigrateAsync()` runs before the app starts serving requests. If a migration fails, the app crashes at startup. Check container logs.
 12. **JWT permission claims** — claims are emitted as `new Claim("permissions", "items:manage")`, one claim per permission. `HasPermission(string)` checks `ClaimsPrincipal.FindAll("permissions")`.
 13. **UserManager.CreateAsync race condition** — email uniqueness is enforced by both UserManager (Identity) and the DB unique index. Always check `IdentityResult.Succeeded` before proceeding.
@@ -339,10 +339,16 @@ Login handler checks lockout state before validating credentials. After 5 consec
 16. **Assembly scanning for endpoints** — `AddEndpoints(Assembly)` scans for `IEndpoint` implementations. New endpoints are picked up automatically as long as they implement `IEndpoint` and the assembly is scanned.
 17. **Feature flags in tests** — always inject `FakeFeatureManager` in `ConfigureTestServices`. Never rely on `appsettings.json` feature flags in integration tests — they're environment-dependent.
 18. **ErrorOr pattern** — `ICommand<TResult>` and `IQuery<TResult>` return `ErrorOr<TResult>`. Handlers return `Error.Validation(...)`, `Error.NotFound(...)`, etc. The logging decorator logs warnings on error, info on success.
-19. **Outbox type resolution** — `ProcessOutboxMessagesJob` uses `Type.GetType(AssemblyQualifiedName)`. If you rename or move a Contracts event TYPE after messages are queued, Type.GetType will return null and the message will be dead-lettered. Never rename queued event types without a migration strategy.
+19. **Outbox type resolution** — By default the interceptor stores `AssemblyQualifiedName`. Apply `[EventTypeName("module.noun-past-tense")]` (from `ModularMonolith.Shared.Domain`) to any event that needs to be rename-safe. The job resolves via attribute first, then falls back to `Type.GetType` for messages stored before the attribute was added. Without the attribute, renaming the class or namespace dead-letters in-flight messages.
 20. **BaseModuleDbContext interceptor wiring** — the interceptor is registered as Singleton in DI. Pass it via `DbContextOptionsBuilder.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>())` in the module's `AddDbContext` call.
 
 21. **`IAuditable.CreatedAt`/`UpdatedAt` are `default(DateTime)` until `SaveChangesAsync`** — `BaseModuleDbContext.OnBeforeSaveChanges` sets them via the change tracker just before the DB write. If you read `item.CreatedAt` immediately after `Item.Create(...)` but before `SaveChangesAsync`, you'll see `DateTime.MinValue`. Never assert these timestamps in unit tests — assert them in integration tests after the save.
+
+22. **Endpoint routes are RELATIVE** — `MapEndpoints()` creates the versioned route group `api/v{version:apiVersion}`. Endpoint files must use relative paths only. `app.MapPost("auth/login", ...)` → resolves to `/api/v1/auth/login`. Never write `api/v1/` inside an endpoint file — it doubles the prefix.
+
+23. **`TimeProvider` instead of `DateTime.UtcNow`** — `TimeProvider.System` is registered as a Singleton. Inject `TimeProvider` in handlers and call `timeProvider.GetUtcNow().UtcDateTime`. Domain methods receive `DateTime utcNow` as a parameter (not `TimeProvider`) to keep Domain pure. Unit tests use `FakeTimeProvider` with a fixed date for deterministic assertions.
+
+24. **Inbox handler key is the handler's FullName by default** — Apply `[InboxHandlerKey("module.noun-past-tense.handler")]` (from `ModularMonolith.Shared.Infrastructure.Inbox`) to make the deduplication key rename-safe. Without the attribute, renaming the handler class or moving it to another namespace invalidates existing inbox records, causing a one-time re-dispatch of already-processed messages.
 
 **Extra**: **ICacheService must be Singleton** — `RedisCacheService` wraps `IDistributedCache` which is stateless. Registering it as `Scoped` or `Transient` works at runtime but adds unnecessary allocation per-request. More importantly, if you inject `ICacheService` into a Singleton service (e.g., a background job), you MUST register it as Singleton too — consuming a Scoped from a Singleton will throw at runtime.
 
@@ -456,3 +462,198 @@ JWT_SECRET="your-secret" docker compose -f docker-compose.full.yml up --build
 ```
 
 The Dockerfile uses multi-stage build (SDK → publish → ASP.NET runtime) and runs as a non-root user. The `COPY` order is designed for Docker layer caching: project files first, then source — so `dotnet restore` is only re-run when `.csproj` files change.
+
+---
+
+## 18. TimeProvider
+
+`TimeProvider.System` is registered as a Singleton in `SharedInfrastructureExtensions.cs`. All time-dependent handlers and services inject `TimeProvider` — never call `DateTime.UtcNow` directly.
+
+```csharp
+// Handler — inject and call GetUtcNow()
+internal sealed class MyCommandHandler(TimeProvider timeProvider, ...) : ICommandHandler<...>
+{
+    public async Task<ErrorOr<...>> Handle(MyCommand command, CancellationToken ct)
+    {
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        entity.DoSomething(utcNow);
+        // ...
+    }
+}
+
+// Domain method — receives DateTime, not TimeProvider (keeps Domain pure)
+public void Deactivate(DateTime utcNow)
+{
+    DeactivatedAt = utcNow;
+}
+```
+
+Unit test pattern — deterministic time:
+```csharp
+var fixedUtcNow = new DateTime(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc);
+var timeProvider = new FakeTimeProvider(fixedUtcNow);
+var handler = new MyCommandHandler(timeProvider, ...);
+```
+
+**Rules**:
+- NEVER call `DateTime.UtcNow` in handlers or domain methods
+- Domain methods take `DateTime utcNow` as parameter — they don't know about `TimeProvider`
+- `FakeTimeProvider` is from `Microsoft.Extensions.TimeProvider.Testing` — no custom mock needed
+
+---
+
+## 19. Cursor-Based Pagination
+
+All list endpoints use cursor pagination. `PagedResult<T>` is the universal response wrapper.
+
+```csharp
+public sealed record PagedResult<T>(IReadOnlyList<T> Items, string? NextCursor);
+```
+
+Cursor format (opaque to clients): Base64-encoded `{ticks}:{guid}`, implemented in `CursorHelper` (`Shared/Application/Pagination/`).
+
+### Standard query pattern
+
+```csharp
+// 1. Decode cursor into filter condition
+if (!string.IsNullOrEmpty(query.Cursor))
+{
+    var (createdAt, id) = CursorHelper.Decode(query.Cursor);
+    queryable = queryable.Where(x =>
+        x.CreatedAt < createdAt || (x.CreatedAt == createdAt && x.Id < id));
+}
+
+// 2. Sort — always consistent DESC + secondary key for uniqueness
+queryable = queryable.OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id);
+
+// 3. Take N+1 — detects next page without a COUNT query
+var raw = await queryable.Take(query.PageSize + 1).ToListAsync(ct);
+
+// 4. Build result
+var hasNext = raw.Count > query.PageSize;
+var items = hasNext ? raw.Take(query.PageSize).ToList() : raw;
+var nextCursor = hasNext ? CursorHelper.Encode(items[^1].CreatedAt, items[^1].Id) : null;
+return new PagedResult<YourDto>(items, nextCursor);
+```
+
+**Rules**:
+- Sort MUST be `CreatedAt DESC, Id DESC` — stable, unique, cursor-compatible
+- Use `Take(pageSize + 1)` — never issue a `COUNT(*)` for pagination
+- `NextCursor` is `null` on the last page — clients stop when `NextCursor` is null
+
+---
+
+## 20. Caching — ICacheableQuery Pattern
+
+Opt-in query caching via the `CachingQueryHandlerDecorator`. Register with `AddCachedQueryHandler` — this changes the pipeline from `Logging → Handler` to **`Cache → Logging → Handler`**.
+
+A cache HIT returns immediately and skips Logging. A MISS goes through Logging → Handler and stores the result.
+
+### Making a query cacheable
+
+```csharp
+// 1. Implement ICacheableQuery<TResult> instead of IQuery<TResult>
+public sealed record GetProductsQuery(string? Cursor, int PageSize = 20)
+    : ICacheableQuery<PagedResult<ProductDto>>
+{
+    public string CacheKey => $"products:{Cursor ?? "start"}:{PageSize}";
+    public TimeSpan CacheDuration => TimeSpan.FromMinutes(5);
+}
+
+// 2. Register with AddCachedQueryHandler (not AddQueryHandler)
+services.AddCachedQueryHandler<GetProductsQuery, PagedResult<ProductDto>, GetProductsQueryHandler>();
+```
+
+### Cache invalidation on write
+
+```csharp
+internal sealed class CreateProductCommandHandler(ICacheService cache, ...) : ICommandHandler<...>
+{
+    public async Task<ErrorOr<...>> Handle(CreateProductCommand command, CancellationToken ct)
+    {
+        // ...save entity...
+        await cache.RemoveAsync($"products:start:{command.DefaultPageSize}", ct);
+        return result;
+    }
+}
+```
+
+**Rules**:
+- `CacheKey` MUST be globally unique — prefix with module/resource
+- Never cache user-specific data with a shared key — user A would see user B's results
+- `ICacheService` is Singleton — safe to inject in background jobs (see Gotcha Extra)
+- Cacheable queries are BEST SUITED for admin/read-heavy endpoints with stable data
+
+---
+
+## 21. API Versioning
+
+`Asp.Versioning.Http 10.0.0` provides URL-segment versioning. A versioned route group is created once in `EndpointExtensions.MapEndpoints()`. All endpoints register **relative** routes — the group handles the `api/v{version:apiVersion}` prefix.
+
+### Correct endpoint pattern
+
+```csharp
+// CORRECT — relative path
+public void MapEndpoint(IEndpointRouteBuilder app)
+{
+    app.MapPost("your-resources", async (...) => ...);
+    // resolves to → /api/v1/your-resources
+}
+
+// WRONG — do NOT hardcode the prefix
+public void MapEndpoint(IEndpointRouteBuilder app)
+{
+    app.MapPost("api/v1/your-resources", async (...) => ...);
+    // this doubles the prefix → /api/v1/api/v1/your-resources
+}
+```
+
+### Adding a v2 endpoint
+
+```csharp
+// In EndpointExtensions.MapEndpoints(), add a second group
+var v2 = app.NewVersionedApi()
+    .MapGroup("api/v{version:apiVersion}")
+    .HasApiVersion(new ApiVersion(2, 0));
+
+// Register the new v2 endpoint on the v2 group
+new MyFeatureV2Endpoint().MapEndpoint(v2);
+// v1 endpoints continue registering on v1 — unaffected
+```
+
+### Version negotiation
+
+- Default version: `1.0` (`AssumeDefaultVersionWhenUnspecified = true`)
+- Response header `api-supported-versions` lists all versions (`ReportApiVersions = true`)
+- URL is the ONLY version reader — no query string, no header
+- Integration tests and smoke test use `/api/v1/...` URLs — they continue to work unchanged
+
+---
+
+## 22. Inbox Pattern — Idempotent Event Consumers
+
+`ProcessOutboxMessagesJob` is at-least-once by design (it retries on failure). Without the Inbox Pattern, a handler can execute twice for the same message if a crash happens after the handler succeeds but before the outbox row is marked `ProcessedOnUtc`.
+
+### How it works
+
+The `shared.inbox_messages` table records every successful handler execution with a composite PK `(message_id, handler_type)`:
+
+```
+shared.inbox_messages
+  message_id       uuid       -- outbox message ID
+  handler_type     varchar    -- handler's FullName (e.g. "Notifications.EmailHandler")
+  processed_at_utc timestamp
+```
+
+Before dispatching to a handler, `ProcessOutboxMessagesJob` checks `IInboxService.IsProcessedAsync(messageId, handlerKey)`. If found → skip. After a successful handler call → `MarkProcessedAsync(...)` inserts with `ON CONFLICT DO NOTHING`.
+
+### Residual edge case
+
+If the process crashes AFTER the handler succeeds but BEFORE `MarkProcessedAsync` commits, the next job run will re-dispatch. This window is tiny (milliseconds), but handlers must still be idempotent for it.
+
+### Key design points
+
+- `IInboxService` is registered Scoped, backed by `SharedAuditDbContext`
+- `MarkProcessedAsync` uses raw SQL with `ON CONFLICT DO NOTHING` — safe under concurrent job instances
+- `handlerKey` is `handler.GetType().FullName!` — if you rename a handler class, old inbox records no longer match and the message will re-dispatch once
+- `CleanupOutboxMessagesJob` only purges outbox rows. Inbox cleanup is NOT automated — add a separate job if table growth is a concern
