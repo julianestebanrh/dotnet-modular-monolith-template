@@ -53,7 +53,7 @@ public sealed class InterceptorWiringTests
         return services.BuildServiceProvider();
     }
 
-    private static IReadOnlyList<IInterceptor> GetInterceptors<TContext>(IServiceProvider sp)
+    private static IEnumerable<IInterceptor> GetInterceptors<TContext>(IServiceProvider sp)
         where TContext : DbContext
     {
         var options = sp.GetRequiredService<DbContextOptions<TContext>>();

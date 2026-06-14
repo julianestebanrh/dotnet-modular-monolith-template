@@ -69,7 +69,7 @@ public sealed class OutboxCompletenessTests
         var violations = contractsAssembly
             .GetTypes()
             .Where(t => t is { IsAbstract: false, IsInterface: false }
-                     && t.Namespace?.EndsWith(".Events") == true)
+                     && t.Namespace?.EndsWith(".Events", StringComparison.Ordinal) == true)
             .Where(t => t.GetCustomAttribute<EventTypeNameAttribute>() is null)
             .Select(t => t.Name)
             .ToList();
