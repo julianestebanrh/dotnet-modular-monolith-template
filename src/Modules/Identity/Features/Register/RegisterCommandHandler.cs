@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -16,7 +15,8 @@ namespace ModularMonolith.Modules.Identity.Features.Register;
 internal sealed class RegisterCommandHandler(
     UserManager<ApplicationUser> userManager,
     IdentityModuleDbContext dbContext,
-    IOptions<AppSettings> appSettings) : ICommandHandler<RegisterCommand, RegisterResponse>
+    IOptions<AppSettings> appSettings,
+    TimeProvider timeProvider) : ICommandHandler<RegisterCommand, RegisterResponse>
 {
     public async Task<ErrorOr<RegisterResponse>> Handle(RegisterCommand command, CancellationToken ct)
     {
@@ -40,6 +40,7 @@ internal sealed class RegisterCommandHandler(
         // Generate confirmation token for email verification
         var confirmationToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
         var baseUrl = appSettings.Value.BaseUrl;
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
         // ApplicationUser does not inherit Entity<TId> (inherits IdentityUser<Guid>),
         // so we cannot call RaiseDomainEvent. Write outbox messages directly in the same transaction.
@@ -58,20 +59,11 @@ internal sealed class RegisterCommandHandler(
             baseUrl);
 
         dbContext.OutboxMessages.AddRange(
-            ToOutboxMessage(userRegisteredEvent),
-            ToOutboxMessage(emailConfirmationEvent));
+            OutboxMessage.Create(userRegisteredEvent, utcNow),
+            OutboxMessage.Create(emailConfirmationEvent, utcNow));
 
         await dbContext.SaveChangesAsync(ct);
 
         return new RegisterResponse(user.Id);
     }
-
-    private static OutboxMessage ToOutboxMessage<TEvent>(TEvent @event) where TEvent : notnull =>
-        new()
-        {
-            Id = Guid.NewGuid(),
-            Type = typeof(TEvent).AssemblyQualifiedName ?? typeof(TEvent).Name,
-            Content = JsonSerializer.Serialize(@event),
-            OccurredOnUtc = DateTime.UtcNow
-        };
 }

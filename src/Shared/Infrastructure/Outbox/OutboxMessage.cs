@@ -1,3 +1,7 @@
+using System.Reflection;
+using System.Text.Json;
+using ModularMonolith.Shared.Domain;
+
 namespace ModularMonolith.Shared.Infrastructure.Outbox;
 
 public sealed class OutboxMessage
@@ -9,4 +13,20 @@ public sealed class OutboxMessage
     public DateTime? ProcessedOnUtc { get; set; }
     public string? Error { get; set; }
     public int RetryCount { get; set; }
+
+    public static OutboxMessage Create<TEvent>(TEvent @event, DateTime utcNow) where TEvent : notnull
+    {
+        var type = typeof(TEvent);
+        var typeName = type.GetCustomAttribute<EventTypeNameAttribute>()?.Name
+            ?? type.AssemblyQualifiedName
+            ?? type.FullName!;
+
+        return new OutboxMessage
+        {
+            Id = Guid.NewGuid(),
+            Type = typeName,
+            Content = JsonSerializer.Serialize(@event),
+            OccurredOnUtc = utcNow
+        };
+    }
 }

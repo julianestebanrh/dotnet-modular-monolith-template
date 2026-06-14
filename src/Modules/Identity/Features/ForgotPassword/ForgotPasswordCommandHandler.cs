@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -14,7 +13,8 @@ namespace ModularMonolith.Modules.Identity.Features.ForgotPassword;
 internal sealed class ForgotPasswordCommandHandler(
     UserManager<ApplicationUser> userManager,
     IdentityModuleDbContext dbContext,
-    IOptions<AppSettings> appSettings) : ICommandHandler<ForgotPasswordCommand, Success>
+    IOptions<AppSettings> appSettings,
+    TimeProvider timeProvider) : ICommandHandler<ForgotPasswordCommand, Success>
 {
     public async Task<ErrorOr<Success>> Handle(ForgotPasswordCommand command, CancellationToken ct)
     {
@@ -34,14 +34,7 @@ internal sealed class ForgotPasswordCommandHandler(
             resetToken,
             baseUrl);
 
-        dbContext.OutboxMessages.Add(new OutboxMessage
-        {
-            Id = Guid.NewGuid(),
-            Type = typeof(PasswordResetRequestedEvent).AssemblyQualifiedName
-                ?? typeof(PasswordResetRequestedEvent).Name,
-            Content = JsonSerializer.Serialize(@event),
-            OccurredOnUtc = DateTime.UtcNow
-        });
+        dbContext.OutboxMessages.Add(OutboxMessage.Create(@event, timeProvider.GetUtcNow().UtcDateTime));
 
         await dbContext.SaveChangesAsync(ct);
 
