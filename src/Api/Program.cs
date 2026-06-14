@@ -1,6 +1,8 @@
+using Asp.Versioning;
 using Hangfire;
 using Hangfire.Dashboard;
 using Hangfire.PostgreSql;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.FeatureManagement;
 using ModularMonolith.Api.Authorization;
 using ModularMonolith.Api.Extensions;
@@ -53,10 +55,32 @@ builder.Services.AddExampleModule(builder.Configuration);
 builder.Services.AddAdministrationModule();
 
 // 6. Cross-cutting concerns
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;          // safe for API-only responses (no mixed content)
+    options.Providers.Add<BrotliCompressionProvider>();
+    options.Providers.Add<GzipCompressionProvider>();
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(
+    [
+        "application/json",
+        "application/problem+json"
+    ]);
+});
+builder.Services.AddCorsWithPolicy(builder.Configuration);
 builder.Services.AddAuthorizationWithPermissions();
 builder.Services.AddFeatureManagement();
 builder.Services.AddRateLimiting(builder.Configuration);
 builder.Services.AddOpenApiWithScalar();
+builder.Services.AddApiVersioning(options =>
+{
+    options.DefaultApiVersion = new ApiVersion(1, 0);
+    options.AssumeDefaultVersionWhenUnspecified = true;
+    options.ReportApiVersions = true;
+}).AddApiExplorer(options =>
+{
+    options.GroupNameFormat = "'v'VVV";
+    options.SubstituteApiVersionInUrl = true;
+});
 
 var app = builder.Build();
 
@@ -64,10 +88,12 @@ var app = builder.Build();
 app.Lifetime.ApplicationStarted.Register(OutboxServiceExtensions.RegisterOutboxRecurringJobs);
 
 // Middleware pipeline — ORDER IS NON-NEGOTIABLE
+app.UseResponseCompression();           // must be first — compresses everything below it
 app.UseSerilogRequestLogging();
 app.UseCorrelationId();
 app.UseGlobalExceptionHandler();
 app.UseHttpsRedirection();
+app.UseCors(CorsExtensions.PolicyName);
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
