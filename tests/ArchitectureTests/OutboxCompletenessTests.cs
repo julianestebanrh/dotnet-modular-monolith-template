@@ -1,9 +1,14 @@
+using System.Reflection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
+using ModularMonolith.Modules.Notifications;
 #if (ExampleModule)
 using ModularMonolith.Modules.Example;
 #endif
+using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Domain;
+using ModularMonolith.Shared.Infrastructure.Inbox;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 using ModularMonolith.Shared.Infrastructure.Extensions;
 
@@ -49,6 +54,62 @@ public sealed class OutboxCompletenessTests
 #endif
 
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// Every event in Shared/Contracts must carry [EventTypeName] so the outbox type key
+    /// survives class or namespace renames. Without the attribute the stored key is
+    /// AssemblyQualifiedName, which dead-letters any in-flight message after a rename.
+    /// </summary>
+    [Fact]
+    public void AllContractEvents_MustHaveEventTypeNameAttribute()
+    {
+        var contractsAssembly = typeof(Shared.Contracts.Events.UserRegisteredEvent).Assembly;
+
+        var violations = contractsAssembly
+            .GetTypes()
+            .Where(t => t is { IsAbstract: false, IsInterface: false }
+                     && t.Namespace?.EndsWith(".Events") == true)
+            .Where(t => t.GetCustomAttribute<EventTypeNameAttribute>() is null)
+            .Select(t => t.Name)
+            .ToList();
+
+        violations.Should().BeEmpty(
+            because: "all contract events must carry [EventTypeName(\"module.noun\")] to survive " +
+                     "class renames without dead-lettering in-flight outbox messages");
+    }
+
+    /// <summary>
+    /// Every IEventHandler&lt;T&gt; implementation must carry [InboxHandlerKey] so the inbox
+    /// deduplication key is stable across class and namespace renames. Without the attribute,
+    /// renaming a handler invalidates its existing inbox records causing a one-time re-dispatch.
+    /// </summary>
+    [Fact]
+    public void AllEventHandlers_MustHaveInboxHandlerKeyAttribute()
+    {
+        var moduleAssemblies = new List<Assembly>
+        {
+            typeof(Modules.Notifications.AssemblyReference).Assembly,
+#if (ExampleModule)
+            typeof(Modules.Example.AssemblyReference).Assembly,
+#endif
+        };
+
+        var eventHandlerInterface = typeof(IEventHandler<>);
+
+        var violations = moduleAssemblies
+            .SelectMany(a => a.GetTypes())
+            .Where(t => t is { IsClass: true, IsAbstract: false }
+                     && t.GetInterfaces().Any(i =>
+                         i.IsGenericType &&
+                         i.GetGenericTypeDefinition() == eventHandlerInterface))
+            .Where(t => t.GetCustomAttribute<InboxHandlerKeyAttribute>() is null)
+            .Select(t => t.FullName!)
+            .ToList();
+
+        violations.Should().BeEmpty(
+            because: "all IEventHandler<T> implementations must carry [InboxHandlerKey(\"module.noun.handler\")] " +
+                     "to keep inbox deduplication stable across class and namespace renames");
     }
 
     [Fact]

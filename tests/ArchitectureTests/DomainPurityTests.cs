@@ -201,6 +201,50 @@ public sealed class DomainPurityTests
         }
     }
 
+    /// <summary>
+    /// Module handlers and domain code must inject TimeProvider and call
+    /// timeProvider.GetUtcNow().UtcDateTime — never DateTime.UtcNow directly.
+    /// DateTime.UtcNow is not mockable, which makes time-sensitive unit tests non-deterministic.
+    /// Infrastructure code (Shared/Infrastructure) is excluded — jobs and interceptors
+    /// may use DateTime.UtcNow for operational timestamps.
+    /// </summary>
+    [Fact]
+    public void ModuleAndDomainCode_ShouldNotUseDateTimeUtcNow()
+    {
+        var srcDir = FindSrcDirectory();
+        if (srcDir is null)
+            return; // Skip in environments where source is not present (e.g. published artifacts)
+
+        var searchRoots = new[]
+        {
+            Path.Combine(srcDir, "Modules"),
+            Path.Combine(srcDir, "Shared", "Domain"),
+        };
+
+        var violations = searchRoots
+            .Where(Directory.Exists)
+            .SelectMany(root => Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
+            .Where(f => File.ReadAllText(f).Contains("DateTime.UtcNow"))
+            .Select(f => Path.GetRelativePath(srcDir, f))
+            .ToList();
+
+        violations.Should().BeEmpty(
+            because: "module handlers and domain code must inject TimeProvider and call " +
+                     "timeProvider.GetUtcNow().UtcDateTime instead of DateTime.UtcNow");
+    }
+
+    private static string? FindSrcDirectory()
+    {
+        var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "ModularMonolith.slnx")))
+                return Path.Combine(dir.FullName, "src");
+            dir = dir.Parent;
+        }
+        return null;
+    }
+
     private static bool IsSubclassOfGeneric(Type type, Type genericBase)
     {
         var current = type.BaseType;
