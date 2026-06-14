@@ -321,36 +321,115 @@ Login handler checks lockout state before validating credentials. After 5 consec
 
 ## 14. Known Gotchas
 
-1. **IOutboxContext vs BaseModuleDbContext** — both jobs MUST use `GetServices<IOutboxContext>()`. Using the concrete base class breaks Identity.
-2. **SaveChangesInterceptor registration** — add to `DbContextOptionsBuilder.AddInterceptors()` via DI, not `OnConfiguring`. The interceptor must be resolved from DI so it can inject dependencies.
-3. **IdentityDbContext.OnModelCreating** — always call `base.OnModelCreating(modelBuilder)` FIRST, or Identity tables won't be configured.
-4. **Mapster ProjectTo vs Adapt** — see Section 9. Wrong choice causes N+1 or missing SQL projections.
-5. **Refresh token lookup** — tokens are stored HASHED. Always hash the presented raw value with `RefreshToken.HashToken(...)` before querying; never store or compare the raw token.
-6. **ClockSkew = TimeSpan.Zero** — must be set on JWT validation options. Default 5-minute skew causes tokens to appear valid 5 minutes after expiry.
-7. **FOR UPDATE SKIP LOCKED** — requires PostgreSQL 9.5+. Never use without `SKIP LOCKED` in a multi-instance deployment; without it, all instances serialize on the same lock.
-8. **Named query filters require EF 10** — `HasQueryFilter(name, predicate)` is an EF 10 API. Earlier EF versions only support `HasQueryFilter(predicate)` (global, cannot be individually bypassed).
-9. **CPM VersionOverride** — if you need a one-off version override in a single project, use `VersionOverride="x.y.z"` on `PackageReference`. Document WHY in a comment — it's a deviation from CPM.
-10. **Testcontainers image pull** — first test run pulls Docker images; CI must have Docker available. All three CI workflows (`ci-develop.yml`, `ci-main.yml`, `ci-staging.yml`) include a warmup step before integration tests: `docker pull postgres:17-alpine && docker pull redis:7-alpine`.
-11. **EF migrations and Aspire** — `MigrateAsync()` runs before the app starts serving requests. If a migration fails, the app crashes at startup. Check container logs.
-12. **JWT permission claims** — claims are emitted as `new Claim("permissions", "items:manage")`, one claim per permission. `HasPermission(string)` checks `ClaimsPrincipal.FindAll("permissions")`.
-13. **UserManager.CreateAsync race condition** — email uniqueness is enforced by both UserManager (Identity) and the DB unique index. Always check `IdentityResult.Succeeded` before proceeding.
-14. **Hangfire PostgreSQL storage** — requires the `HangfireSchema` to exist. The `Hangfire.PostgreSql` package creates it on startup. Don't create it manually.
-15. **SMTP settings in tests** — `SmtpEmailSender` is replaced by `FakeEmailSender` in integration tests. Never add a real SMTP server requirement to tests.
-16. **Assembly scanning for endpoints** — `AddEndpoints(Assembly)` scans for `IEndpoint` implementations. New endpoints are picked up automatically as long as they implement `IEndpoint` and the assembly is scanned.
-17. **Feature flags in tests** — always inject `FakeFeatureManager` in `ConfigureTestServices`. Never rely on `appsettings.json` feature flags in integration tests — they're environment-dependent.
-18. **ErrorOr pattern** — `ICommand<TResult>` and `IQuery<TResult>` return `ErrorOr<TResult>`. Handlers return `Error.Validation(...)`, `Error.NotFound(...)`, etc. The logging decorator logs warnings on error, info on success.
-19. **Outbox type resolution** — By default the interceptor stores `AssemblyQualifiedName`. Apply `[EventTypeName("module.noun-past-tense")]` (from `ModularMonolith.Shared.Domain`) to any event that needs to be rename-safe. The job resolves via attribute first, then falls back to `Type.GetType` for messages stored before the attribute was added. Without the attribute, renaming the class or namespace dead-letters in-flight messages.
-20. **BaseModuleDbContext interceptor wiring** — the interceptor is registered as Singleton in DI. Pass it via `DbContextOptionsBuilder.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>())` in the module's `AddDbContext` call.
+Legend: 🛡️ = mitigated by code or CI — caught automatically. ⚠️ = convention — developer must follow manually.
 
-21. **`IAuditable.CreatedAt`/`UpdatedAt` are `default(DateTime)` until `SaveChangesAsync`** — `BaseModuleDbContext.OnBeforeSaveChanges` sets them via the change tracker just before the DB write. If you read `item.CreatedAt` immediately after `Item.Create(...)` but before `SaveChangesAsync`, you'll see `DateTime.MinValue`. Never assert these timestamps in unit tests — assert them in integration tests after the save.
+1. 🛡️ **IOutboxContext vs BaseModuleDbContext** — both jobs MUST use `GetServices<IOutboxContext>()`. Using the concrete base class breaks Identity. → `OutboxCompletenessTests` catches missing registrations.
+2. 🛡️ **SaveChangesInterceptor registration** — add to `DbContextOptionsBuilder.AddInterceptors()` via DI, not `OnConfiguring`. The interceptor must be resolved from DI so it can inject dependencies. → `InterceptorWiringTests` catches incorrect wiring per module.
+3. ⚠️ **IdentityDbContext.OnModelCreating** — always call `base.OnModelCreating(modelBuilder)` FIRST, or Identity tables won't be configured.
+   ```csharp
+   // ✅ CORRECT
+   protected override void OnModelCreating(ModelBuilder modelBuilder)
+   {
+       base.OnModelCreating(modelBuilder); // must be first
+       modelBuilder.HasDefaultSchema("identity");
+   }
+   // ❌ WRONG — Identity tables silently missing
+   protected override void OnModelCreating(ModelBuilder modelBuilder)
+   {
+       modelBuilder.HasDefaultSchema("identity");
+       base.OnModelCreating(modelBuilder);
+   }
+   ```
+4. ⚠️ **Mapster ProjectTo vs Adapt** — see Section 9. Wrong choice causes N+1 or missing SQL projections.
+   ```csharp
+   // ✅ CORRECT — translates to SQL, only fetches needed columns
+   var items = await dbContext.Items.AsNoTracking()
+       .ProjectTo<ItemDto>(TypeAdapterConfig.GlobalSettings)
+       .ToListAsync(ct);
+   // ❌ WRONG — fetches ALL columns, then maps in memory
+   var items = (await dbContext.Items.ToListAsync(ct)).Adapt<List<ItemDto>>();
+   ```
+5. ⚠️ **Refresh token lookup** — tokens are stored HASHED. Always hash the presented raw value with `RefreshToken.HashToken(...)` before querying; never store or compare the raw token.
+   ```csharp
+   // ✅ CORRECT
+   var hashed = RefreshToken.HashToken(rawTokenFromClient);
+   var token = await dbContext.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == hashed, ct);
+   // ❌ WRONG — raw token is never stored; query always returns null (silent auth failure)
+   var token = await dbContext.RefreshTokens.FirstOrDefaultAsync(t => t.TokenHash == rawTokenFromClient, ct);
+   ```
+6. ⚠️ **ClockSkew = TimeSpan.Zero** — must be set on JWT validation options. Default 5-minute skew causes tokens to appear valid 5 minutes after expiry. Already set in `AddIdentityInfrastructure` — only relevant if you add a second JWT validation context.
+7. ⚠️ **FOR UPDATE SKIP LOCKED** — requires PostgreSQL 9.5+. Never use without `SKIP LOCKED` in a multi-instance deployment; without it, all instances serialize on the same lock. Already in `ProcessOutboxMessagesJob` — only relevant if you write your own batch query.
+8. ⚠️ **Named query filters require EF 10** — `HasQueryFilter(name, predicate)` is an EF 10 API. Earlier EF versions only support `HasQueryFilter(predicate)` (global, cannot be individually bypassed).
+9. ⚠️ **CPM VersionOverride** — if you need a one-off version override in a single project, use `VersionOverride="x.y.z"` on `PackageReference`. Document WHY in a comment — it's a deviation from CPM.
+10. 🛡️ **Testcontainers image pull** — first test run pulls Docker images. All three CI workflows include a warmup step before integration tests: `docker pull postgres:17-alpine && docker pull redis:7-alpine`.
+11. ⚠️ **EF migrations and Aspire** — `MigrateAsync()` runs before the app starts serving requests. If a migration fails, the app crashes at startup. Check container logs.
+12. ⚠️ **JWT permission claims** — claims are emitted one per permission. `HasPermission(string)` uses `FindAll`, not `FindFirst`.
+    ```csharp
+    // ✅ CORRECT — FindAll handles multiple claims with the same type
+    var has = principal.FindAll("permissions").Any(c => c.Value == permission);
+    // ❌ WRONG — FindFirst only checks the first claim; silently misses the rest
+    var has = principal.FindFirst("permissions")?.Value == permission;
+    ```
+13. ⚠️ **UserManager.CreateAsync race condition** — email uniqueness is enforced by both UserManager and the DB unique index. Always check `IdentityResult.Succeeded`.
+    ```csharp
+    // ✅ CORRECT
+    var result = await userManager.CreateAsync(user, password);
+    if (!result.Succeeded) return result.Errors.Select(...).ToList();
+    // ❌ WRONG — proceeds even if creation failed; next call throws NullReferenceException
+    await userManager.CreateAsync(user, password);
+    await userManager.AddToRoleAsync(user, Roles.User);
+    ```
+14. ⚠️ **Hangfire PostgreSQL storage** — requires the `HangfireSchema` to exist. The `Hangfire.PostgreSql` package creates it on startup. Don't create it manually.
+15. 🛡️ **SMTP settings in tests** — `SmtpEmailSender` is replaced by `FakeEmailSender` in `IntegrationTestFixture`. Real SMTP is never required in tests.
+16. 🛡️ **Assembly scanning for endpoints** — `AddEndpoints(Assembly)` scans for `IEndpoint` implementations. → `NamingConventionTests.Endpoints_ShouldEndWithEndpoint_AndBeSealed` catches any `*Endpoint` class missing the interface.
+17. 🛡️ **Feature flags in tests** — `FakeFeatureManager` is injected globally in `IntegrationTestFixture`. Never rely on `appsettings.json` feature flags in integration tests — they're environment-dependent.
+18. ⚠️ **ErrorOr pattern** — `ICommand<TResult>` and `IQuery<TResult>` return `ErrorOr<TResult>`. Handlers return `Error.Validation(...)`, `Error.NotFound(...)`, etc. The logging decorator logs warnings on error, info on success.
+19. 🛡️ **Outbox type resolution** — All events in `Shared/Contracts` carry `[EventTypeName("module.noun")]` so the stored key is a stable alias, not the `AssemblyQualifiedName`. The job resolves via attribute first, then falls back to `Type.GetType` for legacy messages. → `OutboxCompletenessTests.AllContractEvents_MustHaveEventTypeNameAttribute` enforces the attribute on new events.
+20. 🛡️ **BaseModuleDbContext interceptor wiring** — the interceptor is registered as Singleton in DI. Pass it via `DbContextOptionsBuilder.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>())` in the module's `AddDbContext` call. → `InterceptorWiringTests` catches missing wiring per module.
 
-22. **Endpoint routes are RELATIVE** — `MapEndpoints()` creates the versioned route group `api/v{version:apiVersion}`. Endpoint files must use relative paths only. `app.MapPost("auth/login", ...)` → resolves to `/api/v1/auth/login`. Never write `api/v1/` inside an endpoint file — it doubles the prefix.
+21. ⚠️ **`IAuditable.CreatedAt`/`UpdatedAt` are `default(DateTime)` until `SaveChangesAsync`** — `BaseModuleDbContext.OnBeforeSaveChanges` sets them via the change tracker just before the DB write.
+    ```csharp
+    // ✅ CORRECT — assert after save in integration test
+    await dbContext.SaveChangesAsync();
+    item.CreatedAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(1));
+    // ❌ WRONG — CreatedAt is DateTime.MinValue here, unit test will always fail
+    var item = Item.Create("name", userId);
+    item.CreatedAt.Should().NotBe(default);
+    ```
 
-23. **`TimeProvider` instead of `DateTime.UtcNow`** — `TimeProvider.System` is registered as a Singleton. Inject `TimeProvider` in handlers and call `timeProvider.GetUtcNow().UtcDateTime`. Domain methods receive `DateTime utcNow` as a parameter (not `TimeProvider`) to keep Domain pure. Unit tests use `FakeTimeProvider` with a fixed date for deterministic assertions.
+22. ⚠️ **Endpoint routes are RELATIVE** — `MapEndpoints()` creates the versioned route group `api/v{version:apiVersion}`. Endpoint files must use relative paths only.
+    ```csharp
+    // ✅ CORRECT → resolves to /api/v1/auth/login
+    app.MapPost("auth/login", ...);
+    // ❌ WRONG → resolves to /api/v1/api/v1/auth/login (doubled prefix, always 404)
+    app.MapPost("api/v1/auth/login", ...);
+    ```
 
-24. **Inbox handler key is the handler's FullName by default** — Apply `[InboxHandlerKey("module.noun-past-tense.handler")]` (from `ModularMonolith.Shared.Infrastructure.Inbox`) to make the deduplication key rename-safe. Without the attribute, renaming the handler class or moving it to another namespace invalidates existing inbox records, causing a one-time re-dispatch of already-processed messages.
+23. 🛡️ **`TimeProvider` instead of `DateTime.UtcNow`** — Inject `TimeProvider` in handlers and call `timeProvider.GetUtcNow().UtcDateTime`. Domain methods receive `DateTime utcNow` as a plain parameter. Use `OutboxMessage.Create(event, utcNow)` for manual outbox writes. Infrastructure code (jobs, DbContext) may use `DateTime.UtcNow` for operational timestamps. → `DomainPurityTests.ModuleAndDomainCode_ShouldNotUseDateTimeUtcNow` catches violations in Modules and Shared.Domain.
+    ```csharp
+    // ✅ CORRECT — mockable in unit tests with FakeTimeProvider
+    internal sealed class MyHandler(TimeProvider timeProvider) : ICommandHandler<...>
+    {
+        public async Task<ErrorOr<...>> Handle(MyCommand cmd, CancellationToken ct)
+        {
+            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+            dbContext.OutboxMessages.Add(OutboxMessage.Create(myEvent, utcNow));
+        }
+    }
+    // ❌ WRONG — not mockable; tests are non-deterministic
+    var utcNow = DateTime.UtcNow;
+    ```
 
-**Extra**: **ICacheService must be Singleton** — `RedisCacheService` wraps `IDistributedCache` which is stateless. Registering it as `Scoped` or `Transient` works at runtime but adds unnecessary allocation per-request. More importantly, if you inject `ICacheService` into a Singleton service (e.g., a background job), you MUST register it as Singleton too — consuming a Scoped from a Singleton will throw at runtime.
+24. 🛡️ **Inbox handler key** — All `IEventHandler<T>` implementations carry `[InboxHandlerKey("module.noun.handler")]` so the deduplication key is stable across renames. → `OutboxCompletenessTests.AllEventHandlers_MustHaveInboxHandlerKeyAttribute` enforces the attribute on new handlers.
+    ```csharp
+    // ✅ CORRECT — key never changes even if class is renamed
+    [InboxHandlerKey("notifications.user-registered.handler")]
+    public sealed class UserRegisteredEventHandler : IEventHandler<UserRegisteredEvent> { ... }
+    // ❌ WRONG — key is FullName; renaming the class invalidates existing inbox records
+    public sealed class UserRegisteredEventHandler : IEventHandler<UserRegisteredEvent> { ... }
+    ```
+
+**Extra**: 🛡️ **ICacheService must be Singleton** — `RedisCacheService` wraps `IDistributedCache` which is stateless. More importantly, if you inject `ICacheService` into a Singleton service (e.g., a background job), you MUST register it as Singleton too — consuming a Scoped from a Singleton will throw at runtime. → `RegistrationTests.ICacheService_MustBeRegisteredAsSingleton` catches incorrect lifetime.
 
 ---
 
