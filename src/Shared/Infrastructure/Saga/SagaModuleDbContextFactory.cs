@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.Configuration;
 
 namespace ModularMonolith.Shared.Infrastructure.Saga;
 
@@ -15,8 +16,16 @@ internal sealed class SagaModuleDbContextFactory : IDesignTimeDbContextFactory<S
 {
     public SagaModuleDbContext CreateDbContext(string[] args)
     {
+        var configuration = new ConfigurationBuilder()
+            .AddEnvironmentVariables()
+            .AddCommandLine(args)
+            .Build();
+
+        var connectionString = configuration.GetConnectionString("appdb")
+            ?? "Host=localhost;Database=modular_monolith_dev;Username=postgres;Password=postgres";
+
         var optionsBuilder = new DbContextOptionsBuilder<SagaModuleDbContext>()
-            .UseNpgsql("Host=localhost;Database=modular_monolith_dev;Username=postgres;Password=postgres")
+            .UseNpgsql(connectionString)
             .UseSnakeCaseNamingConvention();
 
         return new SagaModuleDbContext(optionsBuilder.Options);
