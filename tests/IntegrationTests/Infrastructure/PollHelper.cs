@@ -1,3 +1,6 @@
+using Microsoft.EntityFrameworkCore;
+using ModularMonolith.Shared.Infrastructure.Saga;
+
 namespace ModularMonolith.IntegrationTests.Infrastructure;
 
 internal static class PollHelper
@@ -22,5 +25,31 @@ internal static class PollHelper
 
         throw new TimeoutException(
             $"Condition not met within {(timeout ?? TimeSpan.FromSeconds(5)).TotalSeconds}s");
+    }
+
+    /// <summary>
+    /// Polls the SagaModuleDbContext until the saga with the given correlation ID reaches
+    /// the expected status, or throws TimeoutException if the deadline is exceeded.
+    /// </summary>
+    public static async Task WaitUntilSagaStatusAsync(
+        SagaModuleDbContext db,
+        Guid correlationId,
+        string sagaType,
+        SagaStatus expectedStatus,
+        TimeSpan? timeout = null,
+        TimeSpan? interval = null)
+    {
+        await WaitUntilAsync(
+            async () =>
+            {
+                var saga = await db.SagaInstances
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(s =>
+                        s.CorrelationId == correlationId &&
+                        s.SagaType == sagaType);
+                return saga?.Status == expectedStatus;
+            },
+            timeout,
+            interval);
     }
 }

@@ -20,6 +20,7 @@ internal static class SharedInfrastructureExtensions
         services.AddCacheInfrastructure(configuration);
         services.AddOutboxProcessor();
         services.AddAuditInfrastructure(configuration);
+        services.AddSagaInfrastructure(configuration);
         return services;
     }
 }

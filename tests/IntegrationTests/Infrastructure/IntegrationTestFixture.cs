@@ -9,10 +9,12 @@ using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
 using ModularMonolith.Modules.Identity.Infrastructure.Seeders;
 using ModularMonolith.Shared.Infrastructure.Auditing;
+using ModularMonolith.Shared.Infrastructure.Saga;
 #if (ExampleModule)
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
 #endif
 using ModularMonolith.Modules.Notifications.Application;
+using ModularMonolith.Modules.Notifications.Infrastructure.Persistence;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 
@@ -106,6 +108,8 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 #if (ExampleModule)
         await sp.GetRequiredService<ExampleModuleDbContext>().Database.MigrateAsync();
 #endif
+        await sp.GetRequiredService<NotificationsModuleDbContext>().Database.MigrateAsync();
+        await sp.GetRequiredService<SagaModuleDbContext>().Database.MigrateAsync();
     }
 
     private async Task SeedAsync()

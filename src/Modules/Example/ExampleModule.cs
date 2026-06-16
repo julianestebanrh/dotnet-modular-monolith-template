@@ -1,3 +1,4 @@
+using ErrorOr;
 using FluentValidation;
 using Mapster;
 using MapsterMapper;
@@ -11,6 +12,7 @@ using ModularMonolith.Modules.Example.Application;
 using ModularMonolith.Modules.Example.Features.CreateItem;
 using ModularMonolith.Modules.Example.Features.DeleteItem;
 using ModularMonolith.Modules.Example.Features.GetItems;
+using ModularMonolith.Modules.Example.Features.PublishItem;
 using ModularMonolith.Modules.Example.Infrastructure;
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
 using ModularMonolith.Shared.Application.Abstractions;
@@ -18,7 +20,7 @@ using ModularMonolith.Shared.Application.Extensions;
 using ModularMonolith.Shared.Application.Pagination;
 using ModularMonolith.Shared.Application.Ports;
 using ModularMonolith.Shared.Infrastructure.Outbox;
-using ErrorOr;
+using ModularMonolith.Shared.Infrastructure.Saga;
 
 namespace ModularMonolith.Modules.Example;
 
@@ -60,6 +62,7 @@ public static class ExampleModule
         // Command handlers (with full decorator pipeline: Audit → Logging → Validation → Handler)
         services.AddCommandHandler<CreateItemCommand, CreateItemResponse, CreateItemCommandHandler>();
         services.AddCommandHandler<DeleteItemCommand, Success, DeleteItemCommandHandler>();
+        services.AddCommandHandler<PublishItemCommand, Success, PublishItemCommandHandler>();
 
         // Query handlers (with logging decorator)
         services.AddQueryHandler<GetItemsQuery, PagedResult<ItemSummaryDto>, GetItemsQueryHandler>();
@@ -67,12 +70,19 @@ public static class ExampleModule
         // Endpoints
         services.AddEndpoints(typeof(ExampleModule).Assembly);
 
-        // Event handlers via Scrutor
+        // Event handlers and saga handlers via Scrutor (ISagaHandler<T> : IEventHandler<T>, so both are picked up)
         services.Scan(scan => scan
             .FromAssemblies(typeof(ExampleModule).Assembly)
             .AddClasses(c => c.AssignableTo(typeof(IEventHandler<>)))
             .AsImplementedInterfaces()
             .WithScopedLifetime());
+
+        // Saga definitions — Singleton so SagaTimeoutJob can resolve them from a scope
+        services.Scan(scan => scan
+            .FromAssemblies(typeof(ExampleModule).Assembly)
+            .AddClasses(c => c.AssignableTo<ISagaDefinition>())
+            .AsImplementedInterfaces()
+            .WithSingletonLifetime());
 
         return services;
     }

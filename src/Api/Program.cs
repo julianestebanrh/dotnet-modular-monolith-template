@@ -86,6 +86,7 @@ var app = builder.Build();
 
 // Register Hangfire recurring jobs after the host fully starts so JobStorage.Current is initialized
 app.Lifetime.ApplicationStarted.Register(OutboxServiceExtensions.RegisterOutboxRecurringJobs);
+app.Lifetime.ApplicationStarted.Register(SagaServiceExtensions.RegisterSagaRecurringJobs);
 
 // Middleware pipeline — ORDER IS NON-NEGOTIABLE
 app.UseResponseCompression();           // must be first — compresses everything below it
