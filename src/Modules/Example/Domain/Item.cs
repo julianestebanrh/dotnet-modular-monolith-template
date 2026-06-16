@@ -36,6 +36,7 @@ public sealed class Item : Entity<ItemId>, IAuditable, IUserOwned
         Status = ItemStatus.Deleted;
     }
 
+#if (Saga)
     /// <summary>
     /// Initiates the publication review process. Transitions Active → PendingReview.
     /// The command handler is responsible for writing ItemPublicationStartedEvent to the module outbox.
@@ -77,4 +78,5 @@ public sealed class Item : Entity<ItemId>, IAuditable, IUserOwned
         Status = ItemStatus.Active;
         UpdatedAt = utcNow;
     }
+#endif
 }

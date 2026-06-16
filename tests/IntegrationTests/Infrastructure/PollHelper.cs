@@ -1,5 +1,7 @@
+#if (Saga)
 using Microsoft.EntityFrameworkCore;
 using ModularMonolith.Shared.Infrastructure.Saga;
+#endif
 
 namespace ModularMonolith.IntegrationTests.Infrastructure;
 
@@ -27,6 +29,7 @@ internal static class PollHelper
             $"Condition not met within {(timeout ?? TimeSpan.FromSeconds(5)).TotalSeconds}s");
     }
 
+#if (Saga)
     /// <summary>
     /// Polls the SagaModuleDbContext until the saga with the given correlation ID reaches
     /// the expected status, or throws TimeoutException if the deadline is exceeded.
@@ -52,4 +55,5 @@ internal static class PollHelper
             timeout,
             interval);
     }
+#endif
 }

@@ -1,11 +1,13 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Notifications.Application;
 using ModularMonolith.Modules.Notifications.Infrastructure;
-using ModularMonolith.Modules.Notifications.Infrastructure.Persistence;
 using ModularMonolith.Shared.Application.Abstractions;
+#if (Saga)
+using Microsoft.EntityFrameworkCore;
+using ModularMonolith.Modules.Notifications.Infrastructure.Persistence;
 using ModularMonolith.Shared.Infrastructure.Outbox;
+#endif
 
 namespace ModularMonolith.Modules.Notifications;
 
@@ -15,6 +17,7 @@ public static class NotificationsModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
+#if (Saga)
         // DbContext — provides IOutboxContext so handlers can emit cross-module events
         // No interceptor needed: Notifications has no domain aggregates with domain events
         services.AddDbContext<NotificationsModuleDbContext>(options =>
@@ -23,6 +26,7 @@ public static class NotificationsModule
 
         // CRITICAL: forward IOutboxContext to Notifications' DbContext so ProcessOutboxMessagesJob discovers it
         services.AddScoped<IOutboxContext>(sp => sp.GetRequiredService<NotificationsModuleDbContext>());
+#endif
 
         services.Configure<SmtpSettings>(configuration.GetSection("SmtpSettings"));
         services.AddScoped<IEmailSender, SmtpEmailSender>();

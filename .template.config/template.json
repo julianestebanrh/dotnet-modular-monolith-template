@@ -23,6 +23,17 @@
     "skipExample": {
       "type": "computed",
       "value": "(!ExampleModule)"
+    },
+    "Saga": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Include Saga/Process Manager infrastructure",
+      "description": "Scaffold the saga/process-manager pattern (SagaModuleDbContext, compensation, timeouts) with the Item Publication demo. Advanced — most APIs don't need this."
+    },
+    "skipSaga": {
+      "type": "computed",
+      "value": "(!Saga) || (!ExampleModule)"
     }
   },
   "sources": [
@@ -38,6 +49,24 @@
             "tests/UnitTests/Example/**",
             "tests/IntegrationTests/Example/**",
             "tests/ArchitectureTests/ExampleModuleTests.cs"
+          ]
+        },
+        {
+          "condition": "(skipSaga)",
+          "exclude": [
+            "src/Modules/Example/Features/PublishItem/**",
+            "src/Modules/Notifications/EventHandlers/NotifyItemUnderReviewEventHandler.cs",
+            "src/Modules/Notifications/Infrastructure/Persistence/**",
+            "src/Shared/Application/Abstractions/ISagaHandler.cs",
+            "src/Shared/Contracts/Events/ItemPublicationCancelledEvent.cs",
+            "src/Shared/Contracts/Events/ItemPublicationEmailSentEvent.cs",
+            "src/Shared/Contracts/Events/ItemPublicationStartedEvent.cs",
+            "src/Shared/Contracts/Events/NotifyItemUnderReviewEvent.cs",
+            "src/Shared/Contracts/Events/PublishItemRequestedEvent.cs",
+            "src/Shared/Infrastructure/Extensions/SagaServiceExtensions.cs",
+            "src/Shared/Infrastructure/Saga/**",
+            "tests/ArchitectureTests/SagaCompletenessTests.cs",
+            "tests/IntegrationTests/Saga/**"
           ]
         },
         {

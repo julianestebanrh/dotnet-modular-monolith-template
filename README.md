@@ -27,6 +27,9 @@ dotnet new modular-monolith -n MyProject
 # Without Example module
 dotnet new modular-monolith -n MyProject --ExampleModule false
 
+# With Saga/Process Manager infrastructure (advanced, opt-in, requires --ExampleModule true)
+dotnet new modular-monolith -n MyProject --Saga true
+
 # Uninstall (dev loop)
 dotnet new uninstall ModularMonolith.Template
 ```
@@ -38,6 +41,7 @@ dotnet new uninstall ModularMonolith.Template
 | `src/Modules/Identity/` | Full ASP.NET Identity auth: Register, Login, Logout, RefreshToken, ForgotPassword, ResetPassword, ConfirmEmail |
 | `src/Modules/Notifications/` | Event-driven email via Outbox — stateless, no DbContext |
 | `src/Modules/Example/` | Optional reference slice: CQRS, named filters, Mapster, soft delete, fire-and-forget |
+| Saga/Process Manager infra | Opt-in via `--Saga true` (default `false`); Item Publication demo with compensation/timeouts. Advanced — depends on `--ExampleModule true` |
 | `src/Shared/Domain/` | Entity<TId>, IDomainEvent, IAuditable, IUserOwned |
 | `src/Shared/Application/` | ICommand/IQuery, decorator pipeline (Logging/Validation/Audit), ICacheService, pagination |
 | `src/Shared/Infrastructure/` | IOutboxContext, BaseModuleDbContext, ProcessOutboxMessagesJob, Redis cache, Audit |
