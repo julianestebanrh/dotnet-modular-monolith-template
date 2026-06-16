@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.IntegrationTests.Infrastructure;
 using ModularMonolith.Modules.Identity.Features.Login;
@@ -241,5 +242,78 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
         var job = scope.ServiceProvider
             .GetRequiredService<ModularMonolith.Shared.Infrastructure.Outbox.ProcessOutboxMessagesJob>();
         await job.Execute();
+    }
+
+    /// <summary>
+    /// Extracts the confirmation token from the email body by locating the confirm-email link
+    /// and parsing the "token" query parameter. The token is URL-decoded before being returned.
+    /// </summary>
+    private static string ExtractConfirmationToken(string emailBody)
+    {
+        foreach (var line in emailBody.Split('\n'))
+        {
+            if (!line.Contains("/auth/confirm-email", StringComparison.Ordinal))
+                continue;
+
+            var url = line.Trim();
+            var queryIndex = url.IndexOf('?');
+            if (queryIndex < 0)
+                continue;
+
+            var queryString = url[queryIndex..];
+            var queryParams = QueryHelpers.ParseQuery(queryString);
+
+            if (queryParams.TryGetValue("token", out var tokenValues))
+                return Uri.UnescapeDataString(tokenValues.ToString());
+        }
+
+        throw new InvalidOperationException(
+            "Could not find a confirm-email link containing a 'token' parameter in the email body.");
+    }
+
+    [Fact]
+    public async Task OutboxFlow_Register_Confirm_Login_FullLoop()
+    {
+        var email = $"test_{Guid.NewGuid():N}@example.com";
+        const string password = "Password1!";
+        var userName = $"user_{Guid.NewGuid():N}";
+
+        fixture.ClearEmails();
+
+        // Step 1 — Register
+        var registerResponse = await _client.PostAsJsonAsync("api/v1/auth/register",
+            new { email, password, userName });
+        registerResponse.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        // Step 2 — Trigger the Outbox manually (Hangfire doesn't run in test mode)
+        await TriggerOutboxAsync();
+
+        // Step 3 — Poll until FakeEmailSender captures the confirmation email
+        await PollHelper.WaitUntilAsync(
+            () => Task.FromResult(fixture.SentEmails.Any(e => e.To == email)),
+            timeout: TimeSpan.FromSeconds(10),
+            interval: TimeSpan.FromMilliseconds(200));
+
+        // Step 4 — Extract the confirmation token from the email body
+        var sentEmail = fixture.SentEmails.First(e => e.To == email);
+        var token = ExtractConfirmationToken(sentEmail.Body);
+        token.Should().NotBeNullOrWhiteSpace();
+
+        // Step 5 — Confirm email via the real endpoint
+        // Build URL manually to avoid double-encoding the token
+        var confirmUrl =
+            $"api/v1/auth/confirm-email?email={Uri.EscapeDataString(email)}&token={Uri.EscapeDataString(token)}";
+        var confirmResponse = await _client.GetAsync(confirmUrl);
+        confirmResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Step 6 — Login with the same credentials (email confirmed → login must succeed)
+        var loginResponse = await _client.PostAsJsonAsync("api/v1/auth/login",
+            new { email, password });
+        loginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var loginBody = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        loginBody.Should().NotBeNull();
+        loginBody!.AccessToken.Should().NotBeNullOrWhiteSpace();
+        loginBody.RefreshToken.Should().NotBeNullOrWhiteSpace();
     }
 }
