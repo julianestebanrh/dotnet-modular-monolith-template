@@ -54,7 +54,13 @@ builder.Services.AddExampleModule(builder.Configuration);
 #endif
 builder.Services.AddAdministrationModule();
 
-// 6. Cross-cutting concerns
+// 6. Production readiness/liveness health checks
+//    REQ-PH-01: Postgres failure → 503; Redis/Hangfire failure → Degraded (200).
+//    REQ-PH-02: /health/live runs only the "self" check — never fails because of deps.
+//    Chained onto AddHealthChecks() from ServiceDefaults (which already registers "self" live).
+builder.Services.AddProductionHealthChecks();
+
+// 7. Cross-cutting concerns
 builder.Services.AddResponseCompression(options =>
 {
     options.EnableForHttps = true;          // safe for API-only responses (no mixed content)
@@ -88,7 +94,13 @@ var app = builder.Build();
 app.Lifetime.ApplicationStarted.Register(OutboxServiceExtensions.RegisterOutboxRecurringJobs);
 
 // Middleware pipeline — ORDER IS NON-NEGOTIABLE
-app.UseResponseCompression();           // must be first — compresses everything below it
+// REQ-FH-01: UseForwardedHeaders MUST be the FIRST middleware so Connection.RemoteIpAddress
+// is the real client IP for the rate limiter and Serilog request logging.
+app.UseProductionForwardedHeaders(builder.Configuration);
+// REQ-SH-01/02: UseSecurityHeaders after ForwardedHeaders and BEFORE response compression
+// so error responses also carry the headers.
+app.UseProductionSecurityHeaders(app.Environment);
+app.UseResponseCompression();           // compresses everything below it
 app.UseSerilogRequestLogging();
 app.UseCorrelationId();
 app.UseGlobalExceptionHandler();
@@ -100,7 +112,7 @@ app.UseRateLimiter();
 app.UseIdempotencyKey();
 
 // Endpoints
-app.MapDefaultEndpoints();       // /health, /alive (from Aspire ServiceDefaults)
+app.MapProductionHealthChecks();       // /health/ready, /health/live (production readiness/liveness)
 
 // API docs — Development ONLY (developer tooling, not ops tooling)
 if (app.Environment.IsDevelopment())
