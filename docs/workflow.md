@@ -154,7 +154,10 @@ public sealed record YourEntityId(Guid Value)
 ```csharp
 // src/Modules/YourModule/Features/CreateYourEntity/CreateYourEntityCommand.cs
 public sealed record CreateYourEntityCommand(string Name)
-    : ICommand<CreateYourEntityResponse>, IAuditableCommand;   // IAuditableCommand = audit log
+    : ICommand<CreateYourEntityResponse>;
+// Audit is DEFAULT-ON. Implement ISkipAudit only if you must opt out.
+// Mark sensitive properties (Password, Token, etc.) with [SensitiveData] so the
+// audit row redacts them.
 
 // CreateYourEntityCommandValidator.cs
 public sealed class CreateYourEntityCommandValidator
