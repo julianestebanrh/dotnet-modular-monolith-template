@@ -21,6 +21,12 @@
     <!--#endif-->
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ModularMonolith.UnitTests" />
+    <InternalsVisibleTo Include="ModularMonolith.ArchitectureTests" />
+    <InternalsVisibleTo Include="ModularMonolith.IntegrationTests" />
+  </ItemGroup>
+
   <!-- Auto-installs Husky git hooks on dotnet restore. Skipped in CI (CI=true). -->
   <Target Name="husky" AfterTargets="Restore;CollectPackageReferences" Condition="'$(CI)' == ''">
     <Exec Command="dotnet tool restore" StandardOutputImportance="Low" />
