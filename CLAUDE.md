@@ -262,6 +262,19 @@ dotnet ef migrations add <Name> --project src/Modules/Identity --startup-project
 
 Migrations run on startup (`MigrateAsync()` in `Program.cs`). In tests, the fixture runs them against the container database.
 
+### Rollback Policy (forward-only)
+
+Production schema changes are **forward-only**. A failed or incorrect migration is corrected by a **new compensating forward migration**, never by a down-migration. This change does not add down-migration tooling or testing — once a migration has shipped to any environment, it is treated as immutable history.
+
+Before deploying a migration to any shared environment (staging, production):
+
+1. Generate the SQL and review it as a team:
+   ```bash
+   dotnet ef migrations script <from> <to> --project src/Modules/Identity --startup-project src/Api --context IdentityModuleDbContext
+   ```
+2. Confirm the expected schema impact matches the migration's stated intent (column adds, index changes, etc.).
+3. If a defect is found after merge, write a NEW forward migration that corrects the schema — do not edit the shipped migration's history.
+
 ---
 
 ## 11. Aspire Resources
