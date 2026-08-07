@@ -1,0 +1,52 @@
+name: CI — pull request
+
+on:
+  pull_request:
+
+jobs:
+  ci:
+    name: Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.x"
+
+      - name: Restore
+        run: dotnet restore ModularMonolith.slnx
+        env:
+          CI: "true"   # Prevents Husky from running git hooks during restore
+
+      - name: Run unit tests
+        run: dotnet test tests/UnitTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/unit
+
+      - name: Run architecture tests
+        run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/architecture
+
+      - name: Warm up Testcontainers images
+        run: docker pull postgres:17-alpine && docker pull redis:7-alpine
+
+      - name: Run integration tests
+        run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/integration
+
+      - name: Generate coverage report (HTML)
+        # continue-on-error: REQ-CC-01 — coverage must NEVER fail the build.
+        # ReportGenerator may not be restored in the runner image; the artifact upload below still publishes raw .cobertura.xml files when this step is skipped.
+        continue-on-error: true
+        run: dotnet tool run reportgenerator "-reports:./coverage/**/coverage.cobertura.xml -targetdir:./coverage/report -reporttypes:Html"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: ./coverage/report
+          if-no-files-found: warn
+          retention-days: 14

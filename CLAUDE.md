@@ -487,13 +487,23 @@ develop → 1.3.0-alpha.7
 
 ### Critical gotcha: fetch-depth: 0
 
-**Every CI workflow must set `fetch-depth: 0`** on the checkout step. Without the full history, GitVersion cannot see prior tags and silently produces wrong versions (typically `0.1.0` for every commit).
+**Every branch-push CI workflow (`ci-develop.yml`, `ci-staging.yml`, `ci-main.yml`) must set `fetch-depth: 0`** on the checkout step. Without the full history, GitVersion cannot see prior tags and silently produces wrong versions (typically `0.1.0` for every commit).
 
 ```yaml
 - uses: actions/checkout@v4
   with:
     fetch-depth: 0   # REQUIRED — do not remove
 ```
+
+### PR validation workflow (`ci-pr.yml`)
+
+Triggers on `pull_request` (any base branch — this covers stacked/chained PRs whose base is a feature branch, not just `develop`/`staging`/`main`). It runs the same three test layers as the branch-push workflows but deliberately:
+
+- Has **no GitVersion step** — no version is computed, so `fetch-depth: 0` is not needed.
+- Has **no release/tag creation step** — `softprops/action-gh-release` only runs on the branch-push workflows, never on a PR.
+- Uses `permissions: contents: read` (least privilege) instead of `contents: write`.
+
+This exists because `ci-develop.yml`/`ci-staging.yml`/`ci-main.yml` only trigger on `push` to their exact branch — a PR against a feature branch gets **zero CI signal** without this separate workflow. Don't merge the PR workflow's test steps back into the branch-push workflows; keep release logic and PR validation logic separate so every PR push doesn't attempt to cut a release/tag.
 
 ### CI environment variable
 
