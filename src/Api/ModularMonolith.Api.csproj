@@ -2,12 +2,16 @@
 
   <PropertyGroup>
     <UserSecretsId>modular-monolith-api-secrets</UserSecretsId>
-    <!-- NU1902/NU1903: transitive dependency CVEs from packages we do not control.
-         NetEscapades.AspNetCore.SecurityHeaders 1.3.1 directly depends on Microsoft.OpenApi 2.0.0
-         (CVE GHSA-v5pm-xwqc-g5wc); until upstream releases a fix the pin stays here.
-         Same suppression pattern as AppHost.csproj. -->
-    <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- CVE GHSA-v5pm-xwqc-g5wc: NetEscapades.AspNetCore.SecurityHeaders 1.3.1 directly depends on
+         Microsoft.OpenApi 2.0.0 (high severity, stack overflow via circular schema refs). Patched at
+         2.7.5+; upstream has not released a fix build yet. NuGetAuditSuppress targets this exact
+         advisory instead of NoWarn — plain NoWarn on NU1902/NU1903 was observed to still fail restore
+         as an error on some SDK builds (TreatWarningsAsErrors interaction), NuGetAuditSuppress does not. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v5pm-xwqc-g5wc" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ServiceDefaults\ModularMonolith.ServiceDefaults.csproj" />
