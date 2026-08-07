@@ -17,13 +17,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- CVE GHSA-v5pm-xwqc-g5wc: transitive via ProjectReference to Api → NetEscapades.AspNetCore.SecurityHeaders
-         → Microsoft.OpenApi 2.0.0. Suppression does not flow through ProjectReference, so it must be
-         declared here too, not just in Api.csproj. See Api.csproj for advisory details. -->
-    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-v5pm-xwqc-g5wc" />
-  </ItemGroup>
-
-  <ItemGroup>
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
