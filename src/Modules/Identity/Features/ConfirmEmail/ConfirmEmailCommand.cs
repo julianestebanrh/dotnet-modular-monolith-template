@@ -5,4 +5,4 @@ namespace ModularMonolith.Modules.Identity.Features.ConfirmEmail;
 
 public sealed record ConfirmEmailCommand(
     string Email,
-    string Token) : ICommand<Success>;
+    [property: SensitiveData] string Token) : ICommand<Success>;

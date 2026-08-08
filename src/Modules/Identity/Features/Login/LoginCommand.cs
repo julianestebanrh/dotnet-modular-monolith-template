@@ -4,4 +4,4 @@ namespace ModularMonolith.Modules.Identity.Features.Login;
 
 public sealed record LoginCommand(
     string Email,
-    string Password) : ICommand<LoginResponse>;
+    [property: SensitiveData] string Password) : ICommand<LoginResponse>;

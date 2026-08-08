@@ -5,5 +5,5 @@ namespace ModularMonolith.Modules.Identity.Features.ResetPassword;
 
 public sealed record ResetPasswordCommand(
     string Email,
-    string Token,
-    string NewPassword) : ICommand<Success>;
+    [property: SensitiveData] string Token,
+    [property: SensitiveData] string NewPassword) : ICommand<Success>;
