@@ -55,7 +55,7 @@ A **Modular Monolith** — a single deployable unit organized as independent mod
 |------|---------|
 | `ICommand<T>` / `IQuery<T>` | CQRS marker interfaces. |
 | `ICommandHandler<,>` / `IQueryHandler<,>` | Handler contracts. |
-| `IAuditableCommand` | Marker: commands that trigger the Audit decorator. |
+| `ISkipAudit` | Opt-OUT marker for the Audit decorator. Audit is default-on; only commands implementing this interface suppress the audit row. |
 | `ICacheableQuery<T>` | Opt-in marker for cacheable queries. Activates the Cache decorator. |
 | `ICurrentUser` | Port — reads identity from HttpContext. Identity implements it. |
 | `ICacheService` | Port — cache abstraction. Infrastructure implements it (Singleton). |
@@ -150,10 +150,10 @@ HTTP POST /api/v1/items
   └─ CreateItemEndpoint.MapEndpoint()
        │ injects ICommandHandler<CreateItemCommand, CreateItemResponse>
        │
-       └─ [Logging decorator]
-            └─ [Validation decorator]  ← runs FluentValidation
-                 └─ [Audit decorator]  ← writes to audit_logs if IAuditableCommand
-                      └─ CreateItemCommandHandler
+        └─ [Logging decorator]
+             └─ [Validation decorator]  ← runs FluentValidation
+                  └─ [Audit decorator]  ← writes to audit_logs by default (skip only if ISkipAudit)
+                       └─ CreateItemCommandHandler
                            │  creates Item.Create(name, userId)
                            │  ↳ raises ItemCreatedDomainEvent (internal)
                            │  ↳ adds ExampleItemCreatedEvent to outbox

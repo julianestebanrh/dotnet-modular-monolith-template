@@ -8,6 +8,9 @@
     <IsTestProject>true</IsTestProject>
     <!-- xUnit test methods use underscores by convention (Method_When_Should). Suppress CA1707 here. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <!-- NU1902/NU1903: transitive dependency CVEs from packages we do not control (Microsoft.OpenApi, MessagePack).
+         The same suppressions apply in AppHost.csproj for the same transitive packages. -->
+    <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,6 +34,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Api\ModularMonolith.Api.csproj" />
     <ProjectReference Include="..\..\src\Shared\Application\ModularMonolith.Shared.Application.csproj" />
     <ProjectReference Include="..\..\src\Shared\Domain\ModularMonolith.Shared.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\ModularMonolith.Identity.csproj" />

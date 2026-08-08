@@ -16,6 +16,12 @@
     <!--#endif-->
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ModularMonolith.UnitTests" />
+    <InternalsVisibleTo Include="ModularMonolith.ArchitectureTests" />
+    <InternalsVisibleTo Include="ModularMonolith.IntegrationTests" />
+  </ItemGroup>
+
   <!-- Auto-installs Husky git hooks on dotnet restore. Skipped in CI (CI=true). -->
   <Target Name="husky" AfterTargets="Restore;CollectPackageReferences" Condition="'$(CI)' == ''">
     <Exec Command="dotnet tool restore" StandardOutputImportance="Low" />
@@ -25,6 +31,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <!-- CVE GHSA-v5pm-xwqc-g5wc: Microsoft.AspNetCore.OpenApi 10.0.8+ pins the vulnerable
+         Microsoft.OpenApi 2.0.0. Direct reference wires up the CPM pin (2.7.5, patched) in
+         Directory.Packages.props so it wins across the restore graph. Stay on the 2.x line —
+         Microsoft.OpenApi 3.x breaks AspNetCore.OpenApi's source generator (see CPM comment).
+         Remove once AspNetCore.OpenApi upgrades its own Microsoft.OpenApi dependency. -->
+    <PackageReference Include="Microsoft.OpenApi" />
     <PackageReference Include="Scalar.AspNetCore" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Enrichers.Environment" />
@@ -33,6 +45,7 @@
     <PackageReference Include="AspNetCore.HealthChecks.Redis" />
     <PackageReference Include="AspNetCore.HealthChecks.Hangfire" />
     <PackageReference Include="AspNetCore.HealthChecks.UI.Client" />
+    <PackageReference Include="NetEscapades.AspNetCore.SecurityHeaders" />
     <PackageReference Include="Hangfire.AspNetCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>

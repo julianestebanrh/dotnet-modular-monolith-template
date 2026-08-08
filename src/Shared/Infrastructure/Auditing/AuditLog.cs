@@ -10,6 +10,7 @@ public sealed class AuditLog
     public string EntityId { get; private set; } = string.Empty;
     public string? UserId { get; private set; }
     public string? Data { get; private set; }
+    public string Outcome { get; private set; } = "success";
     public DateTime OccurredAt { get; private set; }
 
     public static AuditLog Create(
@@ -17,7 +18,8 @@ public sealed class AuditLog
         string entityType,
         string entityId,
         string? userId,
-        string? data)
+        string? data,
+        string outcome = "success")
     {
         return new AuditLog
         {
@@ -27,6 +29,7 @@ public sealed class AuditLog
             EntityId = entityId,
             UserId = userId,
             Data = data,
+            Outcome = outcome,
             OccurredAt = DateTime.UtcNow
         };
     }
