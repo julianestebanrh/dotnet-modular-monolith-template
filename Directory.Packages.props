@@ -19,11 +19,14 @@
   </ItemGroup>
 
   <ItemGroup Label="Aspire">
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="9.3.0" />
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="9.3.0" />
-    <PackageVersion Include="Aspire.Hosting.Redis" Version="9.3.0" />
-    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.3.0" />
-    <PackageVersion Include="Aspire.StackExchange.Redis" Version="9.3.0" />
+    <!-- 9.5.2 fixes both transitive AppHost CVEs: KubernetesClient bumps to the patched 17.0.14
+         (GHSA-w7r3-mgwf-4mqq), and MessagePack is no longer a dependency at all (GHSA-hv8m-jj95-wg3x
+         and friends). Keep all Aspire.* packages on the same version. -->
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="9.5.2" />
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="9.5.2" />
+    <PackageVersion Include="Aspire.Hosting.Redis" Version="9.5.2" />
+    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.5.2" />
+    <PackageVersion Include="Aspire.StackExchange.Redis" Version="9.5.2" />
   </ItemGroup>
 
   <ItemGroup Label="Service Defaults / OTel">
@@ -116,9 +119,12 @@
     <!-- CVE GHSA-5crp-9r3c-p9vr: Newtonsoft.Json < 13.0.1 remote code execution.
          Pin to 13.0.4 which is the latest patch. Do NOT downgrade. See CLAUDE.md Section 8. -->
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
-    <!-- CVE GHSA-hv8m-jj95-wg3x: MessagePack 2.5.192 high severity vulnerability.
-         Transitive dependency from Aspire.Hosting.AppHost — not directly referenced.
-         NU1903 is suppressed in AppHost.csproj. Remove suppression when Aspire upgrades. -->
+    <!-- CVE GHSA-hv8m-jj95-wg3x: MessagePack 2.5.192 high severity vulnerability (LZ4 decompression
+         AccessViolationException on crafted input). Transitive from StreamJsonRpc 2.22.11 (itself a
+         transitive Aspire.Hosting.AppHost 9.5.2 dependency). Patched at 2.5.301+ on the 2.x line —
+         stay on 2.x since StreamJsonRpc targets the MessagePack 2.x API. Direct reference in
+         AppHost.csproj wires this pin up (see Directory.Packages.props comment pattern for OpenApi). -->
+    <PackageVersion Include="MessagePack" Version="2.5.302" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">
