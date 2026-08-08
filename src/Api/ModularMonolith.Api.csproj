@@ -16,6 +16,12 @@
     <!--#endif-->
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ModularMonolith.UnitTests" />
+    <InternalsVisibleTo Include="ModularMonolith.ArchitectureTests" />
+    <InternalsVisibleTo Include="ModularMonolith.IntegrationTests" />
+  </ItemGroup>
+
   <!-- Auto-installs Husky git hooks on dotnet restore. Skipped in CI (CI=true). -->
   <Target Name="husky" AfterTargets="Restore;CollectPackageReferences" Condition="'$(CI)' == ''">
     <Exec Command="dotnet tool restore" StandardOutputImportance="Low" />
@@ -39,6 +45,7 @@
     <PackageReference Include="AspNetCore.HealthChecks.Redis" />
     <PackageReference Include="AspNetCore.HealthChecks.Hangfire" />
     <PackageReference Include="AspNetCore.HealthChecks.UI.Client" />
+    <PackageReference Include="NetEscapades.AspNetCore.SecurityHeaders" />
     <PackageReference Include="Hangfire.AspNetCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>

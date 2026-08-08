@@ -29,6 +29,11 @@ public sealed class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.Property(a => a.Data)
             .HasColumnType("jsonb");
 
+        builder.Property(a => a.Outcome)
+            .HasMaxLength(20)
+            .IsRequired()
+            .HasDefaultValue("success");
+
         builder.Property(a => a.OccurredAt)
             .IsRequired();
 

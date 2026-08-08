@@ -11,7 +11,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ModularMonolith.Modules.Identity.Domain;
+using ModularMonolith.Modules.Identity.Features.AdminDeleteUser;
 using ModularMonolith.Modules.Identity.Features.ConfirmEmail;
+using ModularMonolith.Modules.Identity.Features.DeleteAccount;
+using ModularMonolith.Modules.Identity.Features.ExportUserData;
 using ModularMonolith.Modules.Identity.Features.ForgotPassword;
 using ModularMonolith.Modules.Identity.Features.GetCurrentUser;
 using ModularMonolith.Modules.Identity.Features.Login;
@@ -134,6 +137,8 @@ public static class IdentityModule
         services.AddScoped<IValidator<RefreshTokenCommand>, RefreshTokenCommandValidator>();
         services.AddScoped<IValidator<ConfirmEmailCommand>, ConfirmEmailCommandValidator>();
         services.AddScoped<IValidator<ResetPasswordCommand>, ResetPasswordCommandValidator>();
+        services.AddScoped<IValidator<DeleteAccountCommand>, DeleteAccountCommandValidator>();
+        services.AddScoped<IValidator<AdminDeleteUserCommand>, AdminDeleteUserCommandValidator>();
 
         // Command handlers
         services.AddCommandHandler<RegisterCommand, RegisterResponse, RegisterCommandHandler>();
@@ -143,9 +148,12 @@ public static class IdentityModule
         services.AddCommandHandler<ForgotPasswordCommand, Success, ForgotPasswordCommandHandler>();
         services.AddCommandHandler<ResetPasswordCommand, Success, ResetPasswordCommandHandler>();
         services.AddCommandHandler<ConfirmEmailCommand, Success, ConfirmEmailCommandHandler>();
+        services.AddCommandHandler<DeleteAccountCommand, Success, DeleteAccountCommandHandler>();
+        services.AddCommandHandler<AdminDeleteUserCommand, Success, AdminDeleteUserCommandHandler>();
 
         // Query handlers
         services.AddQueryHandler<GetCurrentUserQuery, GetCurrentUserResponse, GetCurrentUserQueryHandler>();
+        services.AddQueryHandler<ExportUserDataQuery, ExportUserDataResponse, ExportUserDataQueryHandler>();
 
         // Endpoints
         services.AddEndpoints(typeof(IdentityModule).Assembly);
