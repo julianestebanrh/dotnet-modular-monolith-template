@@ -8,10 +8,19 @@ namespace ModularMonolith.IntegrationTests.Production;
 /// REQ-SH-01 (OWASP baseline headers on every response) and
 /// REQ-SH-02 (CSP report-only in Development, enforced elsewhere).
 ///
-/// Note on HSTS: NetEscapades only emits Strict-Transport-Security on HTTPS responses
-/// (HSTS is meaningless over HTTP — the browser would ignore it). The tests below
-/// use the in-process HttpClient which speaks HTTP, so HSTS is verified via the
-/// unit test suite instead. The other three baseline headers ARE sent on HTTP.
+/// SCOPE WARNING — two behaviours are NOT covered here:
+///
+///   - HSTS emission. NetEscapades only emits Strict-Transport-Security over HTTPS, and the
+///     in-process HttpClient speaks HTTP, so no test observes that header on a real response.
+///     The unit suite asserts the policy COLLECTION contains an HSTS policy, which is a different
+///     claim: it shows the policy was configured, not that the middleware emits the header.
+///   - Enforced CSP. Every test runs in the Development environment, so only the report-only
+///     variant is ever observed. No test boots the app as Production or Staging to confirm
+///     Content-Security-Policy is emitted instead of Content-Security-Policy-Report-Only.
+///
+/// Covering either requires a separate WebApplicationFactory — one with an HTTPS test server,
+/// one with ASPNETCORE_ENVIRONMENT set to Production. The other three baseline headers ARE
+/// genuinely observed on real responses below.
 /// </summary>
 [Collection("Integration")]
 public sealed class SecurityHeadersMiddlewareTests(IntegrationTestFixture fixture)

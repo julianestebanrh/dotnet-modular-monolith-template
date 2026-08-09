@@ -16,12 +16,14 @@ public sealed record ExportUserDataQuery() : IQuery<ExportUserDataResponse>;
 /// expiry/revocation timestamps — NEVER the token hash (which would defeat
 /// the purpose of hashed storage, see CLAUDE.md §7).
 ///
-/// Design deviation note: the design document says "created/expiry only" for
-/// refresh-token metadata, but <c>RefreshToken</c> does not currently persist
-/// a <c>CreatedAt</c> timestamp (only <c>ExpiresAt</c> / <c>RevokedAt</c>).
-/// Adding <c>CreatedAt</c> would require an extra EF migration that does not
-/// belong in this PR. <c>ExpiresAt</c> is sufficient — the user can derive
-/// created-at from <c>ExpiresAt - JwtSettings.RefreshTokenDays</c>.
+/// KNOWN GAP: the design asks for created/expiry metadata, but <c>RefreshToken</c> does not
+/// persist a <c>CreatedAt</c> timestamp, so the export omits it. Closing this needs a column
+/// plus a forward migration.
+///
+/// Do not assume callers can derive it from <c>ExpiresAt - JwtSettings.RefreshTokenDays</c>:
+/// that only holds if the configured lifetime never changed between issuing the token and
+/// reading the export, and the lifetime is server-side configuration a data-subject cannot see.
+/// The field is simply missing.
 /// </summary>
 public sealed record ExportUserDataResponse(
     Guid UserId,
