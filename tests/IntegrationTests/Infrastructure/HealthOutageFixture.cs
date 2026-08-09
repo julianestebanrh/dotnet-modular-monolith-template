@@ -1,0 +1,143 @@
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FeatureManagement;
+using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
+using ModularMonolith.Modules.Identity.Infrastructure.Seeders;
+using ModularMonolith.Modules.Notifications.Application;
+using ModularMonolith.Shared.Infrastructure.Auditing;
+using Testcontainers.PostgreSql;
+using Testcontainers.Redis;
+
+namespace ModularMonolith.IntegrationTests.Infrastructure;
+
+/// <summary>
+/// Base fixture for outage scenario tests.
+///
+/// Why this exists:
+///   <see cref="IntegrationTestFixture"/> owns SHARED, collection-scoped containers that
+///   59 other integration tests depend on. Stopping a container in that fixture would
+///   break unrelated tests, intermittently, which is worse than no test at all.
+///   This fixture starts its OWN Postgres + Redis containers and stops them mid-test,
+///   so no outage can leak into the "Integration" collection.
+///
+/// Lifecycle:
+///   1. Start BOTH containers (Postgres + Redis).
+///   2. Build the WebApplicationFactory with config pointing at those containers.
+///   3. Run EF migrations + Identity seed (Postgres must be alive at this point).
+///   4. Subclass stops the relevant container BEFORE any test runs.
+///   5. Tests assert on the resulting health-check status codes.
+/// </summary>
+public abstract class HealthOutageFixtureBase : IAsyncLifetime
+{
+    protected PostgreSqlContainer Postgres { get; } = new PostgreSqlBuilder("postgres:17-alpine")
+        .Build();
+
+    protected RedisContainer Redis { get; } = new RedisBuilder("redis:7-alpine")
+        .Build();
+
+    public Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> Factory { get; private set; } = null!;
+
+    public HttpClient Client { get; private set; } = null!;
+
+    public virtual async Task InitializeAsync()
+    {
+        await Task.WhenAll(Postgres.StartAsync(), Redis.StartAsync());
+
+        Factory = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((_, cfg) =>
+                {
+                    cfg.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["ConnectionStrings:appdb"] = Postgres.GetConnectionString(),
+                        ["ConnectionStrings:Database"] = Postgres.GetConnectionString(),
+                        ["ConnectionStrings:redis"] = Redis.GetConnectionString(),
+                        ["JwtSettings:Secret"] = "test-secret-key-minimum-32-chars-long!!",
+                        ["JwtSettings:Issuer"] = "ModularMonolith",
+                        ["JwtSettings:Audience"] = "ModularMonolith",
+                        ["JwtSettings:AccessTokenMinutes"] = "15",
+                        ["JwtSettings:RefreshTokenDays"] = "7",
+                        ["AppSettings:BaseUrl"] = "http://localhost",
+                        ["RateLimiting:PermitLimit"] = "10000",
+                        ["RateLimiting:AuthPermitLimit"] = "10000",
+                        ["SmtpSettings:Host"] = "localhost",
+                        ["SmtpSettings:Port"] = "25",
+                    });
+                });
+
+                builder.ConfigureTestServices(services =>
+                {
+                    var emailDescriptor = services.FirstOrDefault(
+                        d => d.ServiceType == typeof(IEmailSender));
+                    if (emailDescriptor is not null)
+                        services.Remove(emailDescriptor);
+
+                    services.AddSingleton<IEmailSender>(new FakeEmailSender());
+
+                    var fmDescriptor = services.FirstOrDefault(
+                        d => d.ServiceType == typeof(IFeatureManager));
+                    if (fmDescriptor is not null)
+                        services.Remove(fmDescriptor);
+
+                    services.AddSingleton<IFeatureManager>(new FakeFeatureManager());
+                });
+            });
+
+        Client = Factory.CreateClient();
+
+        // Guard against health checks that hang on a closed port — fail the test fast
+        // rather than letting the assertion sit on a dead connection.
+        Client.Timeout = TimeSpan.FromSeconds(15);
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        await sp.GetRequiredService<SharedAuditDbContext>().Database.MigrateAsync();
+        await sp.GetRequiredService<IdentityModuleDbContext>().Database.MigrateAsync();
+
+        var seeder = sp.GetRequiredService<IdentitySeeder>();
+        await seeder.SeedAsync();
+    }
+
+    public async Task DisposeAsync()
+    {
+        Client.Dispose();
+        await Factory.DisposeAsync();
+        await Postgres.DisposeAsync();
+        await Redis.DisposeAsync();
+    }
+}
+
+/// <summary>
+/// Variant where Postgres is unreachable.
+///
+/// Starts both containers so the host can boot and migrations can succeed. After
+/// startup, Postgres is stopped. Redis stays up so the Redis readiness check still
+/// reports Healthy — the test isolates Postgres as the dependency that is down.
+/// </summary>
+public sealed class PostgresOutageFixture : HealthOutageFixtureBase
+{
+    public override async Task InitializeAsync()
+    {
+        await base.InitializeAsync();
+        await Postgres.StopAsync();
+    }
+}
+
+/// <summary>
+/// Variant where Redis is unreachable.
+///
+/// Starts both containers, runs migrations against Postgres, then stops Redis.
+/// Postgres stays up so the host stays healthy and the Postgres readiness check
+/// continues to report Healthy.
+/// </summary>
+public sealed class RedisOutageFixture : HealthOutageFixtureBase
+{
+    public override async Task InitializeAsync()
+    {
+        await base.InitializeAsync();
+        await Redis.StopAsync();
+    }
+}
