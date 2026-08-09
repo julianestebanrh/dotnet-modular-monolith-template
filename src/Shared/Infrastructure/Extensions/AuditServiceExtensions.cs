@@ -14,7 +14,9 @@ public static class AuditServiceExtensions
         IConfiguration configuration)
     {
         services.AddDbContext<SharedAuditDbContext>(options =>
-            options.UseNpgsql(configuration.GetConnectionString("appdb"))
+            options.UseNpgsql(
+                       configuration.GetConnectionString("appdb"),
+                       npgsql => npgsql.EnableRetryOnFailure())
                    .UseSnakeCaseNamingConvention());
 
         services.AddScoped<IAuditLogService, AuditLogService>();

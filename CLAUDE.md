@@ -442,6 +442,21 @@ Legend: 🛡️ = mitigated by code or CI — caught automatically. ⚠️ = con
     public sealed class UserRegisteredEventHandler : IEventHandler<UserRegisteredEvent> { ... }
     ```
 
+25. ⚠️ **`EnableRetryOnFailure()` on every module's `UseNpgsql(...)`** — a transient network blip to Postgres (connection reset, brief unavailability) throws immediately without it; production traffic will see real request failures for something a retry would have absorbed. Every module's `AddDbContext<TContext>` call passes it as the `npgsqlOptionsAction`. **Gotcha**: it is incompatible with explicit `Database.BeginTransactionAsync()` — retrying re-executes the whole transaction, so EF Core throws `InvalidOperationException` if you start one manually without wrapping it in `context.Database.CreateExecutionStrategy().ExecuteAsync(...)`. This codebase has no explicit transactions (every write is a single `SaveChangesAsync()` call, which is its own implicit transaction), so plain `EnableRetryOnFailure()` is safe as-is — if you ever add a multi-`SaveChangesAsync()` unit of work with a manual transaction, wrap it in an execution strategy or this will break at runtime, not compile time.
+    ```csharp
+    // ✅ CORRECT — every module's DbContext registration
+    services.AddDbContext<YourModuleDbContext>((sp, options) =>
+    {
+        options.UseNpgsql(
+                   configuration.GetConnectionString("appdb"),
+                   npgsql => npgsql.EnableRetryOnFailure())
+               .UseSnakeCaseNamingConvention();
+    });
+    // ❌ WRONG — no resilience against transient Postgres connection failures
+    options.UseNpgsql(configuration.GetConnectionString("appdb"))
+           .UseSnakeCaseNamingConvention();
+    ```
+
 **Extra**: 🛡️ **ICacheService must be Singleton** — `RedisCacheService` wraps `IDistributedCache` which is stateless. More importantly, if you inject `ICacheService` into a Singleton service (e.g., a background job), you MUST register it as Singleton too — consuming a Scoped from a Singleton will throw at runtime. → `RegistrationTests.ICacheService_MustBeRegisteredAsSingleton` catches incorrect lifetime.
 
 ---

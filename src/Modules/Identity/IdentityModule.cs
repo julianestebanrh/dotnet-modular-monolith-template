@@ -67,7 +67,9 @@ public static class IdentityModule
         // DbContext — wires the ConvertDomainEventsToOutboxMessagesInterceptor so Outbox participation works
         services.AddDbContext<IdentityModuleDbContext>((sp, options) =>
         {
-            options.UseNpgsql(configuration.GetConnectionString("appdb"))
+            options.UseNpgsql(
+                       configuration.GetConnectionString("appdb"),
+                       npgsql => npgsql.EnableRetryOnFailure())
                    .UseSnakeCaseNamingConvention();
             options.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>());
         });

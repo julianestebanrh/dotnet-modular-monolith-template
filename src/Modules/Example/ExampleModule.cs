@@ -31,7 +31,9 @@ public static class ExampleModule
         // DbContext — wires the interceptor so domain events are converted to Outbox messages
         services.AddDbContext<ExampleModuleDbContext>((sp, options) =>
         {
-            options.UseNpgsql(configuration.GetConnectionString("appdb"))
+            options.UseNpgsql(
+                       configuration.GetConnectionString("appdb"),
+                       npgsql => npgsql.EnableRetryOnFailure())
                    .UseSnakeCaseNamingConvention();
             options.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>());
         });
