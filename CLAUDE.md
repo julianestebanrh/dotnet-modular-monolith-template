@@ -543,6 +543,25 @@ All CI workflows set `CI: "true"` on the `dotnet restore` step. This prevents Hu
     CI: "true"
 ```
 
+### Code coverage
+
+All four workflows collect coverage with `--collect:"XPlat Code Coverage" --results-directory ./coverage/<layer>` (one layer each for unit, architecture, integration), aggregate it into an HTML report with ReportGenerator, and publish `./coverage` as an artifact. Coverage is **observation only** — there is no threshold and no gate (REQ-CC-01), so the report step carries `continue-on-error: true`.
+
+Three things make this work, and all three were broken at once when the feature first shipped:
+
+1. **`reportgenerator` must be in the tool manifest.** It lives in `dotnet-tools.json` alongside `husky`, and every workflow runs `dotnet tool restore` after `dotnet restore`. Without it the step dies with `Cannot find a tool in the manifest file that has a command named 'reportgenerator'`.
+2. **Each ReportGenerator switch must be its own argument.** Quoting them all together is silently fatal:
+   ```yaml
+   # ✅ CORRECT — three arguments; the quotes only protect the glob from the shell
+   run: dotnet tool run reportgenerator -reports:'./coverage/**/coverage.cobertura.xml' -targetdir:./coverage/report -reporttypes:Html
+   # ❌ WRONG — one argument. ReportGenerator treats the whole string as the value of -reports,
+   #    matches no files, reports "No target directory specified", and exits 0. Green, and useless.
+   run: dotnet tool run reportgenerator "-reports:./coverage/**/coverage.cobertura.xml -targetdir:./coverage/report -reporttypes:Html"
+   ```
+3. **The artifact must upload `./coverage`, not `./coverage/report`.** `./coverage/report` is ReportGenerator's *output* directory — it does not exist unless the report step succeeded. Uploading it means a failed report step publishes nothing at all, which defeats the whole point of `continue-on-error`. Uploading `./coverage` ships the raw `.cobertura.xml` files either way.
+
+**The general lesson**: `continue-on-error: true` plus a fallback path that only exists on success produces a step that is structurally incapable of ever reporting itself broken. Whenever you mark a step `continue-on-error`, verify the fallback by actually failing the step — never by asserting the fallback works in a comment.
+
 ### GitHub Environments
 
 Workflows include `deploy-production` and `deploy-staging` jobs that target GitHub Environments (`environment: production`, `environment: staging`). These require manual approval before the deploy step runs. Configure required reviewers in GitHub → Settings → Environments.
