@@ -11,9 +11,14 @@ namespace ModularMonolith.UnitTests.Api;
 ///
 /// The <see cref="HeaderPolicyCollection"/> is itself an
 /// <c>IReadOnlyDictionary&lt;string, IHeaderPolicy&gt;</c> whose keys are the HTTP
-/// header names — so we assert presence of each configured header by checking
-/// dictionary keys. Header VALUES are exercised by the integration tests, where
-/// the actual response is rendered against a real middleware pipeline.
+/// header names — so these tests assert that each header was CONFIGURED, by checking
+/// dictionary keys. They do not prove any header is actually emitted on a response.
+///
+/// SCOPE WARNING: the integration suite observes real response headers for
+/// X-Content-Type-Options, X-Frame-Options and Referrer-Policy only. Strict-Transport-Security
+/// and the enforced (non-report-only) CSP are asserted NOWHERE against a real response — see the
+/// scope warning on SecurityHeadersMiddlewareTests. Configuration presence is the entire proof
+/// for those two.
 /// </summary>
 public sealed class SecurityHeaderExtensionsTests
 {

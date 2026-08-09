@@ -457,6 +457,24 @@ Legend: 🛡️ = mitigated by code or CI — caught automatically. ⚠️ = con
            .UseSnakeCaseNamingConvention();
     ```
 
+26. 🛡️ **Credential-shaped command properties must carry `[property: SensitiveData]`** — audit logging is DEFAULT-ON, and `AuditCommandHandlerDecorator` serializes the whole command into the `shared.audit_logs` jsonb column. The attribute is the only thing that stops a plaintext password from being persisted, and it is applied by hand. → `AuditSafetyTests.CommandProperties_WithCredentialNames_MustCarrySensitiveDataAttribute` fails the build when a property whose name contains `password`, `token`, `secret`, `apikey`, `passphrase`, `privatekey`, `credential`, `otp` or `cvv` is missing it. Extend `CredentialNameFragments` when your domain adds a new kind of secret.
+    ```csharp
+    // ✅ CORRECT — the property: target is required; the attribute only targets properties
+    public sealed record ResetPasswordCommand(
+        string Email,
+        [property: SensitiveData] string Token,
+        [property: SensitiveData] string NewPassword) : ICommand<Success>;
+    // ❌ WRONG — plaintext password lands in shared.audit_logs, and before this test existed every
+    //    other test still passed
+    public sealed record ChangePasswordCommand(string NewPassword) : ICommand<Success>;
+    ```
+    **Companion trap**: `SensitiveDataRedactor` does NOT recurse. A nested type hides its `[SensitiveData]` from the redactor, so the marker silently stops working one level down. → `AuditSafetyTests.CommandProperties_MustBeTypesTheRedactorCanSafelyRepresent` restricts command properties to scalars for exactly this reason. If you need a nested type in a command, make the redactor recurse FIRST, then relax the test — never suppress it.
+    ```csharp
+    // ❌ WRONG — attribute is correct, and STILL leaks: the redactor copies Credentials whole
+    public sealed record LoginCommand(string Email, Credentials Credentials) : ICommand<LoginResponse>;
+    public sealed record Credentials([property: SensitiveData] string Password);
+    ```
+
 **Extra**: 🛡️ **ICacheService must be Singleton** — `RedisCacheService` wraps `IDistributedCache` which is stateless. More importantly, if you inject `ICacheService` into a Singleton service (e.g., a background job), you MUST register it as Singleton too — consuming a Scoped from a Singleton will throw at runtime. → `RegistrationTests.ICacheService_MustBeRegisteredAsSingleton` catches incorrect lifetime.
 
 ---
