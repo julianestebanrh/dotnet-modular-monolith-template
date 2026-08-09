@@ -33,6 +33,8 @@ TestResults/
 *.trx
 *.coverage
 *.coveragexml
+# --results-directory target used by the CI coverage steps and reproducible locally
+coverage/
 
 # Publish output
 publish/
