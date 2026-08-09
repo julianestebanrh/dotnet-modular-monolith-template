@@ -6,24 +6,28 @@ namespace ModularMonolith.IntegrationTests.Production;
 /// <summary>
 /// Smoke tests for the forwarded-headers middleware wired as the FIRST pipeline step.
 ///
-/// SCOPE WARNING — read before trusting these tests:
-/// every test here asserts only that the request returns 200. That proves the pipeline does not
-/// crash when X-Forwarded-For is present. It does NOT prove any of the following, none of which
-/// is currently covered anywhere in the suite:
+/// SCOPE WARNING — what is NOT covered here, and why:
+/// every test in this class asserts only that the request returns 200. That proves the
+/// pipeline does not crash when X-Forwarded-For is present, but it does not observe
+/// <c>Connection.RemoteIpAddress</c>, so it cannot prove any of:
 ///
-///   - that RemoteIpAddress is left untouched for an untrusted source (REQ-FH-01)
-///   - that RemoteIpAddress IS rewritten for a request from a configured trusted proxy
-///   - that ForwardLimit = 1 actually stops at one hop (REQ-FH-02) — a 200 is indistinguishable
-///     between ForwardLimit 1, ForwardLimit 3, and the middleware being absent entirely
-///   - that the rate limiter partitions on the forwarded client IP
+///   - RemoteIpAddress is left untouched for an untrusted source (REQ-FH-01)
+///   - RemoteIpAddress IS rewritten for a request from a configured trusted proxy
+///   - ForwardLimit = 1 actually stops at one hop (REQ-FH-02)
+///   - the rate limiter partitions on the forwarded client IP
 ///
-/// The fixture also configures no KnownProxies/KnownNetworks and sets PermitLimit to 10000, so
-/// neither trusted-proxy rewriting nor rate-limit partitioning can be observed from here at all.
+/// All four are now covered by dedicated tests in
+/// <see cref="ForwardedHeadersBehaviourTests"/> (trusted-proxy behaviour) and
+/// <see cref="RateLimiterPartitioningTests"/> (rate-limiter partitioning), both of which
+/// use a test-only <c>IStartupFilter</c> that echoes the post-pipeline
+/// <c>RemoteIpAddress</c> back as a response header. The reason those live in their own
+/// collections is that the shared <see cref="IntegrationTestFixture"/> does not configure
+/// a trusted proxy and does not constrain the rate-limit budget.
 ///
-/// Proving those requires a test host that can read HttpContext.Connection.RemoteIpAddress —
-/// for example a probe endpoint registered in a dedicated WebApplicationFactory that echoes the
-/// resolved IP back. Until that exists, treat forwarded-headers behaviour as verified by source
-/// inspection of ForwardedHeadersExtensions, not by these tests.
+/// The three 200-only tests below stay in this file because they document the only
+/// behaviour observable from a Development-environment factory without a trusted-proxy
+/// configuration: a forged X-Forwarded-For does not break the request. They are kept as
+/// sanity guards against future regressions in the pipeline itself.
 /// </summary>
 [Collection("Integration")]
 public sealed class ForwardedHeadersMiddlewareTests(IntegrationTestFixture fixture)
@@ -45,6 +49,7 @@ public sealed class ForwardedHeadersMiddlewareTests(IntegrationTestFixture fixtu
     {
         // Asserts only that a forged X-Forwarded-For does not break the request.
         // It does NOT observe RemoteIpAddress, so it cannot show the header was ignored.
+        // The "actually ignored" assertion lives in ForwardedHeadersBehaviourTests.
         using var request = new HttpRequestMessage(HttpMethod.Get, "/health/live");
         request.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.42");
         request.Headers.TryAddWithoutValidation("X-Forwarded-Proto", "https");
@@ -59,6 +64,7 @@ public sealed class ForwardedHeadersMiddlewareTests(IntegrationTestFixture fixtu
     {
         // Asserts only that a multi-hop X-Forwarded-For chain does not break the request.
         // It does NOT observe which hop was trusted, so it cannot demonstrate ForwardLimit = 1.
+        // The "only one hop is trusted" assertion lives in ForwardedHeadersBehaviourTests.
         using var request = new HttpRequestMessage(HttpMethod.Get, "/health/live");
         request.Headers.TryAddWithoutValidation(
             "X-Forwarded-For",

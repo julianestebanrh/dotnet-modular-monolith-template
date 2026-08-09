@@ -1,0 +1,275 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.FeatureManagement;
+using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
+using ModularMonolith.Modules.Identity.Infrastructure.Seeders;
+using ModularMonolith.Modules.Notifications.Application;
+using ModularMonolith.Shared.Infrastructure.Auditing;
+using Testcontainers.PostgreSql;
+using Testcontainers.Redis;
+
+namespace ModularMonolith.IntegrationTests.Infrastructure;
+
+/// <summary>
+/// IStartupFilter that wraps the entire pipeline with a single piece of test-only middleware
+/// that:
+///   1. Sets <c>Connection.RemoteIpAddress</c> to a fixture-configured IP if the host
+///      hasn't already set one — <c>WebApplicationFactory</c>'s in-process transport
+///      delivers requests with a null source IP by default, which would otherwise make
+///      the forwarded-headers middleware reject every X-Forwarded-For header (it never
+///      trusts null). The IP comes from the factory's <see cref="MiddlewareBehaviourFactoryOptions.ProbeRemoteIp"/>
+///      via <c>HttpContext.Items["ProbeRemoteIp"]</c>.
+///   2. After the inner pipeline has run, copies the resolved IP onto the response as
+///      <c>X-Test-RemoteIp</c> so tests can observe what the forwarded-headers middleware
+///      actually did without needing a dedicated probe endpoint.
+/// </summary>
+internal sealed class TestProbeStartupFilter : IStartupFilter
+{
+    private readonly string? _probeRemoteIp;
+
+    public TestProbeStartupFilter(string? probeRemoteIp)
+    {
+        _probeRemoteIp = probeRemoteIp;
+    }
+
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
+    {
+        return app =>
+        {
+            app.Use(TestProbeMiddleware);
+            next(app);
+        };
+    }
+
+    private async Task TestProbeMiddleware(HttpContext context, RequestDelegate next)
+    {
+        if (context.Connection.RemoteIpAddress is null
+            && _probeRemoteIp is not null
+            && System.Net.IPAddress.TryParse(_probeRemoteIp, out var parsed))
+        {
+            context.Connection.RemoteIpAddress = parsed;
+        }
+
+        // Register the header writer via OnStarting so it runs just before the response
+        // is flushed — by then the forwarded-headers middleware has already rewritten
+        // RemoteIpAddress, and the headers dictionary is still mutable.
+        context.Response.OnStarting(static state =>
+        {
+            var ctx = (HttpContext)state;
+            ctx.Response.Headers["X-Test-RemoteIp"] =
+                ctx.Connection.RemoteIpAddress?.ToString() ?? "null";
+            ctx.Response.Headers["X-Test-Scheme"] = ctx.Request.Scheme;
+            return Task.CompletedTask;
+        }, context);
+
+        await next(context);
+    }
+}
+
+/// <summary>
+/// Test-only <see cref="WebApplicationFactory{TEntryPoint}"/> for asserting
+/// behaviour of production middleware that the shared
+/// <see cref="IntegrationTestFixture"/> cannot cover:
+///   - GAP 1: enforced CSP in Production (the shared fixture is Development-only).
+///   - GAP 3: forwarded-headers behaviour observed via <c>Connection.RemoteIpAddress</c>
+///            on a real response. The <see cref="TestProbeStartupFilter"/> echoes the
+///            resolved IP back on the response as <c>X-Test-RemoteIp</c>.
+///   - GAP 2 (attempted): HSTS emission over a request that the forwarded-headers
+///            middleware can rewrite to <c>https</c> via <c>X-Forwarded-Proto</c>.
+/// The probe lives ONLY in this factory's services — production code in <c>src/Api</c>
+/// is not touched.
+/// </summary>
+public class MiddlewareBehaviourFactory : IAsyncLifetime
+{
+    private readonly MiddlewareBehaviourFactoryOptions _options;
+
+    private readonly PostgreSqlContainer _postgres =
+        new PostgreSqlBuilder("postgres:17-alpine").Build();
+
+    private readonly RedisContainer _redis =
+        new RedisBuilder("redis:7-alpine").Build();
+
+    public WebApplicationFactory<Program> Factory { get; private set; } = null!;
+
+    public HttpClient Client => Factory.CreateClient();
+
+    public MiddlewareBehaviourFactory(MiddlewareBehaviourFactoryOptions options)
+    {
+        _options = options;
+    }
+
+    public async Task InitializeAsync()
+    {
+        await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync());
+
+        var dict = new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:appdb"] = _postgres.GetConnectionString(),
+            ["ConnectionStrings:Database"] = _postgres.GetConnectionString(),
+            ["ConnectionStrings:redis"] = _redis.GetConnectionString(),
+            ["JwtSettings:Secret"] = "test-secret-key-minimum-32-chars-long!!",
+            ["JwtSettings:Issuer"] = "ModularMonolith",
+            ["JwtSettings:Audience"] = "ModularMonolith",
+            ["JwtSettings:AccessTokenMinutes"] = "15",
+            ["JwtSettings:RefreshTokenDays"] = "7",
+            ["AppSettings:BaseUrl"] = "http://localhost",
+            ["RateLimiting:PermitLimit"] = _options.PermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["RateLimiting:AuthPermitLimit"] = "10000",
+            ["SmtpSettings:Host"] = "localhost",
+            ["SmtpSettings:Port"] = "25",
+        };
+
+        if (_options.TrustedProxy is not null)
+            dict["ForwardedHeaders:KnownProxies:0"] = _options.TrustedProxy;
+
+        Factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                if (_options.Environment is not null)
+                    builder.UseEnvironment(_options.Environment);
+
+                builder.ConfigureAppConfiguration((_, cfg) =>
+                {
+                    cfg.AddInMemoryCollection(dict);
+                });
+
+                builder.ConfigureTestServices(services =>
+                {
+                    ReplaceWithFakeEmailSender(services);
+                    ReplaceWithFakeFeatureManager(services);
+                    services.AddSingleton<IStartupFilter>(_ => new TestProbeStartupFilter(_options.ProbeRemoteIp));
+                });
+            });
+
+        await using var scope = Factory.Services.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+
+        await sp.GetRequiredService<SharedAuditDbContext>().Database.MigrateAsync();
+        await sp.GetRequiredService<IdentityModuleDbContext>().Database.MigrateAsync();
+        await sp.GetRequiredService<IdentitySeeder>().SeedAsync();
+    }
+
+    private static void ReplaceWithFakeEmailSender(IServiceCollection services)
+    {
+        var descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(IEmailSender));
+        if (descriptor is not null)
+            services.Remove(descriptor);
+
+        services.AddSingleton<IEmailSender>(new FakeEmailSender());
+    }
+
+    private static void ReplaceWithFakeFeatureManager(IServiceCollection services)
+    {
+        var descriptor = services.FirstOrDefault(d => d.ServiceType == typeof(IFeatureManager));
+        if (descriptor is not null)
+            services.Remove(descriptor);
+
+        services.AddSingleton<IFeatureManager>(new FakeFeatureManager());
+    }
+
+    public async Task DisposeAsync()
+    {
+        await Factory.DisposeAsync();
+        await _postgres.DisposeAsync();
+        await _redis.DisposeAsync();
+    }
+}
+
+#pragma warning disable CA1711
+public sealed class ProductionEnvironmentFixture : MiddlewareBehaviourFactory
+{
+    public ProductionEnvironmentFixture()
+        : base(new MiddlewareBehaviourFactoryOptions { Environment = "Production" })
+    {
+    }
+}
+
+public sealed class TrustedProxyFixture : MiddlewareBehaviourFactory
+{
+    /// <summary>
+    /// TrustedProxy = 10.0.0.5 and ProbeRemoteIp = 10.0.0.5 so the test
+    /// transport-level source IP IS in the trusted-proxy list. The multi-hop
+    /// ForwardLimit test uses X-Forwarded-For chains that include 10.0.0.5 as
+    /// the rightmost hop; because the middleware peels hops right-to-left and
+    /// only continues while the current RemoteIpAddress is in the trusted list,
+    /// pinning the trusted proxy to the rightmost hop lets the test actually
+    /// differentiate ForwardLimit=1 from ForwardLimit=5 (a single trusted
+    /// proxy earlier in the chain would always break after one hop regardless
+    /// of the limit).
+    /// </summary>
+    public TrustedProxyFixture()
+        : base(new MiddlewareBehaviourFactoryOptions
+        {
+            Environment = "Development",
+            TrustedProxy = "10.0.0.5",
+            ProbeRemoteIp = "10.0.0.5",
+        })
+    {
+    }
+}
+
+public sealed class RateLimitedFixture : MiddlewareBehaviourFactory
+{
+    public RateLimitedFixture()
+        : base(new MiddlewareBehaviourFactoryOptions
+        {
+            Environment = "Development",
+            TrustedProxy = "10.0.0.5",
+            ProbeRemoteIp = "10.0.0.5",
+            PermitLimit = 3,
+        })
+    {
+    }
+}
+
+public sealed class UntrustedProxyFixture : MiddlewareBehaviourFactory
+{
+    /// <summary>
+    /// SCOPE NOTE — why this fixture pins a non-loopback trusted proxy.
+    /// ASP.NET Core's <c>ForwardedHeadersMiddleware</c> only checks the source IP
+    /// against <c>KnownProxies</c>/<c>KnownIPNetworks</c> when at least one of
+    /// those lists is non-empty (see
+    /// <c>checkKnownIps = KnownIPNetworks.Count > 0 || KnownProxies.Count > 0</c>
+    /// in <c>ForwardedHeadersMiddleware.ApplyForwarders</c>). Configuring
+    /// <c>TrustedProxy = null</c> produces empty lists — and empty lists mean
+    /// "trust every source", not "trust no source". That makes the "untrusted
+    /// source" path genuinely unreachable in this fixture: there is no way
+    /// to make the middleware reject XFF from a 127.0.0.1 source unless the
+    /// trusted-proxy list explicitly excludes 127.0.0.1.
+    ///
+    /// To exercise the rejection path, this fixture pins 10.0.0.1 as the only
+    /// trusted proxy and stamps the transport-level source IP as 127.0.0.1
+    /// (loopback) — so the source is loopback, KnownProxies is [10.0.0.1], and
+    /// 127.0.0.1 is NOT in that list. The middleware must break out of the
+    /// loop on the first iteration and leave RemoteIpAddress alone.
+    /// </summary>
+    public UntrustedProxyFixture()
+        : base(new MiddlewareBehaviourFactoryOptions
+        {
+            Environment = "Development",
+            TrustedProxy = "10.0.0.1",
+            ProbeRemoteIp = "127.0.0.1",
+        })
+    {
+    }
+}
+
+[CollectionDefinition("MiddlewareBehaviour.ProductionEnvironment")]
+public sealed class ProductionEnvironmentCollection : ICollectionFixture<ProductionEnvironmentFixture>;
+
+[CollectionDefinition("MiddlewareBehaviour.TrustedProxy")]
+public sealed class TrustedProxyCollection : ICollectionFixture<TrustedProxyFixture>;
+
+[CollectionDefinition("MiddlewareBehaviour.UntrustedProxy")]
+public sealed class UntrustedProxyCollection : ICollectionFixture<UntrustedProxyFixture>;
+
+[CollectionDefinition("MiddlewareBehaviour.RateLimited")]
+public sealed class RateLimitedCollection : ICollectionFixture<RateLimitedFixture>;
+#pragma warning restore CA1711
