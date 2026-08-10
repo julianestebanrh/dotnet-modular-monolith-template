@@ -8,19 +8,19 @@ namespace ModularMonolith.IntegrationTests.Production;
 /// REQ-SH-01 (OWASP baseline headers on every response) and
 /// REQ-SH-02 (CSP report-only in Development, enforced elsewhere).
 ///
-/// SCOPE WARNING — two behaviours are NOT covered here:
+/// SCOPE WARNING — one behaviour is NOT covered here:
 ///
 ///   - HSTS emission. NetEscapades only emits Strict-Transport-Security over HTTPS, and the
-///     in-process HttpClient speaks HTTP, so no test observes that header on a real response.
-///     The unit suite asserts the policy COLLECTION contains an HSTS policy, which is a different
-///     claim: it shows the policy was configured, not that the middleware emits the header.
-///   - Enforced CSP. Every test runs in the Development environment, so only the report-only
-///     variant is ever observed. No test boots the app as Production or Staging to confirm
-///     Content-Security-Policy is emitted instead of Content-Security-Policy-Report-Only.
+///     in-process HttpClient speaks HTTP, so no test in this class observes that header on
+///     a real response. The unit suite asserts the policy COLLECTION contains an HSTS
+///     policy (configuration presence). Emission IS observed in
+///     <see cref="HstsEmissionTests"/>, which uses a dedicated factory that drives
+///     X-Forwarded-Proto through the production forwarded-headers middleware to flip the
+///     scheme to https — see that file for the technical rationale.
 ///
-/// Covering either requires a separate WebApplicationFactory — one with an HTTPS test server,
-/// one with ASPNETCORE_ENVIRONMENT set to Production. The other three baseline headers ARE
-/// genuinely observed on real responses below.
+/// The enforced (Production) CSP variant used to live in this gap too; it is now covered by
+/// <see cref="ProductionEnvironmentSecurityHeaderTests"/> in the
+/// MiddlewareBehaviour.ProductionEnvironment collection.
 /// </summary>
 [Collection("Integration")]
 public sealed class SecurityHeadersMiddlewareTests(IntegrationTestFixture fixture)
