@@ -475,6 +475,23 @@ Legend: 🛡️ = mitigated by code or CI — caught automatically. ⚠️ = con
     public sealed record Credentials([property: SensitiveData] string Password);
     ```
 
+27. 🛡️ **An empty `ForwardedHeaders` allowlist means "trust every source", not "trust nothing"** — ASP.NET Core's `ForwardedHeadersMiddleware.ApplyForwarders` only enforces a source-IP allowlist when `checkKnownIps = KnownIPNetworks.Count > 0 || KnownProxies.Count > 0`. With both lists empty, the rejection branch is unreachable and **every `X-Forwarded-For` from every source is honoured**. `RateLimitingExtensions.ClientKey` partitions on `HttpContext.Connection.RemoteIpAddress`, so the rate limiter is trivially bypassable by rotating a request header. The clear-then-repopulate pattern in `ForwardedHeadersExtensions.BuildForwardedHeadersOptions` is dangerous on its own — its net effect is the OPPOSITE of its comment when the `ForwardedHeaders` config section is missing or empty: it makes the app less safe than the framework default. The three-layer fail-closed contract in `ForwardedHeadersExtensions.UseProductionForwardedHeaders` is the ONLY thing standing between an unconfigured deployment and an attacker-controlled source IP. **Breaking change for anyone already running the template in Production without `ForwardedHeaders:KnownProxies` / `KnownNetworks` set**: the app will now refuse to start. Configure at least one of:
+    ```json
+    // appsettings.Production.json — operator-facing configuration shape
+    {
+      "ForwardedHeaders": {
+        "KnownProxies": [ "10.0.0.1" ],          // your proxy's IP, or
+        "KnownNetworks": [ "10.0.0.0/8" ]        // a CIDR covering a proxy farm
+      }
+    }
+    ```
+    ```bash
+    # …or via env vars (preferred for Production)
+    ForwardedHeaders__KnownProxies__0=10.0.0.1
+    ForwardedHeaders__KnownNetworks__0=10.0.0.0/8
+    ```
+    → `ForwardedHeadersExtensionsTests.DecideAction_*` unit tests assert the three branches; `UnconfiguredForwardedHeadersTests` asserts the integration behaviour; `ForwardedHeadersStartupValidationTests` asserts the Production fail-fast message names both `ForwardedHeaders:KnownProxies` and `ForwardedHeaders:KnownNetworks` so an operator can act on it without reading source code. Do NOT add a way to "silently opt out of the Production fail-fast" — that would re-introduce the trap.
+
 **Extra**: 🛡️ **ICacheService must be Singleton** — `RedisCacheService` wraps `IDistributedCache` which is stateless. More importantly, if you inject `ICacheService` into a Singleton service (e.g., a background job), you MUST register it as Singleton too — consuming a Scoped from a Singleton will throw at runtime. → `RegistrationTests.ICacheService_MustBeRegisteredAsSingleton` catches incorrect lifetime.
 
 ---

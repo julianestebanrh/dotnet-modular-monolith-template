@@ -22,12 +22,14 @@ namespace ModularMonolith.IntegrationTests.Production;
 /// test would observe <c>203.0.113.42</c> on the response (the forwarded IP)
 /// instead of <c>127.0.0.1</c>.
 ///
-/// The reason this fixture does not use <c>TrustedProxy = null</c> (which
-/// would leave both lists empty) is documented on
-/// <see cref="UntrustedProxyFixture"/> — the ASP.NET Core 10 forwarded-headers
-/// middleware only enforces a source-IP allowlist when at least one list is
-/// non-empty. Empty lists fall through to "trust every source", so a
-/// null-trusted-proxy fixture cannot exercise the rejection path.
+/// This fixture covers the framework's per-source allowlist behaviour (the
+/// middleware IS registered; the request comes from a source that is NOT in
+/// the trusted list). The complementary scenario — no trusted proxy at all —
+/// is covered by <see cref="UnconfiguredForwardedHeadersTests"/>: with the
+/// fail-closed contract, an empty allowlist now means "middleware is not
+/// registered" (Layer 2 of the fix), so the rejection path is reachable via
+/// a different mechanism (no rewrite at all) rather than via the framework's
+/// own source-IP check.
 /// </summary>
 [Collection("MiddlewareBehaviour.UntrustedProxy")]
 public sealed class UntrustedForwardedHeadersTests(UntrustedProxyFixture fixture)

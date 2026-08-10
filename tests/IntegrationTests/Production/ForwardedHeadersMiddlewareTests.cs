@@ -28,6 +28,17 @@ namespace ModularMonolith.IntegrationTests.Production;
 /// behaviour observable from a Development-environment factory without a trusted-proxy
 /// configuration: a forged X-Forwarded-For does not break the request. They are kept as
 /// sanity guards against future regressions in the pipeline itself.
+///
+/// Important interaction with the fail-closed contract:
+/// <see cref="IntegrationTestFixture"/> does NOT configure a trusted proxy, so
+/// the forwarded-headers middleware is now UNREGISTERED in this collection (Layer 2
+/// of the fail-closed fix — empty allowlist means "trust every source" in
+/// ASP.NET Core, so the middleware MUST NOT be added at all). A forged
+/// <c>X-Forwarded-For</c> therefore leaves <c>Connection.RemoteIpAddress</c>
+/// at the test probe's null-source-IP value (because WebApplicationFactory's
+/// in-process transport delivers requests with a null source IP and the probe
+/// never stamps one here). The dedicated "middleware is unregistered" coverage
+/// lives in <see cref="UnconfiguredForwardedHeadersTests"/>.
 /// </summary>
 [Collection("Integration")]
 public sealed class ForwardedHeadersMiddlewareTests(IntegrationTestFixture fixture)
