@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using ModularMonolith.Modules.Identity.Domain;
@@ -64,6 +65,10 @@ public static class IdentityModule
             .Validate(
                 s => !string.IsNullOrWhiteSpace(s.BaseUrl),
                 "AppSettings:BaseUrl must be configured. Set it in appsettings.{Environment}.json or as an env var.")
+            .Validate<IHostEnvironment>(
+                (s, env) => AppSettingsSchemeValidator.IsValidHttpsInProduction(s, env),
+                "AppSettings:BaseUrl must use the https:// scheme in Production — password-reset and email-confirmation links must never be sent over plaintext HTTP. " +
+                "Set AppSettings__BaseUrl (or the AppSettings:BaseUrl JSON key) to an https:// URL in appsettings.Production.json or via environment variables.")
             .ValidateOnStart();
 
         // DbContext — wires the ConvertDomainEventsToOutboxMessagesInterceptor so Outbox participation works

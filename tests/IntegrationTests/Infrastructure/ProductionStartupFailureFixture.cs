@@ -53,7 +53,11 @@ public sealed class ProductionStartupFailureFixture : IAsyncLifetime
             ["JwtSettings:Audience"] = "ModularMonolith",
             ["JwtSettings:AccessTokenMinutes"] = "15",
             ["JwtSettings:RefreshTokenDays"] = "7",
-            ["AppSettings:BaseUrl"] = "http://localhost",
+            // REQ-BURL-01 — MUST be https in Production, otherwise the AppSettings
+            // scheme gate fires first and the forwarded-headers test below would
+            // capture the wrong exception. This fixture's whole purpose is to
+            // assert the forwarded-headers fail-fast specifically.
+            ["AppSettings:BaseUrl"] = "https://localhost",
             ["RateLimiting:PermitLimit"] = "10000",
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
