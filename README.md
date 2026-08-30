@@ -35,7 +35,7 @@ dotnet new uninstall ModularMonolith.Template
 
 | Layer | Description |
 |-------|-------------|
-| `src/Modules/Identity/` | Full ASP.NET Identity auth: Register, Login, Logout, RefreshToken, ForgotPassword, ResetPassword, ConfirmEmail |
+| `src/Modules/Identity/` | Full ASP.NET Identity auth: Register, Login, Logout, RefreshToken, ForgotPassword, ResetPassword, ConfirmEmail — with account-partitioned auth rate limiting, JTI-based access-token revocation at logout, ownership-checked refresh-token revocation, and anti-enumeration guards on every public endpoint |
 | `src/Modules/Notifications/` | Event-driven email via Outbox — stateless, no DbContext |
 | `src/Modules/Example/` | Optional reference slice: CQRS, named filters, Mapster, soft delete, fire-and-forget |
 | `src/Shared/Domain/` | Entity<TId>, IDomainEvent, IAuditable, IUserOwned |

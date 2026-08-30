@@ -178,15 +178,46 @@ There is NO database reset between tests. Each test uses UNIQUE email addresses 
 ### Anti-Enumeration
 
 - `ForgotPassword` always returns 204, regardless of whether the email exists
-- `Login` always returns "Invalid credentials", never distinguishes between wrong password, unconfirmed email, or locked account
+- `Login` always returns "Invalid credentials", never distinguishes between wrong password, unconfirmed email, or locked account — every rejection branch is also **timing-equalized** (a real or dummy PBKDF2 verification runs in all four branches — `user is null`, `!user.EmailConfirmed`, `user.IsLockedOut`, and `!passwordValid` — so response latency is identical). Without the equalization, response timing alone would let an attacker enumerate which accounts exist and which are locked out. → `AuthEndpointsTests.Login_WithUnconfirmedEmail_StillReturnsGenericError`, `Login_WithLockedOutAccount_StillReturnsGenericError`, `Login_WithInvalidPassword_Returns400WithGenericMessage`, `Login_WithNonExistentEmail_Returns400WithSameGenericMessage`.
+- `ResetPassword` collapses "email not registered" and "email registered, invalid/expired token" into the same generic `Identity.InvalidToken` response — the two bodies are byte-identical. Password-policy feedback (e.g. `PasswordRequiresUpper`) still surfaces when the caller already proved possession of a real emailed reset link (token validation succeeded), so legitimate users get useful errors without leaking account existence. → `AuthEndpointsTests.ResetPassword_WithNonExistentEmail_ReturnsGenericInvalidTokenError`, `ResetPassword_WithExistingEmailAndGarbageToken_ReturnsByteIdenticalBodyToNonExistentEmailCase`, `ResetPassword_WithValidTokenAndWeakPassword_ReturnsSpecificPasswordPolicyError`.
 
 ### Refresh Token Rotation
 
 - Every successful `/identity/refresh` call: revoke old row, insert new row, issue new JWT — atomically
-- Every `/identity/logout` call: revoke the refresh token row immediately
+- Every `/identity/logout` call: revoke the refresh token row immediately (with an ownership check — see "Refresh-Token Ownership on Logout" below)
 - Refresh tokens stored in DB (not Redis): durable, auditable, revocable
 - Tokens are stored as **SHA-256 hashes** (`RefreshToken.HashToken`) — the raw value is returned once to the client and never persisted. A leaked DB cannot be replayed against the API.
-- **Reuse detection**: presenting a revoked/expired refresh token revokes ALL of the user's active tokens (theft signal — the whole stolen chain dies)
+- **Reuse detection (theft signal)** — presenting a *revoked* refresh token revokes ALL of the user's other active tokens (the whole stolen chain dies). A merely-*expired* (not revoked) token just rejects that one request and leaves every other active session for the same user untouched. The two cases used to share a single `!IsActive` branch — the conflation was an availability bug hidden inside a security control, where one device's natural expiry used to nuke every other device for the same user. Don't merge them back together — see gotcha 28. → `AuthEndpointsTests.RefreshToken_Reuse_RevokesEntireFamily_SubsequentRefreshFails` and `RefreshToken_NaturalExpiry_DoesNotRevokeOtherActiveSessions` assert the split.
+
+### Access-Token Revocation at Logout
+
+`/auth/logout` revokes BOTH the caller's access token AND the presented refresh token. The JWT lifetime validator alone cannot reject a stolen-but-unexpired access token, so logout denylists the caller's `jti` in Redis and the bearer pipeline checks the denylist on every subsequent request:
+
+- `ITokenRevocationService.RevokeAsync(jti, expiresAtUtc)` writes `revoked-jti:{jti} = true` via `ICacheService.SetAsync(...)` with TTL = `expiresAt - now` (so the cache entry can be garbage-collected the moment natural lifetime would reject the token anyway). Past-or-now expiries skip the write — the token is already invalid and a non-positive TTL could misbehave depending on the `ICacheService` backend.
+- `IdentityModule.cs` wires `JwtBearerEvents.OnTokenValidated` to consult the denylist. The event fires AFTER signature/issuer/audience/lifetime validation, so it only ever sees otherwise-valid tokens. Missing `jti` fails open (the absence of a `jti` claim is the only signal there — every other validator still gates token validity). Hit → `context.Fail("Token has been revoked.")`.
+- `LogoutEndpoint` extracts the `jti` + `exp` from the authenticated `ClaimsPrincipal` and passes them via `LogoutCommand.JwtId` + `JwtExpiresAt`. The handler denylists the JTI independently of the refresh-token ownership check — a session-hijacker authenticated as themselves is revoking their OWN access token, which is always the right thing to do.
+
+→ `TokenRevocationServiceTests.RevokeAsync_WhenExpiryIsInTheFuture_CallsCacheSetWithPositiveTtl` and friends cover the service in isolation; `AuthEndpointsTests.AccessToken_IsRejectedAfterLogout` proves the end-to-end contract (a logged-out access token is rejected with 401 even though it is still within `JwtSettings:AccessTokenMinutes`).
+
+### Refresh-Token Ownership on Logout
+
+`LogoutCommand` now carries `CallerUserId` (the endpoint extracts it from the `sub` claim on the validated JWT). The handler revokes the presented refresh-token row ONLY when it belongs to the caller (`refreshToken.UserId == command.CallerUserId`). On ownership mismatch the handler silently skips revocation AND still returns 204 — branching the response would create a new oracle that would let an attacker probe which raw refresh-token values belong to someone else by observing whether a follow-up refresh succeeds. → `AuthEndpointsTests.Logout_WithAnotherUsersRefreshToken_DoesNotRevokeIt`.
+
+### Baseline Security Headers
+
+`SecurityHeaderExtensions.UseProductionSecurityHeaders` is wired into the pipeline right after `UseProductionForwardedHeaders` and before `UseResponseCompression`, so every response — including error responses from the global exception handler — carries the headers below. The other baseline headers have no caching risk and run unconditionally; CSP is report-only in Development so iteration isn't blocked; **HSTS is excluded from Development** on purpose — see gotcha 29.
+
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` — unconditional
+- `Content-Security-Policy` — enforced in every non-Development environment; report-only (`Content-Security-Policy-Report-Only`) in Development
+- `Strict-Transport-Security: max-age=63072000; includeSubDomains; preload` — non-Development only; `max-age` is **pinned to 2 years** in `HstsMaxAgeInSeconds` (hstspreload.org's recommended value for durable preload-list membership; a future NetEscapades upgrade that lowers the default will fail the header-value test below)
+
+→ `SecurityHeaderExtensionsTests.BuildPolicy_Production_IncludesHsts`, `BuildPolicy_Production_HstsHeaderValue_ContainsPreloadAndPinnedMaxAge`, `BuildPolicy_Development_ExcludesHsts`; `HstsEmissionTests.*` and `ProductionEnvironmentSecurityHeaderTests.*` assert end-to-end emission.
+
+### AppSettings:BaseUrl (HTTPS in Production)
+
+`AppSettings.BaseUrl` is embedded in password-reset and email-confirmation emails. In Production it MUST be an absolute `https://` URI — anything else (http://, relative, empty) makes `IdentityModule.cs`'s `Validate<IHostEnvironment>(...)` reject the host at startup. Non-Production environments (Development, Staging, Docker, Testing) keep http:// working for local iteration. Mirrors the `ForwardedHeadersExtensions.DecideAction` fail-closed contract from gotcha 27.
+
+→ `AppSettingsSchemeValidatorTests.IsValidHttpsInProduction_*` (unit) and `AppSettingsHttpsStartupValidationTests.ProductionWithHttpBaseUrl_*` (integration).
 
 ### No Hardcoded Secrets
 
@@ -474,6 +505,7 @@ Legend: 🛡️ = mitigated by code or CI — caught automatically. ⚠️ = con
     public sealed record LoginCommand(string Email, Credentials Credentials) : ICommand<LoginResponse>;
     public sealed record Credentials([property: SensitiveData] string Password);
     ```
+    **Audit-exempt escape hatch**: `ISkipAudit` is the marker that disables audit logging entirely for a command — and with it, both rules above. A future command that legitimately needs high-frequency, non-audited writes AND happens to carry a credential-shaped property would leak with no test able to catch it (the audit row never lands, so neither the credential-name guard nor the redactor-safety guard ever runs against it). Today nothing implements it. → `AuditSafetyTests.NoCommand_ShouldImplementISkipAudit` enforces the empty set — don't relax it without consciously revisiting why the new command has no credential-shaped properties.
 
 27. 🛡️ **An empty `ForwardedHeaders` allowlist means "trust every source", not "trust nothing"** — ASP.NET Core's `ForwardedHeadersMiddleware.ApplyForwarders` only enforces a source-IP allowlist when `checkKnownIps = KnownIPNetworks.Count > 0 || KnownProxies.Count > 0`. With both lists empty, the rejection branch is unreachable and **every `X-Forwarded-For` from every source is honoured**. `RateLimitingExtensions.ClientKey` partitions on `HttpContext.Connection.RemoteIpAddress`, so the rate limiter is trivially bypassable by rotating a request header. The clear-then-repopulate pattern in `ForwardedHeadersExtensions.BuildForwardedHeadersOptions` is dangerous on its own — its net effect is the OPPOSITE of its comment when the `ForwardedHeaders` config section is missing or empty: it makes the app less safe than the framework default. The three-layer fail-closed contract in `ForwardedHeadersExtensions.UseProductionForwardedHeaders` is the ONLY thing standing between an unconfigured deployment and an attacker-controlled source IP. **Breaking change for anyone already running the template in Production without `ForwardedHeaders:KnownProxies` / `KnownNetworks` set**: the app will now refuse to start. Configure at least one of:
     ```json
@@ -491,6 +523,12 @@ Legend: 🛡️ = mitigated by code or CI — caught automatically. ⚠️ = con
     ForwardedHeaders__KnownNetworks__0=10.0.0.0/8
     ```
     → `ForwardedHeadersExtensionsTests.DecideAction_*` unit tests assert the three branches; `UnconfiguredForwardedHeadersTests` asserts the integration behaviour; `ForwardedHeadersStartupValidationTests` asserts the Production fail-fast message names both `ForwardedHeaders:KnownProxies` and `ForwardedHeaders:KnownNetworks` so an operator can act on it without reading source code. Do NOT add a way to "silently opt out of the Production fail-fast" — that would re-introduce the trap.
+
+28. 🛡️ **Refresh-token reuse detection vs natural expiry are NOT the same branch** — `RefreshTokenCommandHandler` checks `existingToken.IsRevoked` and `existingToken.IsExpired(utcNow)` as SEPARATE conditions. Only the first triggers the family-wide revocation that kills the user's other active tokens; the second rejects the one presented token and leaves every other active session for the same user untouched. The pre-fix code conflated them under a single `!IsActive` branch — a real availability bug hidden inside a security control, where one device's natural token expiry would nuke every other device for the same user. Same shape of trap as gotcha 27: "don't collapse these two conditions." Don't "simplify" the handler by merging the conditions back together. → `AuthEndpointsTests.RefreshToken_Reuse_RevokesEntireFamily_SubsequentRefreshFails` and `RefreshToken_NaturalExpiry_DoesNotRevokeOtherActiveSessions` assert the split end-to-end.
+
+29. 🛡️ **`auth/refresh` is rate-limited by IP, not by account** — five auth endpoints share `RequireRateLimiting("auth-policy")`, but only four of them carry an `email` field the partitioner can use. `RefreshTokenCommand` posts just a raw refresh-token string, so `AuthAccountRateLimitKeyMiddleware` finds no email and the policy falls back to `RemoteIpAddress` (the pre-PR-#14 behaviour for that one endpoint, retained on purpose). If you add a sixth auth endpoint that has no `email` field, expect the same fallback. Re-read `RateLimitingExtensions.AuthPolicyKey` and its IP fallback BEFORE adding the endpoint, not after you ship a route an attacker can rotate IPs against. → `AuthAccountRateLimitTests.RefreshToken_WithoutEmailField_PartitionsByIp_NotBlocked` asserts the fallback; the four account-partitioned endpoints are covered by `SameEmail_DifferentForwardedIps_SharesOneRateLimitBucket`.
+
+30. 🛡️ **HSTS is deliberately excluded from Development** — `SecurityHeaderExtensions.BuildProductionSecurityHeaderPolicy` only adds `Strict-Transport-Security` outside Development, even though every other baseline header (X-Content-Type-Options, X-Frame-Options, Referrer-Policy) is unconditional. The reason: a dev machine behind a local reverse proxy that emits `X-Forwarded-Proto: https` would have its browser cache the directive for the **full 2 years** (the pinned `HstsMaxAgeInSeconds = 63_072_000`), locking that developer out of plain-HTTP local development. Don't "simplify" by making HSTS unconditional — a single dev's accidental cache hit is a multi-year work blockage. → `SecurityHeaderExtensionsTests.BuildPolicy_Development_ExcludesHsts` asserts Development stays HSTS-free; `BuildPolicy_Production_HstsHeaderValue_ContainsPreloadAndPinnedMaxAge` pins the value in non-Development; `HstsEmissionTests.*` and `ProductionEnvironmentSecurityHeaderTests.*` assert end-to-end emission.
 
 **Extra**: 🛡️ **ICacheService must be Singleton** — `RedisCacheService` wraps `IDistributedCache` which is stateless. More importantly, if you inject `ICacheService` into a Singleton service (e.g., a background job), you MUST register it as Singleton too — consuming a Scoped from a Singleton will throw at runtime. → `RegistrationTests.ICacheService_MustBeRegisteredAsSingleton` catches incorrect lifetime.
 
@@ -828,3 +866,36 @@ If the process crashes AFTER the handler succeeds but BEFORE `MarkProcessedAsync
 - `MarkProcessedAsync` uses raw SQL with `ON CONFLICT DO NOTHING` — safe under concurrent job instances
 - `handlerKey` is `handler.GetType().FullName!` — if you rename a handler class, old inbox records no longer match and the message will re-dispatch once
 - `CleanupOutboxMessagesJob` only purges outbox rows. Inbox cleanup is NOT automated — add a separate job if table growth is a concern
+
+---
+
+## 23. Rate Limiting
+
+Three named policies + a `GlobalLimiter`, all running with **AND semantics** — every request must clear the global IP partition AND its named policy (if one applies). All limits read from `IConfiguration` so test fixtures can override them.
+
+| Policy | Endpoints | Partition key | Config (default) |
+|--------|-----------|---------------|------------------|
+| `GlobalLimiter` | **every request** | `RemoteIpAddress` | `PermitLimit`=100 / `WindowSeconds`=60s |
+| `auth-policy` | `POST /auth/{login,register,refresh,forgot-password,reset-password}` | `email` from body, falls back to IP | `AuthPermitLimit`=10 / `WindowSeconds`=60s |
+| `admin-policy` | `GET /admin/{users,items}`, `DELETE /identity/users/{userId}` | `sub` claim, falls back to IP | `AdminPermitLimit`=30 / `WindowSeconds`=60s |
+| `export-policy` | `GET /auth/me/export` | `sub` claim, falls back to IP | `ExportPermitLimit`=5 / `ExportWindowSeconds`=3600s |
+
+### Account-partitioned `auth-policy`
+
+`AuthAccountRateLimitKeyMiddleware` is registered in `Program.cs` **immediately before `UseRateLimiter()`** (after `UseAuthentication` + `UseAuthorization`). It runs only for POSTs to `/api/v*/auth/*`, calls `EnableBuffering()`, reads up to 16 KB, delegates to `AuthAccountKeyExtractor.TryExtractEmail` (case-insensitive, trimmed, lowercased), and stores the result on `HttpContext.Items["RateLimitAccountKey"]`. The policy partition key prefers that email and falls back to `RemoteIpAddress` only when no email was extractable. The fallback matters: `auth/refresh` posts a `RefreshTokenCommand` whose DTO carries no `email` field — see gotcha 30.
+
+Partitioning by email closes credential stuffing over rotating source IPs: a distributed attacker gets one bucket per email, not N × `AuthPermitLimit` attempts per minute.
+
+→ `AuthAccountKeyExtractorTests.TryExtractEmail_*` cover the parsing rules in isolation; `AuthAccountRateLimitTests.SameEmail_DifferentForwardedIps_SharesOneRateLimitBucket`, `DifferentEmails_SameForwardedIp_HaveSeparateRateLimitBuckets`, and `RefreshToken_WithoutEmailField_PartitionsByIp_NotBlocked` cover integration behaviour.
+
+### User-partitioned `admin-policy` and `export-policy`
+
+Both partition on the authenticated `sub` claim (with `ClaimTypes.NameIdentifier` as the same-claim-under-different-name fallback, and IP as a defensive last-resort so the partition function can never throw inside the rate-limiter pipeline). Distinct users from the same client IP each get their own bucket, so shared NAT/proxy tenancy cannot exhaust one user's budget for another. `export-policy` uses a separate one-hour window because GDPR exports aggregate every related row of the account — a per-minute cap would still let a compromised token export too freely while the auth-budget sleeps.
+
+→ `AdminAndExportRateLimitTests.ExportUserData_ExceedsExportPolicyLimit_Returns429`, `AdminEndpoint_ExceedsAdminPolicyLimit_Returns429`, `DifferentUsers_HaveSeparateExportBuckets`, `DifferentUsers_HaveSeparateAdminBuckets`.
+
+### `GlobalLimiter`
+
+Set alongside the named policies, so it composes with AND semantics: every named policy AND the global one must pass before a request reaches an endpoint. Even endpoints with no named policy still get the global one. Partitioned on `HttpContext.Connection.RemoteIpAddress`, which is the real client IP only when `UseProductionForwardedHeaders` has a trusted proxy configured — see gotcha 27. Without a trusted proxy every request collapses into one bucket keyed on the proxy's IP (or loopback for direct connections), so the limiter still enforces its `PermitLimit` ceiling globally but loses all per-client isolation — a single attacker behind the proxy can spend the entire budget for everyone else sharing that IP. That's not a bug to fix in this file; both protections are gated on the trusted-proxy configuration that already has its own Production fail-closed contract.
+
+→ `RateLimiterPartitioningTests.SameForwardedClientIp_SharesOneRateLimitBucket`, `DifferentForwardedClientIps_HaveSeparateRateLimitBuckets`.
