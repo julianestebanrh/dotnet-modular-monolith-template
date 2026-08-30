@@ -53,6 +53,24 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
         return (email, password);
     }
 
+    /// <summary>
+    /// Registers a user but deliberately skips the email-confirmation step.
+    /// Used by tests that need to exercise the <c>!user.EmailConfirmed</c> branch in
+    /// <c>LoginCommandHandler</c>.
+    /// </summary>
+    private async Task<(string Email, string Password)> RegisterWithoutConfirmAsync()
+    {
+        var email = $"test_{Guid.NewGuid():N}@example.com";
+        var password = "Password1!";
+        var userName = $"user_{Guid.NewGuid():N}";
+
+        var registerResponse = await _client.PostAsJsonAsync("api/v1/auth/register",
+            new { email, password, userName });
+        registerResponse.EnsureSuccessStatusCode();
+
+        return (email, password);
+    }
+
     private async Task<LoginResponse> LoginAsync(string email, string password)
     {
         var response = await _client.PostAsJsonAsync("api/v1/auth/login",
@@ -119,6 +137,90 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
         // Same status code and no enumeration-revealing message
         body.Should().NotContainEquivalentOf("not found");
         body.Should().NotContainEquivalentOf("does not exist");
+    }
+
+    /// <summary>
+    /// Regression test for the timing-oracle fix in <c>LoginCommandHandler</c>.
+    ///
+    /// Before the fix: the <c>!user.EmailConfirmed</c> branch returned
+    /// <c>IdentityErrors.InvalidCredentials</c> immediately, never invoking
+    /// <c>CheckPasswordAsync</c>. An attacker measuring response latency could
+    /// distinguish "email exists but unconfirmed" from the wrong-password case purely
+    /// from the missing PBKDF2 cost (tens of ms). The response body was already
+    /// identical — only the timing leaked.
+    ///
+    /// After the fix: the branch performs an equivalent real PBKDF2 verification on
+    /// the existing user (discarding the result) before returning the same generic
+    /// error. This test exercises the branch end-to-end and confirms the response
+    /// shape is unchanged (still 400, still the generic <c>Identity.InvalidCredentials</c>
+    /// code — not a distinct "email not confirmed" message), proving the fix didn't
+    /// introduce a new behavior oracle.
+    /// </summary>
+    [Fact]
+    public async Task Login_WithUnconfirmedEmail_StillReturnsGenericError()
+    {
+        var (email, password) = await RegisterWithoutConfirmAsync();
+
+        var response = await _client.PostAsJsonAsync("api/v1/auth/login",
+            new { email, password });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().NotContainEquivalentOf("not found");
+        body.Should().NotContainEquivalentOf("does not exist");
+        // The response must surface the generic Identity.InvalidCredentials code —
+        // not EmailNotConfirmed or any other branch-distinguishing identifier.
+        body.Should().Contain("\"Identity.InvalidCredentials\"");
+        body.Should().NotContain("\"Identity.EmailNotConfirmed\"");
+    }
+
+    /// <summary>
+    /// Regression test for the timing-oracle fix in <c>LoginCommandHandler</c>, lockout branch.
+    ///
+    /// Before the fix: <c>IsLockedOutAsync(user) == true</c> returned
+    /// <c>IdentityErrors.InvalidCredentials</c> immediately, never invoking
+    /// <c>CheckPasswordAsync</c> — a third timing-distinguishable branch beyond the
+    /// nonexistent-email and wrong-password cases. An attacker could enumerate which
+    /// accounts had been locked out (a much smaller set than total registered users)
+    /// purely from response latency.
+    ///
+    /// After the fix: the branch performs a real PBKDF2 verification on the locked-out
+    /// user before returning the same generic error. This test forces an account into
+    /// the locked-out state (<c>MaxFailedAccessAttempts = 5</c>, per
+    /// <c>IdentityModule.cs</c>) and asserts that logging in with the CORRECT password
+    /// still returns 400 with the generic <c>Identity.InvalidCredentials</c> code.
+    /// </summary>
+    [Fact]
+    public async Task Login_WithLockedOutAccount_StillReturnsGenericError()
+    {
+        var (email, password) = await RegisterAndConfirmAsync();
+
+        // Drive the account into the locked-out state via 5 consecutive wrong-password
+        // attempts. Each one reaches CheckPasswordAsync → AccessFailedAsync; the 5th hits
+        // MaxFailedAccessAttempts and UserManager marks the account as locked out.
+        for (var i = 0; i < 5; i++)
+        {
+            var failedResponse = await _client.PostAsJsonAsync("api/v1/auth/login",
+                new { email, password = "WrongPassword1!" });
+            failedResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest,
+                $"failed attempt #{i + 1} must be rejected before the account locks");
+        }
+
+        // The correct password is now useless while the account is locked. The response
+        // must use the SAME generic error code as the wrong-password / nonexistent-email /
+        // unconfirmed-email branches — no "locked out" / "too many attempts" oracle.
+        var response = await _client.PostAsJsonAsync("api/v1/auth/login",
+            new { email, password });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().NotContainEquivalentOf("not found");
+        body.Should().NotContainEquivalentOf("does not exist");
+        body.Should().NotContainEquivalentOf("locked");
+        body.Should().NotContainEquivalentOf("too many attempts");
+        body.Should().Contain("\"Identity.InvalidCredentials\"");
     }
 
     // ── Reset password — anti-enumeration ─────────────────────────────────────
