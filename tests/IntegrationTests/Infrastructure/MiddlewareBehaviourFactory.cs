@@ -119,7 +119,16 @@ public class MiddlewareBehaviourFactory : IAsyncLifetime
             ["JwtSettings:Audience"] = "ModularMonolith",
             ["JwtSettings:AccessTokenMinutes"] = "15",
             ["JwtSettings:RefreshTokenDays"] = "7",
-            ["AppSettings:BaseUrl"] = "http://localhost",
+            // REQ-BURL-01 — https:// scheme is REQUIRED in Production (AppSettings
+            // startup validation fails fast on http + Production). Production-environment
+            // fixtures (ProductionEnvironmentFixture) build with "Production" below and
+            // therefore MUST use https:// — otherwise the AppSettings gate would throw
+            // before any forwarded-headers / HSTS test could run. Non-Production fixtures
+            // keep http://localhost for local iteration, mirroring the non-Production
+            // branch of the AppSettings scheme validator.
+            ["AppSettings:BaseUrl"] = string.Equals(_options.Environment, "Production", StringComparison.Ordinal)
+                ? "https://localhost"
+                : "http://localhost",
             ["RateLimiting:PermitLimit"] = _options.PermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["RateLimiting:AuthPermitLimit"] = _options.AuthPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["RateLimiting:AdminPermitLimit"] = _options.AdminPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
