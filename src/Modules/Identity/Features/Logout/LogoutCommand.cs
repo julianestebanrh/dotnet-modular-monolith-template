@@ -21,8 +21,21 @@ namespace ModularMonolith.Modules.Identity.Features.Logout;
 /// redaction; the chosen names avoid that substring so the audit pipeline can safely persist
 /// the command verbatim.
 /// </para>
+///
+/// <para>
+/// <c>CallerUserId</c> is the authenticated user's id, extracted by the endpoint from the
+/// <c>sub</c> claim on the validated JWT (same claim <c>JwtService</c> stamps the user id
+/// into, same claim <c>CurrentUserService</c> resolves). The handler uses it to verify that
+/// the presented refresh token actually belongs to the caller before revoking it — otherwise
+/// any authenticated user who happened to possess someone else's raw refresh-token value
+/// could revoke that other user's session via <c>auth/logout</c>. The handler skips the
+/// revocation silently on ownership mismatch (still returns 204) to avoid creating a new
+/// oracle that would let a caller probe whether a given raw token value belongs to someone
+/// else.
+/// </para>
 /// </summary>
 public sealed record LogoutCommand(
     [property: SensitiveData] string RefreshToken,
     string? JwtId,
-    DateTimeOffset? JwtExpiresAt) : ICommand<Success>;
+    DateTimeOffset? JwtExpiresAt,
+    Guid CallerUserId) : ICommand<Success>;
