@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using ErrorOr;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -13,10 +15,24 @@ public sealed class LogoutEndpoint : IEndpoint
     {
         app.MapPost("auth/logout", async (
             LogoutRequest request,
+            ClaimsPrincipal user,
             ICommandHandler<LogoutCommand, Success> handler,
             CancellationToken ct) =>
         {
-            var command = new LogoutCommand(request.RefreshToken);
+            // The bearer pipeline has already authenticated the principal by this point —
+            // .RequireAuthorization() gates the endpoint, and OnTokenValidated has already
+            // consulted the denylist. We just read the JTI + exp claims off the validated
+            // principal so the handler knows what access token to revoke server-side.
+            var jwtId = user.FindFirstValue(JwtRegisteredClaimNames.Jti);
+            DateTimeOffset? jwtExpiresAt = null;
+            var expValue = user.FindFirstValue(JwtRegisteredClaimNames.Exp);
+            if (!string.IsNullOrEmpty(expValue)
+                && long.TryParse(expValue, out var unixSeconds))
+            {
+                jwtExpiresAt = DateTimeOffset.FromUnixTimeSeconds(unixSeconds);
+            }
+
+            var command = new LogoutCommand(request.RefreshToken, jwtId, jwtExpiresAt);
             var result = await handler.Handle(command, ct);
 
             return result.Match(

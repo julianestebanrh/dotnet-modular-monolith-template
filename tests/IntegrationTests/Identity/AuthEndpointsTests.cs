@@ -298,6 +298,55 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
         refreshResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    /// <summary>
+    /// Core regression test for the access-token JTI denylist fix.
+    ///
+    /// Before the fix: Logout only revoked the refresh-token DB row; the JWT access token
+    /// itself remained valid for up to <c>JwtSettings:AccessTokenMinutes</c> (default 15).
+    /// A stolen/leaked access token continued to authenticate against every authenticated
+    /// endpoint until natural expiry — even after the legitimate user logged out.
+    ///
+    /// After the fix: Logout denylists the caller's JTI in Redis (TTL = remaining token
+    /// lifetime), and the JWT bearer pipeline's <c>OnTokenValidated</c> event fails the
+    /// request when the presented JTI is in the denylist. The exact same access token,
+    /// re-presented immediately after logout, must be rejected with 401.
+    /// </summary>
+    [Fact]
+    public async Task AccessToken_IsRejectedAfterLogout()
+    {
+        var (email, password) = await RegisterAndConfirmAsync();
+        var tokens = await LoginAsync(email, password);
+
+        // Sanity check — the access token is accepted before logout (the denylist is empty
+        // for this JTI, so OnTokenValidated passes through).
+        var preLogoutRequest = new HttpRequestMessage(HttpMethod.Get, "api/v1/auth/me");
+        preLogoutRequest.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+        var preLogoutResponse = await _client.SendAsync(preLogoutRequest);
+        preLogoutResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Logout — bearer token in Authorization header, refresh token in body
+        var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "api/v1/auth/logout")
+        {
+            Content = JsonContent.Create(new { refreshToken = tokens.RefreshToken })
+        };
+        logoutRequest.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+
+        var logoutResponse = await _client.SendAsync(logoutRequest);
+        logoutResponse.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // The same access token must now be rejected — the JWT lifetime validator still
+        // passes (the token is far from expiry), but the OnTokenValidated denylist check
+        // fails the request.
+        var postLogoutRequest = new HttpRequestMessage(HttpMethod.Get, "api/v1/auth/me");
+        postLogoutRequest.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
+
+        var postLogoutResponse = await _client.SendAsync(postLogoutRequest);
+        postLogoutResponse.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
     [Fact]
     public async Task GetCurrentUser_WithValidToken_ReturnsUserInfo()
     {
