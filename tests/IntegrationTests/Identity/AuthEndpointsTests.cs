@@ -400,6 +400,64 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
         tokenBResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    /// <summary>
+    /// Regression test for the refresh-token ownership check in Logout.
+    ///
+    /// Before the fix: <c>LogoutCommandHandler</c> looked up the refresh token purely by its
+    /// hashed value and revoked it without verifying that the caller authenticated to perform
+    /// the logout actually owned that token. Any authenticated user who happened to possess
+    /// someone else's raw refresh-token value (e.g. a session-hijack scenario) could revoke
+    /// that other user's session via <c>auth/logout</c> — the endpoint only required the
+    /// caller to be SOME authenticated identity, not the owner of the presented token.
+    ///
+    /// After the fix: the endpoint extracts the caller's user id from the validated JWT
+    /// (<c>JwtRegisteredClaimNames.Sub</c>, the same claim <c>JwtService</c> stamps the user id
+    /// into — see <c>CurrentUserService</c>) and the handler only revokes the refresh-token
+    /// row when <c>refreshToken.UserId == command.CallerUserId</c>. If the presented token
+    /// belongs to a different user, the handler silently skips revocation and still returns
+    /// 204 — no new oracle is created that would let a caller probe whether a given raw token
+    /// value belongs to someone else.
+    ///
+    /// This test verifies the second half of that contract: after a malicious logout attempt
+    /// using user A's refresh token while authenticated as user B, user A's refresh token must
+    /// still be usable for refresh.
+    /// </summary>
+    [Fact]
+    public async Task Logout_WithAnotherUsersRefreshToken_DoesNotRevokeIt()
+    {
+        // Two distinct, confirmed users
+        var (emailA, passwordA) = await RegisterAndConfirmAsync();
+        var (emailB, passwordB) = await RegisterAndConfirmAsync();
+
+        // Each user logs in independently — user A's raw refresh token is the one that
+        // user B will try (and fail) to revoke.
+        var tokensA = await LoginAsync(emailA, passwordA);
+        var tokensB = await LoginAsync(emailB, passwordB);
+
+        // User B authenticates as themselves and presents user A's raw refresh token in
+        // the logout body. The endpoint MUST accept the call (no error leaked), but the
+        // handler MUST NOT revoke user A's token row.
+        var logoutRequest = new HttpRequestMessage(HttpMethod.Post, "api/v1/auth/logout")
+        {
+            Content = JsonContent.Create(new { refreshToken = tokensA.RefreshToken })
+        };
+        logoutRequest.Headers.Authorization =
+            new AuthenticationHeaderValue("Bearer", tokensB.AccessToken);
+
+        var logoutResponse = await _client.SendAsync(logoutRequest);
+        logoutResponse.StatusCode.Should().Be(HttpStatusCode.NoContent,
+            "the response must look identical to a legitimate logout — silently rejecting " +
+            "the revocation protects against an oracle that would reveal token ownership");
+
+        // The actual proof: user A's ORIGINAL refresh token must still be accepted by
+        // auth/refresh. If user B's malicious logout had revoked it, this would 400.
+        var refreshResponse = await _client.PostAsJsonAsync("api/v1/auth/refresh",
+            new { refreshToken = tokensA.RefreshToken });
+
+        refreshResponse.StatusCode.Should().Be(HttpStatusCode.OK,
+            "user A's refresh token must remain active — user B was not its owner");
+    }
+
     [Fact]
     public async Task Register_TriggersOutbox_NotificationsEventHandlerReceivesEvent()
     {
