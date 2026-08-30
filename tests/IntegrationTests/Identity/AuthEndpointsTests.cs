@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.IntegrationTests.Infrastructure;
+using ModularMonolith.Modules.Identity.Domain;
 using ModularMonolith.Modules.Identity.Features.Login;
 using ModularMonolith.Modules.Identity.Features.Register;
 
@@ -117,6 +118,143 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
         // Same status code and no enumeration-revealing message
         body.Should().NotContainEquivalentOf("not found");
         body.Should().NotContainEquivalentOf("does not exist");
+    }
+
+    // ── Reset password — anti-enumeration ─────────────────────────────────────
+
+    /// <summary>
+    /// Generates a real password-reset token for the given email via UserManager (same pattern as
+    /// RegisterAndConfirmAsync's use of GenerateEmailConfirmationTokenAsync). The token is what the
+    /// /auth/forgot-password email link would carry; the test uses it to exercise the
+    /// "valid token, weak password" and "valid token, valid password" branches.
+    /// </summary>
+    private async Task<string> GeneratePasswordResetTokenAsync(string email)
+    {
+        using var scope = fixture.CreateScope();
+        var userManager = scope.ServiceProvider
+            .GetRequiredService<Microsoft.AspNetCore.Identity.UserManager<ApplicationUser>>();
+
+        var user = await userManager.FindByEmailAsync(email);
+        return await userManager.GeneratePasswordResetTokenAsync(user!);
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithNonExistentEmail_ReturnsGenericInvalidTokenError()
+    {
+        // Anti-enumeration: when the email does not exist, the response must NOT reveal "not found"
+        // or "does not exist" — must look identical to the "real email, garbage token" case.
+        const string garbageToken = "this-token-is-clearly-not-valid-CfDJ8fake";
+
+        var response = await _client.PostAsJsonAsync("api/v1/auth/reset-password", new
+        {
+            email = $"nonexistent_{Guid.NewGuid():N}@example.com",
+            token = garbageToken,
+            newPassword = "Password1!"
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var body = await response.Content.ReadAsStringAsync();
+        body.Should().NotContainEquivalentOf("not found");
+        body.Should().NotContainEquivalentOf("does not exist");
+        // The generic IdentityErrors.InvalidToken code MUST be the one we see — confirms the fix
+        // chose the generic Identity.InvalidToken error (not the raw Identity framework code).
+        body.Should().Contain("\"Identity.InvalidToken\"");
+        // And the raw framework code "InvalidToken" must NOT leak through as a separate entry —
+        // the response is the canonical "Identity.InvalidToken" message only.
+        body.Should().NotContain("\"InvalidToken\"");
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithExistingEmailAndGarbageToken_ReturnsByteIdenticalBodyToNonExistentEmailCase()
+    {
+        // This is the actual regression-catcher: the two responses must be byte-identical so an
+        // attacker probing a list of candidate emails with the same garbage token cannot tell which
+        // emails are registered by which error body comes back.
+        const string garbageToken = "this-token-is-clearly-not-valid-CfDJ8fake";
+
+        // Case A: real, confirmed user + garbage token
+        var (existingEmail, _) = await RegisterAndConfirmAsync();
+        var existingResponse = await _client.PostAsJsonAsync("api/v1/auth/reset-password", new
+        {
+            email = existingEmail,
+            token = garbageToken,
+            newPassword = "Password1!"
+        });
+
+        // Case B: nonexistent email + the same garbage token
+        var nonexistentEmail = $"nonexistent_{Guid.NewGuid():N}@example.com";
+        var nonexistentResponse = await _client.PostAsJsonAsync("api/v1/auth/reset-password", new
+        {
+            email = nonexistentEmail,
+            token = garbageToken,
+            newPassword = "Password1!"
+        });
+
+        // Both must be 400 — the "account exists but you sent garbage" case is not a 404
+        existingResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        nonexistentResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        // The byte-identical assertion — the actual anti-enumeration oracle this fix closes
+        var existingBody = await existingResponse.Content.ReadAsStringAsync();
+        var nonexistentBody = await nonexistentResponse.Content.ReadAsStringAsync();
+        existingBody.Should().Be(nonexistentBody);
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithValidTokenAndWeakPassword_ReturnsSpecificPasswordPolicyError()
+    {
+        // The fix must NOT over-collapse: when the token itself was valid (the caller already
+        // proved possession of the real emailed reset link), specific password-policy errors
+        // must still surface so the legitimate user gets useful feedback.
+        var (email, _) = await RegisterAndConfirmAsync();
+        var validToken = await GeneratePasswordResetTokenAsync(email);
+
+        // Policy: RequireDigit=true, RequireUppercase=true, RequiredLength=8 — "weakpass1"
+        // has no uppercase; "WEAKPASS1" has no digit; either is a clean policy-violation example.
+        var response = await _client.PostAsJsonAsync("api/v1/auth/reset-password", new
+        {
+            email,
+            token = validToken,
+            newPassword = "weakpass1" // valid length, has digit, missing uppercase → PasswordRequiresUpper
+        });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        var body = await response.Content.ReadAsStringAsync();
+        // Specific policy violation MUST surface (not the generic Identity.InvalidToken collapse)
+        body.Should().NotContainEquivalentOf("Identity.InvalidToken");
+        body.Should().ContainEquivalentOf("PasswordRequiresUpper");
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithValidTokenAndValidPassword_Returns200AndPasswordActuallyChanges()
+    {
+        // Full happy path: real token + policy-compliant new password → 200, the user can now
+        // login with the NEW password, and the OLD password no longer works.
+        const string oldPassword = "Password1!";
+        var (email, _) = await RegisterAndConfirmAsync();
+        var validToken = await GeneratePasswordResetTokenAsync(email);
+        const string newPassword = "BrandNewPass1!";
+
+        var resetResponse = await _client.PostAsJsonAsync("api/v1/auth/reset-password", new
+        {
+            email,
+            token = validToken,
+            newPassword
+        });
+
+        resetResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // NEW password must now log the user in
+        var newLoginResponse = await _client.PostAsJsonAsync("api/v1/auth/login",
+            new { email, password = newPassword });
+        newLoginResponse.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // OLD password must no longer work
+        var oldLoginResponse = await _client.PostAsJsonAsync("api/v1/auth/login",
+            new { email, password = oldPassword });
+        oldLoginResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
