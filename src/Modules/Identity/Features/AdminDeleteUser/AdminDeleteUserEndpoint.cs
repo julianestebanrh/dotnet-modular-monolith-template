@@ -30,6 +30,7 @@ public sealed class AdminDeleteUserEndpoint : IEndpoint
         .ProducesProblem(StatusCodes.Status401Unauthorized)
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .ProducesProblem(StatusCodes.Status404NotFound)
-        .RequireAuthorization("users:manage");
+        .RequireAuthorization("users:manage")
+        .RequireRateLimiting("admin-policy");
     }
 }

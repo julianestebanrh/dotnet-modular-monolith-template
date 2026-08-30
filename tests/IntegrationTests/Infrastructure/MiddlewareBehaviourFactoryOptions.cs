@@ -46,5 +46,33 @@ public sealed record MiddlewareBehaviourFactoryOptions
     /// global limiter.
     /// </summary>
     public int AuthPermitLimit { get; init; } = 10_000;
+
+    /// <summary>
+    /// Permit budget for the <c>"admin-policy"</c> named limiter, applied to
+    /// <c>/api/v1/admin/users</c>, <c>/api/v1/admin/items</c>, and
+    /// <c>DELETE /api/v1/identity/users/{userId}</c>. Default is high enough
+    /// that no ordinary test request is throttled; admin-policy partitioning
+    /// tests pass a small number (3-5) so they can exhaust the budget fast
+    /// without triggering the global or auth-policy limiters.
+    /// </summary>
+    public int AdminPermitLimit { get; init; } = 10_000;
+
+    /// <summary>
+    /// Permit budget for the <c>"export-policy"</c> named limiter, applied to
+    /// <c>GET /api/v1/auth/me/export</c>. Default is high enough that no
+    /// ordinary test request is throttled; export-policy partitioning tests
+    /// pass a small number (2-3) so they can exhaust the budget fast without
+    /// triggering the global or auth-policy limiters.
+    /// </summary>
+    public int ExportPermitLimit { get; init; } = 10_000;
+
+    /// <summary>
+    /// Window length (seconds) for the <c>"export-policy"</c> named limiter.
+    /// Production default is 3600 (5 requests per hour per user) — GDPR
+    /// exports are a known abuse target and a real-world limit is per-hour,
+    /// not per-minute. Tests pass a short window (a few seconds) so the
+    /// test does not have to wait an hour to observe exhaustion AND restart.
+    /// </summary>
+    public int ExportWindowSeconds { get; init; } = 3600;
 }
 
