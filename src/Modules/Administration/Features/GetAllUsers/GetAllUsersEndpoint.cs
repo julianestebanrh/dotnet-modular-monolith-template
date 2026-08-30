@@ -25,12 +25,13 @@ public sealed class GetAllUsersEndpoint : IEndpoint
                     paged => TypedResults.Ok(paged),
                     errors => errors.ToProblemDetails());
             })
-            .RequireAuthorization("users:manage")
-            .WithTags("Admin")
-            .WithName("GetAllUsers")
-            .WithSummary("Get all users (admin, cursor-paginated)")
-            .Produces<PagedResult<UserDto>>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+.RequireAuthorization("users:manage")
+        .WithTags("Admin")
+        .WithName("GetAllUsers")
+        .WithSummary("Get all users (admin, cursor-paginated)")
+        .Produces<PagedResult<UserDto>>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .RequireRateLimiting("admin-policy");
     }
 }

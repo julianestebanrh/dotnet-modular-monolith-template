@@ -122,6 +122,9 @@ public class MiddlewareBehaviourFactory : IAsyncLifetime
             ["AppSettings:BaseUrl"] = "http://localhost",
             ["RateLimiting:PermitLimit"] = _options.PermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["RateLimiting:AuthPermitLimit"] = _options.AuthPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["RateLimiting:AdminPermitLimit"] = _options.AdminPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["RateLimiting:ExportPermitLimit"] = _options.ExportPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["RateLimiting:ExportWindowSeconds"] = _options.ExportWindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
         };
@@ -266,6 +269,38 @@ public sealed class AuthAccountRateLimitedFixture : MiddlewareBehaviourFactory
     }
 }
 
+public sealed class AdminAndExportRateLimitedFixture : MiddlewareBehaviourFactory
+{
+    /// <summary>
+    /// Configures TIGHT <c>AdminPermitLimit = 3</c> and <c>ExportPermitLimit = 2</c>
+    /// so the new named limiters exhaust in a handful of requests, and a
+    /// permissive <c>PermitLimit</c> / <c>AuthPermitLimit</c> (10 000) so the
+    /// global IP-based limiter and the existing auth-policy IP-based limiter
+    /// never fire first — failures here are caused by the new policies' partition
+    /// keys, not by either of the upstream limiters.
+    ///
+    /// <c>ExportWindowSeconds = 3</c> shortens the export-policy window so the
+    /// test does not have to wait for an hour before re-running. The
+    /// export-policy window is intentionally INDEPENDENT of the admin/auth
+    /// window — the production default is 5/hour, not 5/minute — and the
+    /// shortened value still exercises the FixedWindow semantics correctly.
+    /// </summary>
+    public AdminAndExportRateLimitedFixture()
+        : base(new MiddlewareBehaviourFactoryOptions
+        {
+            Environment = "Development",
+            TrustedProxy = "10.0.0.5",
+            ProbeRemoteIp = "10.0.0.5",
+            PermitLimit = 10_000,
+            AuthPermitLimit = 10_000,
+            AdminPermitLimit = 3,
+            ExportPermitLimit = 2,
+            ExportWindowSeconds = 3,
+        })
+    {
+    }
+}
+
 public sealed class UntrustedProxyFixture : MiddlewareBehaviourFactory
 {
     /// <summary>
@@ -333,6 +368,9 @@ public sealed class RateLimitedCollection : ICollectionFixture<RateLimitedFixtur
 
 [CollectionDefinition("MiddlewareBehaviour.AuthAccountRateLimited")]
 public sealed class AuthAccountRateLimitedCollection : ICollectionFixture<AuthAccountRateLimitedFixture>;
+
+[CollectionDefinition("MiddlewareBehaviour.AdminAndExportRateLimited")]
+public sealed class AdminAndExportRateLimitedCollection : ICollectionFixture<AdminAndExportRateLimitedFixture>;
 
 [CollectionDefinition("MiddlewareBehaviour.UnconfiguredForwardedHeaders")]
 public sealed class UnconfiguredForwardedHeadersCollection : ICollectionFixture<UnconfiguredForwardedHeadersFixture>;

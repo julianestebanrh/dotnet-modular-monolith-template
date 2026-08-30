@@ -26,13 +26,14 @@ public sealed class GetAllItemsEndpoint : IEndpoint
                     paged => TypedResults.Ok(paged),
                     errors => errors.ToProblemDetails());
             })
-            .RequireAuthorization("items:manage")
-            .WithTags("Admin")
-            .WithName("GetAllItems")
-            .WithSummary("Get all items across all users (admin, cursor-paginated)")
-            .Produces<PagedResult<ItemAdminDto>>(StatusCodes.Status200OK)
-            .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden);
+.RequireAuthorization("items:manage")
+        .WithTags("Admin")
+        .WithName("GetAllItems")
+        .WithSummary("Get all items across all users (admin, cursor-paginated)")
+        .Produces<PagedResult<ItemAdminDto>>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status401Unauthorized)
+        .ProducesProblem(StatusCodes.Status403Forbidden)
+        .RequireRateLimiting("admin-policy");
     }
 }
 #endif

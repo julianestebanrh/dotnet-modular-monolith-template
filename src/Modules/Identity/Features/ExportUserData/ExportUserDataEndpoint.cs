@@ -26,6 +26,7 @@ public sealed class ExportUserDataEndpoint : IEndpoint
         .WithSummary("Export the authenticated user's portable account data (GDPR data portability).")
         .Produces<ExportUserDataResponse>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .RequireAuthorization();
+        .RequireAuthorization()
+        .RequireRateLimiting("export-policy");
     }
 }
