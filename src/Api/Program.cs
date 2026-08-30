@@ -108,6 +108,11 @@ app.UseHttpsRedirection();
 app.UseCors(CorsExtensions.PolicyName);
 app.UseAuthentication();
 app.UseAuthorization();
+// UseAuthAccountRateLimitKey MUST run immediately before UseRateLimiter —
+// the auth-policy partition callback reads HttpContext.Items["RateLimitAccountKey"]
+// synchronously and cannot read the request body itself. See
+// AuthAccountRateLimitKeyMiddleware for the full contract.
+app.UseAuthAccountRateLimitKey();
 app.UseRateLimiter();
 app.UseIdempotencyKey();
 

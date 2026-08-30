@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using ModularMonolith.Api.Middleware;
 
 namespace ModularMonolith.Api.Extensions;
 
@@ -52,10 +53,15 @@ internal static class RateLimitingExtensions
                             QueueLimit = 0
                         }));
 
-                // Stricter policy for auth routes (/api/v1/auth/*) — also per client IP
+                // Stricter policy for auth routes (/api/v*/auth/*). The partition
+                // key switches to the targeted account — extracted from the
+                // request body by AuthAccountRateLimitKeyMiddleware — so a
+                // distributed attacker can no longer rotate source IPs to
+                // multiply the per-account budget. Falls back to client IP
+                // for routes whose DTO has no `email` field (e.g. /auth/refresh).
                 options.AddPolicy("auth-policy", httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
-                        ClientKey(httpContext),
+                        AuthPolicyKey(httpContext),
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = authPermitLimit,
@@ -71,4 +77,25 @@ internal static class RateLimitingExtensions
     // Behind a reverse proxy, configure ForwardedHeaders so RemoteIpAddress is the real client IP
     private static string ClientKey(HttpContext httpContext) =>
         httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    /// <summary>
+    /// Partition key for the <c>"auth-policy"</c> limiter. Prefers the email
+    /// captured from the request body by <see cref="AuthAccountRateLimitKeyMiddleware"/>;
+    /// falls back to <see cref="ClientKey"/> when the body did not carry an
+    /// <c>email</c> field (RefreshTokenCommand, malformed JSON, etc.) — the
+    /// previous behaviour for that case.
+    /// </summary>
+    private static string AuthPolicyKey(HttpContext httpContext)
+    {
+        if (httpContext.Items.TryGetValue(AuthAccountRateLimitKeyMiddleware.AccountKeyItem, out var value)
+            && value is string accountKey
+            && !string.IsNullOrEmpty(accountKey))
+        {
+            // Prefix so an email can never collide with an IP-shaped IP
+            // string and so logs make the partition obvious at a glance.
+            return $"account:{accountKey}";
+        }
+
+        return $"ip:{ClientKey(httpContext)}";
+    }
 }
