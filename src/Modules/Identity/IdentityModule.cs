@@ -1,3 +1,5 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
 using System.Text;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -99,6 +101,12 @@ public static class IdentityModule
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<ICurrentUserService>());
 
+        // ITokenRevocationService — JTI denylist backing for access-token revocation at logout.
+        // Registered as Singleton: depends only on Singleton services (ICacheService is Singleton
+        // per CLAUDE.md §14 "Extra" gotcha; TimeProvider is Singleton), holds no scoped state,
+        // and is safe to resolve from the JwtBearerEvents.OnTokenValidated handler delegate.
+        services.AddSingleton<ITokenRevocationService, TokenRevocationService>();
+
         // Admin port — exposes user list + role data without leaking IdentityModuleDbContext
         services.AddScoped<IUserManagementService, UserManagementService>();
 
@@ -110,7 +118,7 @@ public static class IdentityModule
             .AddJwtBearer();
 
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-            .Configure<IOptions<JwtSettings>>((jwtBearerOptions, jwtSettings) =>
+            .Configure<IOptions<JwtSettings>, ITokenRevocationService>((jwtBearerOptions, jwtSettings, revocationService) =>
             {
                 var s = jwtSettings.Value;
                 jwtBearerOptions.TokenValidationParameters = new TokenValidationParameters
@@ -123,6 +131,28 @@ public static class IdentityModule
                     ValidAudience = s.Audience,
                     IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(s.Secret)),
                     ClockSkew = TimeSpan.Zero
+                };
+
+                // OnTokenValidated runs AFTER issuer/signature/lifetime validation succeed.
+                // It is the right hook for the JTI denylist check: we only see a principal
+                // when the token itself is otherwise valid, so the only remaining question is
+                // "was this token explicitly revoked before its natural expiry?"
+                jwtBearerOptions.Events ??= new JwtBearerEvents();
+                jwtBearerOptions.Events.OnTokenValidated = async context =>
+                {
+                    var jti = context.Principal?.FindFirstValue(JwtRegisteredClaimNames.Jti);
+                    if (string.IsNullOrEmpty(jti))
+                    {
+                        // Fail-open only for the missing-JTI edge case: signature, issuer,
+                        // audience, and lifetime have already been validated. The denylist
+                        // is an additional check, not a replacement — a token with no JTI
+                        // is still gated by every other validator.
+                        return;
+                    }
+
+                    var revoked = await revocationService.IsRevokedAsync(jti, context.HttpContext.RequestAborted);
+                    if (revoked)
+                        context.Fail("Token has been revoked.");
                 };
             });
 
