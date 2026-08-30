@@ -158,4 +158,38 @@ public sealed class AuditSafetyTests
         // what is inside it. Allow-list only — an unknown type is a leak until proven otherwise.
         return false;
     }
+
+    /// <summary>
+    /// No command in the codebase may opt out of audit logging via <see cref="ISkipAudit"/>.
+    ///
+    /// <see cref="ISkipAudit"/> exists as an escape hatch (see its own XML doc: "fire-and-forget
+    /// or high-frequency internal commands"), and <c>AuditCommandHandlerDecorator</c> honours it
+    /// unconditionally — a command marked with it is never audited, which also means the
+    /// credential-name guard above (<see cref="CommandProperties_WithCredentialNames_MustCarrySensitiveDataAttribute"/>)
+    /// and the redactor-safety guard never run against it either, because there is no audit row
+    /// for either guard to inspect. A future command that legitimately needs high-frequency,
+    /// non-audited writes AND happens to carry a credential-shaped property would defeat the
+    /// entire safety net silently — nothing else in this test class would ever see it.
+    ///
+    /// Today nothing in the codebase implements it. This test keeps it that way on purpose: if a
+    /// future PR genuinely needs the escape hatch, it must consciously relax THIS test (and
+    /// explain why the new command has no credential-shaped properties) rather than silently
+    /// inheriting an unreviewed exemption.
+    /// </summary>
+    [Fact]
+    public void NoCommand_ShouldImplementISkipAudit()
+    {
+        var violations = AllCommandTypes()
+            .Where(t => typeof(ISkipAudit).IsAssignableFrom(t))
+            .Select(t => t.FullName)
+            .ToList();
+
+        violations.Should().BeEmpty(
+            because: "ISkipAudit disables audit logging entirely for a command, which also " +
+                     "disables the SensitiveData/redactor-safety guards above for it — a " +
+                     "credential-shaped property on an audit-exempt command would leak with " +
+                     "no test able to catch it. If a command genuinely needs this escape hatch, " +
+                     "relax this test deliberately and document why the command has no " +
+                     "credential-shaped properties");
+    }
 }
