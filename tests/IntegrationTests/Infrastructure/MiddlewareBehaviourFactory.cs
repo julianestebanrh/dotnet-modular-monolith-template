@@ -121,7 +121,7 @@ public class MiddlewareBehaviourFactory : IAsyncLifetime
             ["JwtSettings:RefreshTokenDays"] = "7",
             ["AppSettings:BaseUrl"] = "http://localhost",
             ["RateLimiting:PermitLimit"] = _options.PermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
-            ["RateLimiting:AuthPermitLimit"] = "10000",
+            ["RateLimiting:AuthPermitLimit"] = _options.AuthPermitLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
         };
@@ -242,6 +242,30 @@ public sealed class RateLimitedFixture : MiddlewareBehaviourFactory
     }
 }
 
+public sealed class AuthAccountRateLimitedFixture : MiddlewareBehaviourFactory
+{
+    /// <summary>
+    /// Configures a tight <c>AuthPermitLimit = 3</c> so the auth-policy bucket
+    /// exhausts in three requests, and a permissive global <c>PermitLimit</c>
+    /// (10 000) so the global IP-based limiter never fires first. The fixture
+    /// also sets up the trusted proxy and probe IP exactly like
+    /// <see cref="RateLimitedFixture"/> so tests can vary
+    /// <c>X-Forwarded-For</c> and observe how the partition key changes when
+    /// the body carries an <c>email</c>.
+    /// </summary>
+    public AuthAccountRateLimitedFixture()
+        : base(new MiddlewareBehaviourFactoryOptions
+        {
+            Environment = "Development",
+            TrustedProxy = "10.0.0.5",
+            ProbeRemoteIp = "10.0.0.5",
+            PermitLimit = 10_000,
+            AuthPermitLimit = 3,
+        })
+    {
+    }
+}
+
 public sealed class UntrustedProxyFixture : MiddlewareBehaviourFactory
 {
     /// <summary>
@@ -306,6 +330,9 @@ public sealed class UntrustedProxyCollection : ICollectionFixture<UntrustedProxy
 
 [CollectionDefinition("MiddlewareBehaviour.RateLimited")]
 public sealed class RateLimitedCollection : ICollectionFixture<RateLimitedFixture>;
+
+[CollectionDefinition("MiddlewareBehaviour.AuthAccountRateLimited")]
+public sealed class AuthAccountRateLimitedCollection : ICollectionFixture<AuthAccountRateLimitedFixture>;
 
 [CollectionDefinition("MiddlewareBehaviour.UnconfiguredForwardedHeaders")]
 public sealed class UnconfiguredForwardedHeadersCollection : ICollectionFixture<UnconfiguredForwardedHeadersFixture>;

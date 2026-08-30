@@ -37,5 +37,14 @@ public sealed record MiddlewareBehaviourFactoryOptions
     /// tests pass a small number (3-5) so they can exhaust the budget fast.
     /// </summary>
     public int PermitLimit { get; init; } = 10_000;
+
+    /// <summary>
+    /// Permit budget for the <c>"auth-policy"</c> named limiter, applied to
+    /// <c>/api/v1/auth/*</c> endpoints. Default is high enough that no ordinary
+    /// test request is throttled; auth-policy partitioning tests pass a small
+    /// number (3-5) so they can exhaust the budget fast without triggering the
+    /// global limiter.
+    /// </summary>
+    public int AuthPermitLimit { get; init; } = 10_000;
 }
 
