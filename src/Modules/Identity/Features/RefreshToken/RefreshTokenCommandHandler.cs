@@ -30,9 +30,13 @@ internal sealed class RefreshTokenCommandHandler(
 
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
-        // REUSE DETECTION: presenting a revoked/expired token is a theft signal —
-        // revoke every active token of the user so a stolen chain dies entirely
-        if (!existingToken.IsActive(utcNow))
+        // REUSE DETECTION (theft signal): presenting a token that was ALREADY revoked is a
+        // genuine theft indicator — someone is replaying a refresh-token value that has
+        // already been exchanged for a newer one, which means the rotation chain has been
+        // compromised and the attacker is racing the legitimate client. The correct
+        // response is to revoke every other active token the user has: the entire stolen
+        // family dies in one shot, forcing re-authentication.
+        if (existingToken.IsRevoked)
         {
             var activeTokens = await dbContext.RefreshTokens
                 .Where(t => t.UserId == existingToken.UserId && t.RevokedAt == null)
@@ -42,6 +46,17 @@ internal sealed class RefreshTokenCommandHandler(
                 token.Revoke(utcNow);
 
             await dbContext.SaveChangesAsync(ct);
+            return IdentityErrors.InvalidRefreshToken;
+        }
+
+        // NATURAL EXPIRY (not a theft signal): a token that simply crossed its
+        // RefreshTokenDays lifetime without anything being stolen must be rejected on its
+        // own and MUST NOT cascade-revoke the user's other active sessions (e.g. another
+        // device's still-valid refresh token). The pre-fix code conflated this with the
+        // IsRevoked case and revoked the entire family on every expiry — a real availability
+        // bug hiding inside a security control.
+        if (existingToken.IsExpired(utcNow))
+        {
             return IdentityErrors.InvalidRefreshToken;
         }
 

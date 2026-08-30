@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.IntegrationTests.Infrastructure;
 using ModularMonolith.Modules.Identity.Domain;
@@ -456,6 +457,78 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
 
         refreshResponse.StatusCode.Should().Be(HttpStatusCode.OK,
             "user A's refresh token must remain active — user B was not its owner");
+    }
+
+    /// <summary>
+    /// Regression test for the natural-expiry / revocation split in RefreshToken reuse-detection.
+    ///
+    /// Before the fix: <c>RefreshTokenCommandHandler</c> checked <c>!existingToken.IsActive(utcNow)</c>,
+    /// where <c>IsActive = !IsRevoked &amp;&amp; !IsExpired</c>. That single condition fired the
+    /// family-wide revocation branch on EITHER a revoked token (true theft signal) OR a merely
+    /// expired token (not a theft signal at all — e.g. one of a user's devices naturally crossed
+    /// its <c>RefreshTokenDays</c> expiry without anything being stolen). The result was a real
+    /// availability bug: a single device's natural token expiry nuked every OTHER active
+    /// session that the same user had on every OTHER device.
+    ///
+    /// After the fix: the handler splits the two conditions. Only <c>existingToken.IsRevoked</c>
+    /// triggers the family-wide revocation. A merely-expired token is rejected on its own with
+    /// <c>IdentityErrors.InvalidRefreshToken</c> and DOES NOT touch any other token belonging
+    /// to the same user.
+    ///
+    /// This test forces one of two independently-issued refresh tokens into the past directly
+    /// in the database (the natural-expiry scenario, faster than waiting days for the real
+    /// <c>RefreshTokenDays</c> elapse) and asserts that the other token survives untouched.
+    /// </summary>
+    [Fact]
+    public async Task RefreshToken_NaturalExpiry_DoesNotRevokeOtherActiveSessions()
+    {
+        // Same user, two independent logins → two independent refresh tokens (tokenA, tokenB).
+        // They share a UserId but are distinct rows in identity.refresh_tokens.
+        var (email, password) = await RegisterAndConfirmAsync();
+        var tokensA = await LoginAsync(email, password);
+        var tokensB = await LoginAsync(email, password);
+
+        tokensA.RefreshToken.Should().NotBe(tokensB.RefreshToken,
+            "two separate logins must produce distinct refresh tokens — otherwise the test " +
+            "is meaningless");
+
+        // Force tokenA's expiry into the past directly in the database. We use
+        // ExecuteUpdateAsync so we don't need to load+mutate+save through the entity's
+        // private setter — this is a pure test-side mutation to simulate natural expiry.
+        var pastUtc = DateTime.UtcNow.AddDays(-1);
+        using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider
+                .GetRequiredService<ModularMonolith.Modules.Identity.Infrastructure.Persistence.IdentityModuleDbContext>();
+
+            // Look up tokenA's row by the stored SHA-256 hash, then push its ExpiresAt
+            // into the past. This simulates natural expiry without revoking it — the row's
+            // RevokedAt stays null, so the handler's IsRevoked check MUST stay false.
+            var tokenHashA = RefreshToken.HashToken(tokensA.RefreshToken);
+            var rowsUpdated = await db.RefreshTokens
+                .Where(t => t.Token == tokenHashA)
+                .ExecuteUpdateAsync(
+                    s => s.SetProperty(t => t.ExpiresAt, pastUtc),
+                    CancellationToken.None);
+
+            rowsUpdated.Should().Be(1, "exactly one row should have been pushed into the past");
+        }
+
+        // tokenA is now naturally-expired but NOT revoked. Presenting it to /auth/refresh
+        // must be rejected with 400 InvalidRefreshToken…
+        var expiredRefreshResponse = await _client.PostAsJsonAsync("api/v1/auth/refresh",
+            new { refreshToken = tokensA.RefreshToken });
+        expiredRefreshResponse.StatusCode.Should().Be(HttpStatusCode.BadRequest,
+            "a naturally-expired refresh token must be rejected");
+
+        // …and the rejection MUST be scoped to tokenA only. tokenB is still a valid,
+        // active session for the same user — if the family-wide nuke had fired (the old
+        // bug), this would also return 400.
+        var tokenBResponse = await _client.PostAsJsonAsync("api/v1/auth/refresh",
+            new { refreshToken = tokensB.RefreshToken });
+        tokenBResponse.StatusCode.Should().Be(HttpStatusCode.OK,
+            "tokenB must still be active — natural expiry of tokenA is NOT a theft signal " +
+            "and must not cascade-revoke other sessions for the same user");
     }
 
     [Fact]
