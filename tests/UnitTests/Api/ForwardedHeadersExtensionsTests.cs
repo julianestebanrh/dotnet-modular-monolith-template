@@ -107,4 +107,112 @@ public sealed class ForwardedHeadersExtensionsTests
         options.KnownIPNetworks.Should().ContainSingle()
             .Which.BaseAddress.Should().Be(IPAddress.Parse("192.168.0.0"));
     }
+
+    // ── DecideAction — fail-closed contract (Layers 1/2/3) ──────────────────
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("production")] // case-insensitive — matches Hosting.Environments.Production semantics
+    public void DecideAction_WhenProductionWithoutTrustedProxy_ReturnsFailFast(string environmentName)
+    {
+        // LAYER 3: Production with no ForwardedHeaders:KnownProxies / KnownNetworks MUST
+        // refuse to start. An empty allowlist means "trust every source" in
+        // ForwardedHeadersMiddleware — registering it would let any client spoof
+        // X-Forwarded-For and silently bypass the rate limiter.
+        var config = BuildConfig();
+
+        var action = ForwardedHeadersExtensions.DecideAction(config, environmentName);
+
+        action.Should().Be(ForwardedHeadersExtensions.ForwardedHeadersAction.FailFast,
+            "Production without a configured trusted proxy MUST refuse to start " +
+            "(Layer 3 — empty allowlist means 'trust every source')");
+    }
+
+    [Theory]
+    [InlineData("Development")]
+    [InlineData("Staging")]
+    [InlineData("Docker")]
+    [InlineData("Testing")]
+    public void DecideAction_WhenNonProductionWithoutTrustedProxy_ReturnsSkip(string environmentName)
+    {
+        // LAYER 2: Non-Production environments with no trusted-proxy config MUST fall
+        // through to "skip the middleware with a warning" — they do not refuse to
+        // start, but they also do not silently trust every X-Forwarded-For.
+        var config = BuildConfig();
+
+        var action = ForwardedHeadersExtensions.DecideAction(config, environmentName);
+
+        action.Should().Be(ForwardedHeadersExtensions.ForwardedHeadersAction.Skip,
+            $"non-Production environment '{environmentName}' without a trusted proxy MUST skip " +
+            "the middleware (Layer 2) rather than trust every source or refuse to start");
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    [InlineData("Staging")]
+    public void DecideAction_WhenTrustedProxyConfigured_AlwaysReturnsRegister(string environmentName)
+    {
+        // With a valid trusted proxy configured, the middleware MUST register in
+        // every environment — the fail-closed contract only kicks in when config is
+        // missing.
+        var config = BuildConfig(("ForwardedHeaders:KnownProxies:0", "10.0.0.1"));
+
+        var action = ForwardedHeadersExtensions.DecideAction(config, environmentName);
+
+        action.Should().Be(ForwardedHeadersExtensions.ForwardedHeadersAction.Register,
+            "a configured trusted proxy MUST register the middleware regardless of environment");
+    }
+
+    [Theory]
+    [InlineData("Production")]
+    [InlineData("Development")]
+    [InlineData("Staging")]
+    public void DecideAction_WhenTrustedNetworkConfigured_AlwaysReturnsRegister(string environmentName)
+    {
+        // CIDR-only configuration (no KnownProxies entries) is also valid — a
+        // reverse proxy farm behind a CIDR must be recognised just like a
+        // single-IP KnownProxies entry.
+        var config = BuildConfig(("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/8"));
+
+        var action = ForwardedHeadersExtensions.DecideAction(config, environmentName);
+
+        action.Should().Be(ForwardedHeadersExtensions.ForwardedHeadersAction.Register,
+            "a configured trusted network (CIDR) MUST register the middleware " +
+            "regardless of environment");
+    }
+
+    [Fact]
+    public void DecideAction_WhenMalformedConfigEntries_ReturnsFailFastInProduction()
+    {
+        // Garbage in the config (an unparseable IP) MUST be treated as "no trusted
+        // source configured" — the loop silently skips unparseable entries, so the
+        // resulting allowlist is empty and Production must refuse to start.
+        var config = BuildConfig(
+            ("ForwardedHeaders:KnownProxies:0", "not-an-ip-address"),
+            ("ForwardedHeaders:KnownNetworks:0", "10.0.0.0/garbage-prefix"));
+
+        var action = ForwardedHeadersExtensions.DecideAction(config, "Production");
+
+        action.Should().Be(ForwardedHeadersExtensions.ForwardedHeadersAction.FailFast,
+            "unparseable config entries leave the allowlist empty, which still " +
+            "means 'trust every source' — Production MUST refuse to start");
+    }
+
+    [Fact]
+    public void DecideAction_WhenOneValidAndOneMalformedEntry_StillReturnsRegister()
+    {
+        // Partial validity: one valid proxy + one garbage entry must still register,
+        // because at least one trusted source is configured. The malformed entry is
+        // silently dropped — there is no throw for malformed config.
+        var config = BuildConfig(
+            ("ForwardedHeaders:KnownProxies:0", "10.0.0.1"),
+            ("ForwardedHeaders:KnownProxies:1", "garbage"));
+
+        var action = ForwardedHeadersExtensions.DecideAction(config, "Production");
+
+        action.Should().Be(ForwardedHeadersExtensions.ForwardedHeadersAction.Register,
+            "at least one valid trusted source MUST register the middleware, " +
+            "even if other entries are unparseable");
+    }
 }

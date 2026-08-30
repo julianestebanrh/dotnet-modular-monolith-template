@@ -185,8 +185,21 @@ public class MiddlewareBehaviourFactory : IAsyncLifetime
 #pragma warning disable CA1711
 public sealed class ProductionEnvironmentFixture : MiddlewareBehaviourFactory
 {
+    /// <summary>
+    /// Configures the Production environment AND a trusted proxy, because the
+    /// forwarded-headers middleware refuses to start in Production with an empty
+    /// allowlist (Layer 3 of the fail-closed contract). Without
+    /// <c>TrustedProxy = "10.0.0.1"</c> here, the factory's
+    /// <c>WebApplicationFactory</c> build would throw <c>InvalidOperationException</c>
+    /// before any test method could run.
+    /// </summary>
     public ProductionEnvironmentFixture()
-        : base(new MiddlewareBehaviourFactoryOptions { Environment = "Production" })
+        : base(new MiddlewareBehaviourFactoryOptions
+        {
+            Environment = "Production",
+            TrustedProxy = "10.0.0.1",
+            ProbeRemoteIp = "10.0.0.1",
+        })
     {
     }
 }
@@ -237,18 +250,17 @@ public sealed class UntrustedProxyFixture : MiddlewareBehaviourFactory
     /// against <c>KnownProxies</c>/<c>KnownIPNetworks</c> when at least one of
     /// those lists is non-empty (see
     /// <c>checkKnownIps = KnownIPNetworks.Count > 0 || KnownProxies.Count > 0</c>
-    /// in <c>ForwardedHeadersMiddleware.ApplyForwarders</c>). Configuring
-    /// <c>TrustedProxy = null</c> produces empty lists — and empty lists mean
-    /// "trust every source", not "trust no source". That makes the "untrusted
-    /// source" path genuinely unreachable in this fixture: there is no way
-    /// to make the middleware reject XFF from a 127.0.0.1 source unless the
-    /// trusted-proxy list explicitly excludes 127.0.0.1.
+    /// in <c>ForwardedHeadersMiddleware.ApplyForwarders</c>). With the fail-closed
+    /// contract, an empty allowlist now means "middleware is not registered" (Layer 2
+    /// of the fix), so the rejection path is reachable via a different mechanism
+    /// — see <see cref="UnconfiguredForwardedHeadersFixture"/>.
     ///
-    /// To exercise the rejection path, this fixture pins 10.0.0.1 as the only
-    /// trusted proxy and stamps the transport-level source IP as 127.0.0.1
-    /// (loopback) — so the source is loopback, KnownProxies is [10.0.0.1], and
-    /// 127.0.0.1 is NOT in that list. The middleware must break out of the
-    /// loop on the first iteration and leave RemoteIpAddress alone.
+    /// This fixture covers the complementary scenario: the middleware IS registered
+    /// (a trusted proxy is configured), and the request comes from a source that is
+    /// NOT in the trusted list. The middleware must break out of the loop on the
+    /// first iteration and leave RemoteIpAddress alone. This proves the framework's
+    /// own per-source allowlist check works — a regression where 127.0.0.0/8 became
+    /// trusted again would slip past the "middleware not registered" assertion.
     /// </summary>
     public UntrustedProxyFixture()
         : base(new MiddlewareBehaviourFactoryOptions
@@ -256,6 +268,28 @@ public sealed class UntrustedProxyFixture : MiddlewareBehaviourFactory
             Environment = "Development",
             TrustedProxy = "10.0.0.1",
             ProbeRemoteIp = "127.0.0.1",
+        })
+    {
+    }
+}
+
+public sealed class UnconfiguredForwardedHeadersFixture : MiddlewareBehaviourFactory
+{
+    /// <summary>
+    /// Exercises Layer 1/2 of the fail-closed contract: no trusted proxy is
+    /// configured, the Development environment is used so Layer 3 (Production
+    /// fail-fast) does not fire, and the test probe stamps the transport-level
+    /// source IP to 10.0.0.1 so we have a deterministic value to assert against.
+    /// With this configuration, the forwarded-headers middleware MUST NOT be
+    /// registered at all — a forged <c>X-Forwarded-For</c> must therefore leave
+    /// <c>Connection.RemoteIpAddress</c> at the probe value.
+    /// </summary>
+    public UnconfiguredForwardedHeadersFixture()
+        : base(new MiddlewareBehaviourFactoryOptions
+        {
+            Environment = "Development",
+            // No TrustedProxy — exercises the "no middleware registered" path.
+            ProbeRemoteIp = "10.0.0.1",
         })
     {
     }
@@ -272,4 +306,7 @@ public sealed class UntrustedProxyCollection : ICollectionFixture<UntrustedProxy
 
 [CollectionDefinition("MiddlewareBehaviour.RateLimited")]
 public sealed class RateLimitedCollection : ICollectionFixture<RateLimitedFixture>;
+
+[CollectionDefinition("MiddlewareBehaviour.UnconfiguredForwardedHeaders")]
+public sealed class UnconfiguredForwardedHeadersCollection : ICollectionFixture<UnconfiguredForwardedHeadersFixture>;
 #pragma warning restore CA1711
