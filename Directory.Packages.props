@@ -98,15 +98,16 @@
   </ItemGroup>
 
   <ItemGroup Label="API Versioning">
-    <!-- HELD at 10.0.0 deliberately. 10.1+ ships Roslyn analyzers (AV0029/AV0030) that demand the
-         new Asp.Versioning.OpenApi integration package: AddApiVersioning().AddOpenApi() instead of
-         .AddApiExplorer(), and MapOpenApi().WithDocumentPerVersion(). With TreatWarningsAsErrors
-         those analyzers are build errors, so the bump is a code migration, not a version bump.
-         10.2.1 release notes are "Patch analyzers; no functional changes" — no CVE, no runtime fix,
-         so there is no pressure to take it. Track the migration as its own change. -->
-    <PackageVersion Include="Asp.Versioning.Http" Version="10.0.0" />
+    <!-- Migrated off the AV0029/AV0030-triggering AddApiExplorer-only setup: now chains
+         AddApiVersioning().AddApiExplorer().AddOpenApi() (Asp.Versioning.OpenApi) and
+         app.MapOpenApi().WithDocumentPerVersion() — see EndpointExtensions.cs / Program.cs
+         / OpenApiExtensions.cs. -->
+    <PackageVersion Include="Asp.Versioning.Http" Version="10.2.3" />
     <!-- AddApiExplorer(Action<ApiExplorerOptions>) lives here, not in Asp.Versioning.Http. Required for OpenAPI group naming. -->
-    <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.0.0" />
+    <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
+    <!-- Adds IApiVersioningBuilder.AddOpenApi() + WithDocumentPerVersion() so OpenAPI/Scalar serve
+         one document per API version instead of a single unversioned document. -->
+    <PackageVersion Include="Asp.Versioning.OpenApi" Version="10.2.3" />
   </ItemGroup>
 
   <ItemGroup Label="Serilog">
