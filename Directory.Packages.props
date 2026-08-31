@@ -137,6 +137,12 @@
   </ItemGroup>
 
   <ItemGroup Label="Testing">
+    <!-- HELD on the v2 line deliberately. xunit v3 is NOT a version bump — it's a full
+         test-infrastructure migration: test projects change from library projects to
+         stand-alone executables (OutputType Exe), most packages rename to xunit.v3.*,
+         async void tests are rejected, and coverlet's collection model changes alongside
+         it. No CVE, no runtime bug — pure debt, but disproportionate effort for a routine
+         dependency pass. Track it as its own dedicated migration, not a chore PR. -->
     <PackageVersion Include="xunit" Version="2.9.3" />
     <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />
