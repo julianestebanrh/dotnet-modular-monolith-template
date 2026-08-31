@@ -76,7 +76,6 @@ builder.Services.AddCorsWithPolicy(builder.Configuration);
 builder.Services.AddAuthorizationWithPermissions();
 builder.Services.AddFeatureManagement();
 builder.Services.AddRateLimiting(builder.Configuration);
-builder.Services.AddOpenApiWithScalar();
 builder.Services.AddApiVersioning(options =>
 {
     options.DefaultApiVersion = new ApiVersion(1, 0);
@@ -86,7 +85,7 @@ builder.Services.AddApiVersioning(options =>
 {
     options.GroupNameFormat = "'v'VVV";
     options.SubstituteApiVersionInUrl = true;
-});
+}).AddOpenApiWithScalar();
 
 var app = builder.Build();
 
@@ -122,8 +121,8 @@ app.MapProductionHealthChecks();       // /health/ready, /health/live (productio
 // API docs — Development ONLY (developer tooling, not ops tooling)
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();                 // /openapi/v1.json
-    app.MapScalarApiReference();      // /scalar/v1
+    app.MapOpenApi().WithDocumentPerVersion();  // /openapi/v1.json (one document per API version)
+    app.MapScalarApiReference();                // /scalar/v1
 }
 
 // Hangfire dashboard — all environments, protected by role-based filter
