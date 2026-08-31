@@ -239,13 +239,13 @@ PostgreSQL
 | Runtime | .NET / ASP.NET Core | 10 |
 | ORM | EF Core + Npgsql | 10.0.x |
 | Auth | ASP.NET Identity + JWT Bearer | 10.0.x |
-| Cache | StackExchange.Redis | 2.x |
+| Cache | StackExchange.Redis | 3.x |
 | Background jobs | Hangfire + PostgreSQL storage | 1.8.x |
 | Observability | OpenTelemetry + Serilog | 1.15.x |
 | Mapping | Mapster | 10.x |
 | Feature flags | Microsoft.FeatureManagement | 4.x |
 | API docs | Scalar + ASP.NET Core OpenAPI | 2.x / 10.x |
-| API versioning | Asp.Versioning.Http (URL segment) | 10.0.0 |
+| API versioning | Asp.Versioning.Http (URL segment) | 10.2.x |
 | Dev orchestration | .NET Aspire | 9.3 |
 | Unit tests | xUnit + NSubstitute + FluentAssertions | — |
 | Integration tests | Testcontainers (pg:17, redis:7) + WAF | — |
