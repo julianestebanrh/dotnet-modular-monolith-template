@@ -67,3 +67,6 @@ docker-compose.override.yml
 
 # Aspire
 .aspire/
+
+# Local AI-agent tooling metadata (machine-specific absolute paths — never shared)
+.atl/
