@@ -1,0 +1,186 @@
+# ModularMonolith Technical Contract
+
+This always-loaded contract contains the invariants that are easiest to break. Read the linked guide before changing the corresponding area. The complete documentation map is [docs/README.md](docs/README.md).
+
+## Optional memory and skills
+
+- Persistent-memory systems and skills are optional accelerators, not prerequisites for working in this repository.
+- When they are unavailable, continue from repository evidence. Ask the user only when an unresolved historical decision blocks safe work.
+- Skills are tool-dependent; do not assume universal automatic skill discovery.
+- No critical project rule may exist only in a skill.
+
+## Extending the template
+
+Keep universal rules in this `AGENTS.md` and tests/CI, detailed guidance in `docs/`, reusable workflows in [`.agents/skills/`](.agents/skills/README.md), and historical architectural rationale in [`docs/decisions/`](docs/decisions/README.md). This file remains the portable rule and context entry point; see [working with agents](docs/ai/working-with-agents.md) for details.
+
+## Read before changing
+
+| Change | Read first |
+|---|---|
+| Module boundaries, events, Outbox, Inbox, or notifications | [docs/architecture/module-communication.md](docs/architecture/module-communication.md), [docs/architecture/outbox-vs-hangfire.md](docs/architecture/outbox-vs-hangfire.md) |
+| DbContexts, EF mappings, filters, retries, or migrations | [docs/development/persistence-and-migrations.md](docs/development/persistence-and-migrations.md) |
+| Authentication, authorization, tokens, headers, proxies, or rate limits | [docs/development/identity-and-security.md](docs/development/identity-and-security.md) |
+| Mapping, time, caching, pagination, or background side effects | [docs/development/application-patterns.md](docs/development/application-patterns.md) |
+| Endpoints, Aspire, Docker, CI, releases, or deployment | [docs/api-and-platform-operations.md](docs/api-and-platform-operations.md) |
+| NuGet packages or build properties | [docs/development/dependency-management.md](docs/development/dependency-management.md) |
+| Test infrastructure or asynchronous assertions | [docs/development/testing.md](docs/development/testing.md) |
+| Architecture rationale and forbidden shortcuts | [docs/architecture/overview.md](docs/architecture/overview.md), [docs/architecture/misuse-guide.md](docs/architecture/misuse-guide.md) |
+
+## Non-negotiable module boundaries
+
+- Every module owns its `DbContext` and PostgreSQL schema. Never join module schemas through EF.
+- Modules never reference another module assembly. They may use only `Shared/Contracts` and `Shared/Application` ports.
+- Cross-module writes and side effects travel through a domain event and the Outbox. Synchronous cross-module calls are read-only public interfaces in `Shared/Application`.
+- Architecture tests enforce these boundaries; a passing build is required evidence that a new module respects them.
+
+### IOutboxContext is the universal seam
+
+Outbox participation is defined by `IOutboxContext`, never by a base class. C# has no multiple inheritance: Identity must inherit `IdentityDbContext`, so it cannot inherit `BaseModuleDbContext`.
+
+```csharp
+public interface IOutboxContext
+{
+    DbSet<OutboxMessage> OutboxMessages { get; }
+    Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+}
+```
+
+- Ordinary module contexts inherit `BaseModuleDbContext : DbContext, IOutboxContext`.
+- `IdentityModuleDbContext` inherits `IdentityDbContext<...>, IOutboxContext` directly.
+- Register every participating context: `services.AddScoped<IOutboxContext>(sp => sp.GetRequiredService<YourModuleDbContext>());`.
+- Both Outbox jobs must resolve `GetServices<IOutboxContext>()`, never `GetServices<BaseModuleDbContext>()`. `OutboxCompletenessTests` catches missing registrations.
+
+### Outbox and notifications contract
+
+- The interceptor writes domain events to `OutboxMessage` in the same transaction as the aggregate.
+- `ProcessOutboxMessagesJob` runs every 10 seconds (`*/10 * * * * *`), uses `FOR UPDATE SKIP LOCKED`, processes FIFO per context (`OccurredOnUtc`), and retries three times before dead-lettering a message as processed with an error.
+- `CleanupOutboxMessagesJob` runs weekly and deletes processed rows older than seven days.
+- Identity registration and password flows raise Contracts events; Notifications consumes them through `IEventHandler<T>` and calls `IEmailSender.SendAsync`.
+- `IEmailSender` belongs to `Notifications/Application`; only Notifications may inject it. Use MailKit's `MailKit.Net.Smtp.SmtpClient`, never `System.Net.Mail.SmtpClient`.
+- Outbox delivery is at-least-once. Inbox deduplication helps, but handlers remain idempotent because a crash between handling and inbox commit can redeliver.
+
+See [module communication](docs/architecture/module-communication.md) for allowed interaction patterns and [Outbox vs Hangfire](docs/architecture/outbox-vs-hangfire.md) before choosing deferred work.
+
+## Required compatibility and audit markers
+
+These markers are not optional annotations; they preserve stored-message compatibility and prevent secret disclosure.
+
+| When adding | Required marker | Why / CI evidence |
+|---|---|---|
+| A Contracts event | `[EventTypeName("module.noun")]` | Stores a stable alias instead of an `AssemblyQualifiedName`; `OutboxCompletenessTests.AllContractEvents_MustHaveEventTypeNameAttribute` enforces it. Legacy type resolution remains a fallback only. |
+| An `IEventHandler<T>` | `[InboxHandlerKey("module.noun.handler")]` | Keeps the inbox deduplication key stable across handler renames; `OutboxCompletenessTests.AllEventHandlers_MustHaveInboxHandlerKeyAttribute` enforces it. |
+| A credential-shaped command property | `[property: SensitiveData]` | Default audit logging serializes commands to `shared.audit_logs`; `AuditSafetyTests.CommandProperties_WithCredentialNames_MustCarrySensitiveDataAttribute` blocks plaintext credentials. |
+
+`SensitiveDataRedactor` does not recurse: sensitive nested command values are unsafe until the redactor is made recursive. `ISkipAudit` disables these protections and no command implements it; `AuditSafetyTests.NoCommand_ShouldImplementISkipAudit` enforces that empty set. See [identity and security](docs/development/identity-and-security.md).
+
+## Security summary — do not weaken
+
+Read [docs/development/identity-and-security.md](docs/development/identity-and-security.md) before changing any identity or HTTP security code. In particular:
+
+- Never store JWT secrets in `appsettings.json`; startup validates JWT configuration and `ClockSkew` remains zero.
+- Preserve generic and timing-equalized authentication failures. Never turn password reset or logout behavior into an account/token oracle.
+- Refresh token reuse and natural expiry are separate branches: reuse revokes the token family; expiry rejects only that token.
+- Logout revokes the caller's access-token `jti` and only revokes a refresh token owned by that caller.
+- Production requires a trusted forwarded-header proxy/network configuration and an HTTPS `AppSettings:BaseUrl`; do not add a silent bypass.
+- HSTS stays excluded from Development. Rate limits and forwarded headers are coupled security controls.
+
+## Core implementation rules
+
+- Use `TimeProvider` in handlers and pass `DateTime utcNow` into Domain methods. `DateTime.UtcNow` is forbidden in Modules and Shared.Domain; `DomainPurityTests.ModuleAndDomainCode_ShouldNotUseDateTimeUtcNow` enforces it.
+- Endpoint routes are relative because `MapEndpoints()` provides `api/v{version:apiVersion}`. Do not duplicate the prefix.
+- `ICommand<TResult>` and `IQuery<TResult>` return `ErrorOr<TResult>`; expected failures return `Error.Validation`, `Error.NotFound`, and related errors rather than exceptions.
+- Endpoints implement `IEndpoint`; `AddEndpoints(Assembly)` scans them and naming tests require sealed `*Endpoint` types.
+- `ICacheService` is Singleton. `ICurrentUser` is Scoped. Their lifetimes are enforced by `RegistrationTests`.
+- Audit timestamps are set during `SaveChangesAsync`; do not assert them on a newly created, unsaved entity.
+
+### Persistence guardrails
+
+- Every entity has one Infrastructure `IEntityTypeConfiguration<T>` using Fluent API; Domain has no data annotations.
+- Add a private parameterless constructor to factory-created entities for EF materialization.
+- No lazy loading. Use explicit `Include` or a projection; read-only handlers use `AsNoTracking()`.
+- Name independent query filters and bypass only the required one: `IgnoreQueryFilters(["UserIsolation"])`. Parameterless `IgnoreQueryFilters()` disables every filter.
+- `IdentityModuleDbContext.OnModelCreating` calls `base.OnModelCreating(modelBuilder)` first.
+- Resolve the domain-event interceptor from DI and register it through `AddInterceptors(...)`, not `OnConfiguring`.
+- Every module's Npgsql options use `EnableRetryOnFailure()`. A future manual transaction spanning multiple saves must run through EF's execution strategy.
+- Migrations are module-owned and forward-only after any deployment. Review generated SQL; correct shipped history only with a new compensating migration.
+
+### Application and endpoint guardrails
+
+- Use `ProjectTo<TDto>()` before materialization for `IQueryable` projections; use `Adapt<TDto>()` only after materialization.
+- Fire-and-forget work is only for loss-tolerant effects: return `void`, create an async DI scope, log and swallow exceptions, and never await it at the call site.
+- Cursor lists sort by `CreatedAt DESC, Id DESC`, take `pageSize + 1`, and return `NextCursor = null` on the final page. Never add a count query merely to detect a next page.
+- Cache with `ICacheableQuery<TResult>` and `AddCachedQueryHandler`; cache keys are globally unique and never shared across users. Invalidate affected entries after writes.
+- Cache hits bypass logging and the handler (`Cache → Logging → Handler`). Use cache only where bounded staleness is safe.
+- Do not inject a DbContext or another handler into an endpoint/handler. This bypasses decorators and creates hidden coupling.
+- Commands never carry caller-controlled `UserId`; get identity from `ICurrentUser`.
+
+### Outbox delivery checklist
+
+When adding a new module that persists events:
+
+- [ ] Give it its own schema and DbContext.
+- [ ] Implement/register `IOutboxContext`.
+- [ ] Wire the domain-event interceptor through DI.
+- [ ] Add its migration and startup migration path.
+- [ ] Add architecture tests that protect its boundaries.
+
+When adding a cross-module event:
+
+- [ ] Put an immutable record in `Shared/Contracts`, with no business logic.
+- [ ] Add `[EventTypeName]` before events can be queued.
+- [ ] Persist it atomically through the Outbox: domain events via the interceptor; Contract events emitted by a handler via `OutboxMessage.Create(...)` in the same transaction.
+- [ ] Handle it in the receiving module with `[InboxHandlerKey]` and idempotent behavior.
+- [ ] Register the handler in its owning module only.
+
+### Testing guardrails
+
+- Integration tests use one Testcontainers fixture collection: `postgres:17-alpine`, `redis:7-alpine`, migrations, and `WebApplicationFactory<Program>`.
+- There is no database reset between tests. Generate unique emails and user IDs.
+- Poll asynchronous Outbox side effects; do not assert email or handler results synchronously.
+- Use `FakeEmailSender`, `FakeFeatureManager`, and `AdminTokenHelper` instead of real SMTP, environment flags, or Login setup flows.
+- Architecture tests are part of the contract, not optional style checks. `OutboxCompletenessTests`, `InterceptorWiringTests`, audit safety tests, registration tests, naming tests, and Domain purity tests cover specific rules above.
+
+### Architecture enforcement points
+
+- Domain events and value objects are immutable records. Entities expose no public setters; aggregate methods own state transitions.
+- Validators validate input shape only. Put uniqueness, ownership, and other business rules in the aggregate or handler.
+- An endpoint delegates to one command/query handler. Direct DbContext access skips the decorator pipeline.
+- A handler does not inject another handler. Use a Contracts event for write-side effects and an owner-provided shared interface for synchronous reads.
+- `Shared/Contracts` contains immutable data records only: no business logic or module-private types.
+- A handler rename is safe only with `[InboxHandlerKey]`; an event rename is safe only with `[EventTypeName]` before messages are queued.
+- The Inbox is a deduplication optimization, not exactly-once delivery. Every event handler remains idempotent.
+- `ICurrentUser` is per-request and therefore Scoped. Registering it Singleton can expose one request's identity to another.
+
+### Pre-change questions
+
+Answer these before coding:
+
+| If the change... | Confirm... |
+|---|---|
+| Sends a side effect after a state change | It is a Contracts event persisted by the Outbox, not a direct module call or a post-save Hangfire enqueue. |
+| Needs another module's data during the same request | The owner exposes a read-only port in `Shared/Application`; no module references another module assembly. |
+| Adds persistence | The module owns the schema, configuration, resilient context registration, migration, and `IOutboxContext` registration. |
+| Adds a secret-bearing input | Each credential-shaped top-level command property has `[property: SensitiveData]`; no nested secret hides from the non-recursive redactor. |
+| Adds an auth endpoint | It preserves generic responses, timing behavior, trusted-proxy rate-limit partitioning, and the refresh IP fallback when no email exists. |
+| Adds a list | Ordering, cursor predicate, projection, and `pageSize + 1` logic are stable before caching is considered. |
+
+Do not turn an architecture-test failure into an exception. Read the linked guide, fix the dependency or ownership boundary, and retain the test as evidence.
+
+### Security implementation guardrails
+
+- Hash the raw refresh token with `RefreshToken.HashToken(...)` before lookup. Raw tokens are returned once and are never stored.
+- Do not merge the revoked-token and expired-token branches. Reuse revokes the token family; natural expiry must not revoke other sessions.
+- `LogoutCommand` carries the validated caller user ID, JWT `jti`, and expiry. Ownership mismatch for a refresh token is silent, while the caller's access-token `jti` is always revoked.
+- Security headers are emitted after production forwarded headers and before response compression. CSP is report-only in Development; HSTS is never emitted there.
+- An empty forwarded-header allowlist trusts all sources in ASP.NET Core. Production startup must reject missing `KnownProxies` and `KnownNetworks` configuration.
+- The global rate limiter depends on trusted forwarded headers for meaningful client-IP partitioning. Preserve account partitioning for auth endpoints and IP fallback for refresh.
+- The audit redactor does not recurse. Do not add nested credential values to commands or implement `ISkipAudit` until their safety model is intentionally redesigned.
+
+## Dependency and delivery rules
+
+- Central Package Management is mandatory: versions belong only in `Directory.Packages.props`; `Directory.Build.props` contains build properties; normal project references have no `Version=`. See [dependency management](docs/development/dependency-management.md).
+- Husky.Net installs hooks on `dotnet restore` outside CI. Commit messages use `type(scope)?: description`; scopes are lowercase alphanumeric plus `._-`.
+- `commit-msg` validates the format; `pre-push` runs unit and architecture tests, not integration tests.
+- Branch-push workflows that run GitVersion (`ci-develop.yml`, `ci-staging.yml`, `ci-main.yml`) must use `actions/checkout@v4` with `fetch-depth: 0`. Removing it silently produces incorrect versions.
+
+See [API and platform operations](docs/api-and-platform-operations.md) for release, coverage, Docker, Aspire, and smoke-test contracts.

@@ -81,9 +81,10 @@ details, patterns, and gotchas:
 | Document | What's in it |
 |----------|---------------|
 | [`README.md`](README.md) | How to install and run the project |
-| [`CLAUDE.md`](CLAUDE.md) | The full developer reference — every pattern, rule, and lesson learned, with the tests that enforce each one |
-| [`docs/architecture.md`](docs/architecture.md) | How the pieces fit together, with diagrams |
-| [`docs/workflow.md`](docs/workflow.md) | Day-to-day developer workflow — adding features, adding modules, releasing |
-| [`docs/module-communication.md`](docs/module-communication.md) | The rules for how modules are allowed to talk to each other |
-| [`docs/outbox-vs-hangfire.md`](docs/outbox-vs-hangfire.md) | When to use which background-work tool |
-| [`docs/architecture-misuse.md`](docs/architecture-misuse.md) | Common mistakes to avoid, and why |
+| [`AGENTS.md`](AGENTS.md) | The canonical developer contract — every pattern, rule, and lesson learned, with the tests that enforce each one |
+| [`docs/README.md`](docs/README.md) | The complete documentation map for engineers and contributors |
+| [`docs/architecture/overview.md`](docs/architecture/overview.md) | How the pieces fit together, with diagrams |
+| [`docs/development/workflow.md`](docs/development/workflow.md) | Day-to-day developer workflow — adding features, adding modules, releasing |
+| [`docs/architecture/module-communication.md`](docs/architecture/module-communication.md) | The rules for how modules are allowed to talk to each other |
+| [`docs/architecture/outbox-vs-hangfire.md`](docs/architecture/outbox-vs-hangfire.md) | When to use which background-work tool |
+| [`docs/architecture/misuse-guide.md`](docs/architecture/misuse-guide.md) | Common mistakes to avoid, and why |

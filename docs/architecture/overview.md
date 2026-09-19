@@ -1,5 +1,7 @@
 # Architecture Overview
 
+This guide explains the module boundaries and shared components enforced by the repository contract.
+
 ## What is this?
 
 A **Modular Monolith** — a single deployable unit organized as independent modules with strict boundary enforcement. It gives you the simplicity of a monolith (one database, one deployment, no distributed systems overhead) while imposing the discipline of microservices (explicit contracts, no shared state, bounded contexts).

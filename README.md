@@ -218,11 +218,12 @@ Extend `scripts/smoke-test.sh` with your domain-specific endpoints.
 
 ## Documentation
 
-| Document | Description |
-|----------|-------------|
-| [`docs/architecture.md`](docs/architecture.md) | Architecture overview — layers, module responsibilities, data flows, tech stack |
-| [`docs/workflow.md`](docs/workflow.md) | Developer workflow — setup, adding features, adding modules, releasing |
-| [`docs/module-communication.md`](docs/module-communication.md) | How modules communicate — Outbox vs sync interfaces, examples, forbidden patterns |
-| [`docs/outbox-vs-hangfire.md`](docs/outbox-vs-hangfire.md) | Decision guide — when to use Outbox, Hangfire, or both |
-| [`docs/architecture-misuse.md`](docs/architecture-misuse.md) | What NOT to do — 12 anti-patterns with explanations and the tests that catch them |
-| [`CLAUDE.md`](CLAUDE.md) | AI developer guide — patterns, gotchas, EF rules, CPM, git workflow, CI/CD |
+Start with the [documentation map](docs/README.md) for the full, navigable guide hierarchy.
+
+| Document | Audience and purpose |
+|----------|----------------------|
+| [`FEATURES.md`](FEATURES.md) | Product-oriented overview of what the template includes. |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contributor reading path, verification, and Definition of Done. |
+| [`AGENTS.md`](AGENTS.md) | Canonical portable technical contract for repository work. |
+| [`CLAUDE.md`](CLAUDE.md) | Claude compatibility adapter that imports `AGENTS.md`. |
+| [`docs/README.md`](docs/README.md) | Complete guide map: architecture, development, operations, AI collaboration, and decisions. |

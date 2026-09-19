@@ -1,5 +1,7 @@
 # Outbox vs Hangfire — Decision Guide
 
+Use this guide before selecting deferred work for a state change.
+
 Both Outbox and Hangfire handle deferred or async work, but they solve different problems.
 Using the wrong one leads to subtle bugs, lost messages, or over-engineered solutions.
 
