@@ -387,13 +387,13 @@ The script tests health, full auth flow, and token revocation. Extend `scripts/s
 
 ## Releasing
 
-Releases are fully automated via CI/CD. You don't create releases manually.
+The repository includes GitHub Actions and Jenkins **reference** pipelines. Releases become automated only after the adopting team configures and enables one for its provider, credentials, environments, and release process. See [API and platform operations](../api-and-platform-operations.md) for that boundary.
 
 | Action | Result |
 |--------|--------|
-| Push to `develop` | Alpha pre-release created (`v1.x.x-alpha.N`) |
-| Push to `staging` | RC pre-release created (`v1.x.x-rc.N`) |
-| Merge `staging` → `main` | Stable release created (`v1.x.x`) |
+| Push to `develop` | GitHub Actions reference: alpha pre-release (`v1.x.x-alpha.N`) |
+| Push to `staging` | GitHub Actions reference: RC pre-release (`v1.x.x-rc.N`) |
+| Merge `staging` → `main` | GitHub Actions reference: stable release (`v1.x.x`) |
 
 Version numbers come from your commit history via GitVersion:
 - `feat:` → minor version bump

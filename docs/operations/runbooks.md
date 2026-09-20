@@ -1,0 +1,183 @@
+# Production Operations Runbooks
+
+Use these runbooks to stabilize the service first, then collect evidence for the owning team. They are intentionally provider-neutral: replace every `<adoption-specific value>` with the approved platform, alerting, logging, and incident-management details for this deployment.
+
+## Quick path
+
+1. Confirm the affected environment, deployment version, and incident owner.
+2. Check `GET /health/live`. If it fails, treat the process as unavailable.
+3. Check `GET /health/ready`. A ready failure means PostgreSQL is unavailable to the application; Redis and Hangfire degradation alone do not make this endpoint fail.
+4. Record the deployment version, health responses, relevant timestamps, and request or correlation identifiers in `<incident record location>`.
+5. Use the matching runbook below. Do not expose secrets in tickets, logs, shell history, or source control.
+
+## Operating boundaries
+
+| Area | Operator contract |
+|---|---|
+| Liveness | `/health/live` reports whether the process is alive. It is not a dependency check. |
+| Readiness | `/health/ready` requires PostgreSQL. Redis and Hangfire may be degraded while readiness remains successful. |
+| Background work | The Outbox processor runs every 10 seconds and retries a message three times before marking it processed as dead-lettered with an error. Delivery is at least once; do not assume exactly-once execution. |
+| Hangfire access | The dashboard is at `/hangfire` and requires an Admin role. Use an approved Admin account; do not weaken authorization for incident response. |
+| Configuration | Production startup requires an HTTPS `AppSettings:BaseUrl`, a valid JWT secret, and at least one `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` entry. |
+
+## Deploy health failure
+
+### Detection
+
+- A new deployment does not become live, or `GET /health/live` fails.
+- `GET /health/ready` fails after deployment, especially while `/health/live` succeeds.
+- Startup or deployment logs show configuration or migration failure.
+
+### Safe immediate actions
+
+1. Stop further promotion of the same release.
+2. Capture the deployment version and startup logs through `<log/telemetry provider>`.
+3. Validate non-secret configuration presence and format: HTTPS `AppSettings:BaseUrl`, valid JWT secret supplied outside source control, and a non-empty trusted forwarded-header proxy or network list.
+4. If the release includes migrations, confirm the generated SQL was reviewed and identify the last successfully applied migration. Do not edit or roll back a deployed migration.
+5. If the prior application version is compatible with the current schema and the adoption has an approved rollback procedure, use that procedure.
+
+### Verification
+
+- `GET /health/live` succeeds.
+- `GET /health/ready` succeeds after PostgreSQL is reachable.
+- Run `BASE_URL=https://your-app.example.com ./scripts/smoke-test.sh` from an approved operator environment, replacing the example URL.
+- Confirm startup logs contain no unresolved migration or configuration validation failures.
+
+### Escalation and rollback boundary
+
+Escalate to the application owner when startup validation, migrations, or application errors persist. Escalate to the database owner when PostgreSQL remains unavailable. Roll back application binaries only through the adoption-approved mechanism and only after schema compatibility is confirmed. Database recovery is forward-only: ship a compensating migration rather than relying on a down migration.
+
+## PostgreSQL outage
+
+### Detection
+
+- `GET /health/live` succeeds but `GET /health/ready` fails.
+- Application logs show PostgreSQL connection, timeout, authentication, or migration errors.
+- Request failures correlate with database unavailability.
+
+### Safe immediate actions
+
+1. Declare dependency degradation in `<incident communication channel>`.
+2. Preserve timestamps, error identifiers, and the affected database endpoint name; do not record connection strings or credentials.
+3. Engage `<database provider or database operations team>` using its approved incident procedure.
+4. Avoid application restarts, manual schema changes, or direct data changes unless directed by the database recovery procedure.
+
+### Verification
+
+- The database owner confirms service recovery.
+- `GET /health/ready` succeeds repeatedly over `<adoption-specific observation period>`.
+- Application logs show successful database access without recurring transient-failure exhaustion.
+- Run the smoke test when the incident impact or recovery procedure requires end-to-end validation.
+
+### Escalation and rollback boundary
+
+Database failover, restore, data repair, and credential changes belong to the database owner and provider procedure. Escalate immediately for suspected data loss, corruption, or an unreviewed migration. Do not treat a successful process restart as evidence of database recovery.
+
+## Redis degradation
+
+### Detection
+
+- Redis errors appear in `<log/telemetry provider>` while `/health/ready` remains successful.
+- Authentication, token revocation, caching, or rate-limit behavior shows elevated errors or unexpected degradation.
+- Cache-related application symptoms correlate with a Redis platform incident, where applicable to the adoption.
+
+### Safe immediate actions
+
+1. Confirm PostgreSQL readiness separately; Redis degradation does not by itself fail `/health/ready`.
+2. Record the impact on cache, token revocation, and rate limiting without exposing keys, tokens, or connection details.
+3. Engage `<Redis provider or cache operations team>` according to the adoption procedure.
+4. Do not disable rate limiting or token validation controls as an incident shortcut.
+
+### Verification
+
+- Redis provider health and application error rates return to the expected baseline defined by `<adoption-specific service objective>`.
+- Authentication and logout behavior are validated using approved non-production credentials or the approved production verification method.
+- `/health/live` and `/health/ready` remain successful.
+
+### Escalation and rollback boundary
+
+Escalate to the security owner if token-revocation behavior may have been affected. Redis recovery, topology changes, and data restoration require the provider-specific procedure. Application rollback is appropriate only when a release caused the degradation and schema compatibility is established.
+
+## Stuck or failed Hangfire or Outbox processing
+
+### Detection
+
+- An Admin observes failed, queued, or recurring-job problems at `/hangfire`.
+- Expected asynchronous effects are delayed beyond the normal 10-second Outbox processing interval.
+- Logs show Outbox handler failures, retries, or messages processed as dead-lettered with an error.
+
+### Safe immediate actions
+
+1. Access `/hangfire` only with an approved Admin account and capture job identifiers, timestamps, failure messages, and deployment version.
+2. Determine whether the issue is scheduler execution, Outbox dispatch, or the downstream handler/dependency. Keep this distinction in the incident record.
+3. Check PostgreSQL readiness before treating the issue as an application-only background-processing failure.
+4. Do not manually delete Outbox, Inbox, or Hangfire records. Do not replay a message until the owning team confirms handler idempotency and the replay method.
+
+### Verification
+
+- The recurring Outbox processor is executing again.
+- New Outbox work is dispatched within the expected interval.
+- The owning team confirms how dead-lettered messages will be remediated or replayed without duplicating side effects.
+- Any affected business outcome is verified with the owning module; a cleared queue alone is insufficient.
+
+### Escalation and rollback boundary
+
+Escalate to the application owner for handler failures or persistent dead letters, and to the dependency owner for unavailable downstream services. Only the owning team may authorize replay or data correction because Outbox delivery is at least once. Roll back a release only after identifying it as the cause and checking database compatibility.
+
+## JWT-secret rotation
+
+### Detection
+
+- A planned rotation window is approved, or the current signing secret is suspected to be exposed.
+- Startup validation reports an absent, invalid, or too-short JWT secret.
+
+### Safe immediate actions
+
+1. Treat suspected exposure as a security incident and notify `<security incident contact>`.
+2. Generate and store the replacement secret only in `<approved secret manager or deployment secret store>`; never add it to `appsettings.json`, source control, logs, tickets, or shell history.
+3. Confirm the replacement satisfies startup validation: at least 32 bytes, with configured issuer, audience, and positive token lifetimes.
+4. Coordinate the deployment and user-session impact with the security and application owners. A signing-key change invalidates tokens signed by the replaced key unless the adoption has a separately reviewed multi-key validation design.
+
+### Verification
+
+- The new deployment starts successfully and both health endpoints succeed.
+- Newly issued tokens authenticate successfully through the approved verification flow.
+- Old-token rejection and user reauthentication effects match the approved rotation plan.
+- No secret value appears in source, deployment output, incident records, or telemetry.
+
+### Escalation and rollback boundary
+
+Only the security and application owners may approve rotation timing, emergency revocation, or rollback. Do not restore a known-compromised secret. If the new secret is operationally invalid, replace it with another approved secret and continue the incident process.
+
+## Suspected rate-limit abuse
+
+### Detection
+
+- Elevated `429` responses, authentication failures, or traffic spikes appear in `<log/telemetry provider>`.
+- Abuse targets authentication endpoints or a single client/account partition.
+- Request source data is inconsistent with the trusted proxy configuration.
+
+### Safe immediate actions
+
+1. Preserve request timestamps, route, response status, and approved redacted client identifiers in `<incident record location>`.
+2. Confirm Production has a populated `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` configuration. An empty allowlist trusts every source and invalidates reliable client-IP partitioning.
+3. Keep the global and endpoint rate-limit controls enabled. Do not increase limits, disable policies, or trust new proxy sources without security approval.
+4. Engage `<security operations contact>` and `<network or edge provider contact>` using the adoption-specific abuse-response procedure.
+
+### Verification
+
+- Traffic and `429` rates return toward the baseline defined by `<adoption-specific service objective>`.
+- Legitimate client traffic continues to reach `/health/live` and required API paths as expected.
+- The trusted proxy or network configuration remains limited to approved infrastructure.
+
+### Escalation and rollback boundary
+
+Escalate immediately for credential-stuffing indicators, account takeover signals, or source-IP spoofing. Network blocking, WAF changes, and limit adjustments are adoption-specific security actions and require their approved change process. Do not roll back an application release unless evidence links it to the abuse-control failure.
+
+## References
+
+- [Deployment checklist](deployment-checklist.md)
+- [API and platform operations](../api-and-platform-operations.md)
+- [Identity and security](../development/identity-and-security.md)
+- [Persistence and migrations](../development/persistence-and-migrations.md)
+- [Outbox vs Hangfire](../architecture/outbox-vs-hangfire.md)

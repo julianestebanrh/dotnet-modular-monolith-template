@@ -50,19 +50,15 @@ Branches release as follows: `develop` produces alpha releases, `staging` releas
 
 ## CI/CD and GitVersion
 
+CI/CD is owned by the team adopting this template. The repository includes GitHub Actions reference workflows (`ci-pr.yml`, `ci-develop.yml`, `ci-staging.yml`, and `ci-main.yml`) and a reference `Jenkinsfile`; it does not prescribe which provider to use or configure the team's credentials, environments, deployment platform, secret store, approval model, rollback mechanism, or operational integrations.
+
+Choose and adapt one reference before relying on automated validation, releases, or deployments. A cloned repository does not gain team CI/CD merely because these files are present.
+
 GitVersion maps `feat` to minor, `fix`/`refactor`/`perf` to patch, and `feat!` or `BREAKING CHANGE` to major. `chore: skip ci` and `docs: no bump` avoid a release.
 
-Every branch-push workflow that computes GitVersion (`ci-develop.yml`, `ci-staging.yml`, `ci-main.yml`) requires full history:
+The included GitHub Actions branch workflows already use `actions/checkout@v4` with `fetch-depth: 0` for GitVersion. Preserve complete history when adapting any branch-push workflow because a shallow checkout can silently produce `0.1.0`. The included pull-request workflow validates tests and coverage but intentionally has no release step. Keep pull-request validation separate from branch release workflows.
 
-```yaml
-- uses: actions/checkout@v4
-  with:
-    fetch-depth: 0
-```
-
-Without it GitVersion can silently produce `0.1.0`. `ci-pr.yml` validates every pull request, including stacked PRs, but intentionally has no GitVersion or release step and uses read-only contents permission. Do not merge PR validation with branch release workflows.
-
-Every workflow sets `CI: "true"` on `dotnet restore` to avoid hook installation. Workflows warm Docker images before integration tests: `docker pull postgres:17-alpine && docker pull redis:7-alpine`.
+Set `CI: "true"` on `dotnet restore` to avoid hook installation. Before integration tests, warm the PostgreSQL and Redis images when the selected CI platform benefits from it: `docker pull postgres:17-alpine && docker pull redis:7-alpine`.
 
 Coverage is observational, not a gate. Unit, architecture, and integration layers use `--collect:"XPlat Code Coverage" --results-directory ./coverage/<layer>`. `reportgenerator` must be in `dotnet-tools.json`, restored with `dotnet tool restore`, and invoked with separate arguments:
 
@@ -70,9 +66,9 @@ Coverage is observational, not a gate. Unit, architecture, and integration layer
 dotnet tool run reportgenerator -reports:'./coverage/**/coverage.cobertura.xml' -targetdir:./coverage/report -reporttypes:Html
 ```
 
-Keep `continue-on-error: true` for report generation and upload `./coverage`, not `./coverage/report`, so raw coverage survives report failures. When using a fallback after `continue-on-error`, verify it by failing the primary step; a success-only fallback hides breakage.
+Publish `./coverage`, not only `./coverage/report`, so raw coverage survives report-generation failures. If report generation is non-blocking in the selected CI platform, verify its fallback behavior by failing the primary report step; a success-only fallback hides breakage.
 
-`deploy-staging` and `deploy-production` target protected GitHub Environments and require configured reviewer approval. After deployment run:
+The Jenkins reference deliberately leaves registry, credential IDs, deploy commands, and the smoke-test target for the adopting team to configure. The adopting team also owns staging/production environment protection, reviewer approvals, rollout strategy, and rollback automation. After every production deployment, run:
 
 ```bash
 BASE_URL=https://your-app.example.com ./scripts/smoke-test.sh

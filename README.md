@@ -2,9 +2,15 @@
 
 A production-ready .NET 10 modular monolith built from the `modular-monolith` template.
 
-## Quick Start
+Start locally with Aspire or Docker Compose, then use the reference automation only after adapting it to your team's platform. The diagrams below are intentionally compact; see the [architecture overview](docs/architecture/overview.md) for the complete module, request, Outbox, sync-read, and database flows.
 
-### Install the template
+## Start here
+
+1. Install the template and generate a project.
+2. Choose Aspire or Docker Compose for local development.
+3. Run the relevant tests before changing the template.
+
+## Install the template
 
 ```bash
 # From NuGet (once published)
@@ -18,7 +24,7 @@ dotnet new install ./dotnet-modular-monolith-template
 dotnet new install .
 ```
 
-### Generate a new project
+## Generate a new project
 
 ```bash
 # Default (includes Example module)
@@ -30,6 +36,50 @@ dotnet new modular-monolith -n MyProject --ExampleModule false
 # Uninstall (dev loop)
 dotnet new uninstall ModularMonolith.Template
 ```
+
+## At a glance
+
+### System map
+
+```mermaid
+flowchart TB
+    Client[Client] --> Api[API host]
+    subgraph Modules[Modules]
+        Identity[Identity]
+        Administration[Administration]
+        Notifications[Notifications]
+        Example[Example optional]
+    end
+    Api --> Modules
+    Modules --> Shared[Shared domain, application, contracts, infrastructure]
+    Modules --> Postgres[(PostgreSQL schemas)]
+    Shared --> Redis[(Redis)]
+```
+
+### A write reaches an event handler
+
+```mermaid
+flowchart LR
+    Request[Write request] --> Endpoint[Endpoint]
+    Endpoint --> Handler[Command handler]
+    Handler --> Transaction[Module data and Outbox message]
+    Transaction --> Job[Outbox job]
+    Job --> Inbox[Inbox deduplication]
+    Inbox --> Consumer[Event handler]
+```
+
+### Local and deployment path
+
+```mermaid
+flowchart LR
+    Developer[Developer] --> Local[Aspire or Docker Compose]
+    Local --> Api[Local API host]
+    Source[Source repository] --> Reference[GitHub Actions or Jenkins reference pipeline]
+    Reference --> Configure[Adopter configuration]
+    Configure --> Environment[Team-owned deployment environment]
+```
+
+These diagrams introduce the shape of the template, not every implementation detail. Read the [architecture overview](docs/architecture/overview.md) before changing module communication or persistence.
 
 ## What's included
 
@@ -54,9 +104,9 @@ dotnet new uninstall ModularMonolith.Template
 | Docker Desktop | latest | Required for Testcontainers + infrastructure |
 | Aspire workload | 9.x | `dotnet workload install aspire` (optional, see Docker alternative) |
 
-## Developer setup
+## Local development
 
-### Option A — with Aspire (recommended)
+### Aspire (recommended)
 
 1. Install the Aspire workload (one-time):
    ```bash
@@ -72,7 +122,7 @@ dotnet new uninstall ModularMonolith.Template
    ```
 4. Open the Aspire dashboard at `https://localhost:15888`
 
-### Option B — with Docker Compose (no Aspire workload needed)
+### Docker Compose (no Aspire workload needed)
 
 1. Start infrastructure:
    ```bash
@@ -91,7 +141,7 @@ dotnet new uninstall ModularMonolith.Template
 | pgAdmin | http://localhost:5050 (admin@local.dev / admin) |
 | RedisCommander | http://localhost:8081 |
 
-### Option C — full stack in Docker
+### Full stack in Docker
 
 ```bash
 JWT_SECRET="your-secret-min-32-chars" docker compose -f docker-compose.full.yml up --build
@@ -120,9 +170,9 @@ This project enforces [Conventional Commits](https://www.conventionalcommits.org
 | `chore:`, `docs:`, etc. | patch | `chore: update dependencies` |
 | `chore: skip ci` or `docs: no bump` | none | skips release entirely |
 
-### Branch strategy
+### Reference branch strategy
 
-| Branch | Release type | Tag example |
+| Branch | Reference release type | Tag example |
 |--------|-------------|-------------|
 | `main` | Stable | `v1.2.0` |
 | `staging` | Release Candidate | `v1.2.0-rc.3` |
@@ -131,90 +181,16 @@ This project enforces [Conventional Commits](https://www.conventionalcommits.org
 
 ## CI/CD
 
-Two ready-to-use pipeline options are included. Pick one — or use both side by side.
+The repository includes two **reference** pipeline options:
 
-### GitHub Actions (default)
+| Reference asset | What it provides |
+|---|---|
+| [GitHub Actions workflows](.github/workflows/) | Pull-request validation plus branch workflows for tests, coverage, GitVersion, and releases. |
+| [`Jenkinsfile`](Jenkinsfile) | A declarative pipeline with test stages and explicit placeholders for registry, credentials, deployment, and smoke testing. |
 
-Workflows in `.github/workflows/` run on push to each protected branch:
+They are not managed infrastructure and are not enabled for every clone. The adopting team chooses a provider and owns its credentials, environments, approvals, secret store, deployment topology, rollback mechanism, and operational integrations. Adapt and enable one of these references before relying on automated CI or releases.
 
-1. Restore → Unit tests → Architecture tests → Integration tests
-2. **GitVersion** computes the semantic version from commit history
-3. A GitHub Release is created automatically with generated release notes
-4. A manual-approval deploy job targets the environment (staging / production)
-
-> **Required**: create GitHub Environments `staging` and `production` in Settings → Environments and add required reviewers.
-
-### Jenkins
-
-A declarative `Jenkinsfile` is included in the repo root for teams using Jenkins. It mirrors the GitHub Actions flow with the same 4-step test suite plus Docker image build and deploy placeholders.
-
-#### Agent prerequisites
-
-The Jenkins agent must have the following tools on `PATH`:
-
-| Tool | Version | Notes |
-|------|---------|-------|
-| .NET SDK | 10.x | `dotnet` CLI |
-| Docker | any recent | daemon must be accessible — required by Testcontainers |
-| Git | 2.x+ | — |
-| `dotnet-gitversion` | 6.x | **optional** — pipeline falls back to `git describe` if absent |
-
-> **Testcontainers**: integration tests spin up Postgres and Redis containers. The agent must either run on a host with Docker or have the host socket mounted (`-v /var/run/docker.sock:/var/run/docker.sock`).
-
-#### Setup steps
-
-**1. Configure pipeline parameters** (first run in Jenkins UI or via seed job):
-
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `DOCKER_REGISTRY` | _(empty)_ | Registry host, e.g. `ghcr.io/your-org` |
-| `IMAGE_NAME` | `modular-monolith` | Image name inside the registry |
-| `RUN_INTEGRATION_TESTS` | `true` | Set `false` if the agent has no Docker daemon |
-| `DEPLOY_URL` | _(empty)_ | Live URL for the smoke test after deploy |
-
-**2. Add credentials** to the Jenkins Credentials Store before wiring the push/deploy stages:
-
-| Credential ID | Type | Used for |
-|---------------|------|----------|
-| `DOCKER_REGISTRY_CREDS` | Username + Password | `docker login` to your registry |
-| `KUBECONFIG_ID` | Secret File | kubectl deploy (Option A) |
-| `FLY_API_TOKEN` | Secret Text | fly.io deploy (Option B) |
-| `DEPLOY_SSH_KEY` | SSH Private Key | SSH + docker compose deploy (Option C) |
-
-Add only the credentials for the deploy option your team will use.
-
-**3. Uncomment the Push stage** (`Jenkinsfile` line ~194) and replace `DOCKER_REGISTRY_CREDS` with your credential ID.
-
-**4. Uncomment one deploy pattern** in the Deploy stage (~line 237) — three options are provided:
-- **Option A** — `kubectl set image` for Kubernetes
-- **Option B** — `fly deploy` for fly.io
-- **Option C** — SSH + `docker compose up -d` for a plain VPS
-
-**5. Set `DEPLOY_URL`** to the live environment URL so the smoke test runs after deploy.
-
-**6. (Optional) Wire failure notifications** in `post { failure { } }` — a Slack example is commented out.
-
-#### How versioning works
-
-GitVersion reads the full commit history and branch name to compute the semver:
-
-| Branch | Version format | Example |
-|--------|---------------|---------|
-| `main` | `1.2.0` | stable release |
-| `staging` | `1.2.0-rc.3` | release candidate |
-| `develop` | `1.3.0-alpha.7` | pre-release |
-
-> **Critical**: the Jenkinsfile forces a full-history clone (`CloneOption(shallow: false, depth: 0)`). Never override this — a shallow clone causes GitVersion to silently produce `0.1.0` on every commit.
-
-### Smoke test
-
-After deploying, the pipeline runs the smoke test automatically if `DEPLOY_URL` is set. You can also run it manually:
-
-```bash
-BASE_URL=https://your-app.example.com ./scripts/smoke-test.sh
-```
-
-Extend `scripts/smoke-test.sh` with your domain-specific endpoints.
+For pipeline behavior, GitVersion requirements, coverage, smoke tests, and adoption responsibilities, see [API and platform operations](docs/api-and-platform-operations.md).
 
 ## Documentation
 
