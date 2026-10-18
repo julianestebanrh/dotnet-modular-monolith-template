@@ -9,4 +9,9 @@ public sealed class SmtpSettings
     public string Username { get; init; } = string.Empty;
     public string Password { get; init; } = string.Empty;
     public bool EnableSsl { get; init; } = true;
+
+    /// <summary>
+    /// Custom X- headers, for example X-SES-CONFIGURATION-SET for an Amazon SES configuration set.
+    /// </summary>
+    public Dictionary<string, string> Headers { get; init; } = [];
 }

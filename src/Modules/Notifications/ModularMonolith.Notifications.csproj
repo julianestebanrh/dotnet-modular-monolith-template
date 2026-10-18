@@ -6,6 +6,14 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ModularMonolith.UnitTests" />
+    <InternalsVisibleTo Include="ModularMonolith.ArchitectureTests" />
+    <InternalsVisibleTo Include="ModularMonolith.IntegrationTests" />
+    <!-- Required for NSubstitute / Castle DynamicProxy to proxy the internal MIME transport and logger. -->
+    <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 
@@ -23,6 +31,17 @@
          depends on Pkcs >= 10.0.13. -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <PackageReference Include="Scrutor" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Sources are tooling-only; only the compiled Liquid pair is shipped in the assembly. -->
+    <Compile Remove="Templates/Mjml/**" />
+    <Content Remove="Templates/Mjml/**" />
+    <EmbeddedResource Remove="Templates/Mjml/**" />
+    <None Remove="Templates/Mjml/**" />
+    <None Remove="Templates/*.liquid" />
+    <EmbeddedResource Include="Templates/*.html.liquid;Templates/*.txt.liquid"
+                      LogicalName="templates/%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

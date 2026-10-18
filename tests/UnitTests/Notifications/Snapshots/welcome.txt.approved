@@ -1,0 +1,6 @@
+Welcome to ModularMonolith, Test User!
+
+Please confirm your email address by clicking the link below:
+https://app.example.com/auth/confirm-email?email=a%40b.com&token=abc%2Fdef
+
+If you did not create this account, you can safely ignore this email.

@@ -1,0 +1,14 @@
+{
+  "name": "email-templates",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --test template-pairs.test.mjs && node build.mjs"
+  },
+  "engines": {
+    "node": "24.x"
+  },
+  "devDependencies": {
+    "mjml": "5.4.1"
+  }
+}

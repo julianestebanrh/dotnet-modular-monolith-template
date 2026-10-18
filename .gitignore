@@ -1,5 +1,9 @@
 ## .NET gitignore
 
+# Email template tooling and snapshot mismatches
+node_modules/
+tests/UnitTests/Notifications/Snapshots/*.received
+
 # Build artifacts
 bin/
 obj/

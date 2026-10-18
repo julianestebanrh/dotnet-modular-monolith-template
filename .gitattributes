@@ -1,0 +1,3 @@
+src/Modules/Notifications/Templates/*.html.liquid linguist-generated=true text eol=lf
+src/Modules/Notifications/Templates/*.txt.liquid text eol=lf
+tests/UnitTests/Notifications/Snapshots/*.approved text eol=lf
