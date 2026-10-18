@@ -18,6 +18,9 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] The JWT secret is supplied through `<approved secret manager or deployment secret store>`, is valid for startup, and is never committed to source.
 - [ ] JWT issuer, audience, and positive token lifetimes are configured.
 - [ ] At least one production trusted-forwarder entry is configured in `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks`.
+- [ ] `DataProtection:KeyProtection:CertificatePath` points to a PKCS#12 certificate (password from `<approved secret manager or deployment secret store>`) so the key ring in `shared.data_protection_keys` is encrypted at rest; all instances share the same certificate.
+- [ ] `IdentityTokens` lifetimes match the product decision (defaults: confirmation 15 minutes, reset 60 minutes).
+- [ ] When enabling `Outbox:EncryptSensitiveFields` on an existing system, every instance already runs a version that can decrypt `enc:v1:` fields.
 - [ ] Connection strings and other credentials are supplied outside the repository.
 - [ ] No secret value appears in source, configuration files tracked by Git, deployment manifests tracked by Git, logs, tickets, or command history.
 
