@@ -71,6 +71,10 @@ public sealed class ProductionAppSettingsHttpsStartupFailureFixture : IAsyncLife
             ["RateLimiting:PermitLimit"] = "10000",
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
+#if (IncludePdf)
+            ["Storage:Provider"] = "Local",
+            ["Storage:Local:RootPath"] = Path.Combine(AppContext.BaseDirectory, "artifacts", "test-storage", Guid.NewGuid().ToString("N")),
+#endif
             // Trusted proxy set so forwarded-headers doesn't fail before AppSettings
             // validation — keeps this fixture focused on the AppSettings gate.
             ["ForwardedHeaders:KnownProxies:0"] = "10.0.0.1",

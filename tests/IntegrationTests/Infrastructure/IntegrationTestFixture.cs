@@ -66,6 +66,10 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                         ["RateLimiting:AuthPermitLimit"] = "10000",
                         ["SmtpSettings:Host"] = "localhost",
                         ["SmtpSettings:Port"] = "25",
+#if (IncludePdf)
+                        ["Storage:Provider"] = "Local",
+                        ["Storage:Local:RootPath"] = Path.Combine(AppContext.BaseDirectory, "artifacts", "test-storage", Guid.NewGuid().ToString("N")),
+#endif
                     });
                 });
 

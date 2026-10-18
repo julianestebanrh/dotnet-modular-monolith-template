@@ -45,6 +45,9 @@
     <ProjectReference Include="..\..\src\Shared\Infrastructure\ModularMonolith.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Shared\Domain\ModularMonolith.Shared.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\ModularMonolith.Identity.csproj" />
+    <!--#if (IncludePdf)-->
+    <ProjectReference Include="..\..\src\Modules\Files\ModularMonolith.Files.csproj" />
+    <!--#endif-->
     <!--#if (ExampleModule)-->
     <ProjectReference Include="..\..\src\Modules\Example\ModularMonolith.Example.csproj" />
     <!--#endif-->

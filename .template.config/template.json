@@ -20,6 +20,17 @@
       "displayName": "Include Example module",
       "description": "Scaffold the demonstration business module (Item entity, CQRS slices, named query filters, fire-and-forget, Mapster)."
     },
+    "IncludePdf": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Include Files and PDF support",
+      "description": "Include the Files module and PDF generation infrastructure (requires Storage:Provider)."
+    },
+    "skipPdf": {
+      "type": "computed",
+      "value": "(!IncludePdf)"
+    },
     "skipExample": {
       "type": "computed",
       "value": "(!ExampleModule)"
@@ -41,7 +52,19 @@
           ]
         },
         {
+          "condition": "(skipPdf)",
           "exclude": [
+            "src/Modules/Files/**",
+            "tests/UnitTests/Files/**",
+            "tests/IntegrationTests/Files/**",
+            "tests/ArchitectureTests/FilesModuleTests.cs"
+          ]
+        },
+        {
+          "exclude": [
+            ".codegraph/**",
+            ".atl/**",
+            "odd/**",
             ".template.config/**",
             "templatepack.csproj",
             ".git/**",

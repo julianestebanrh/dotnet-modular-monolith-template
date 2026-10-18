@@ -4,6 +4,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
+#if (IncludePdf)
+using ModularMonolith.Modules.Files;
+using ModularMonolith.Modules.Files.Infrastructure.Persistence;
+#endif
 #if (ExampleModule)
 using ModularMonolith.Modules.Example;
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
@@ -35,6 +39,9 @@ public sealed class RetryPolicyTests
                 ["JwtSettings:Secret"] = "retry-policy-test-secret-key-minimum-32-chars!!",
                 ["JwtSettings:Issuer"] = "ModularMonolith",
                 ["JwtSettings:Audience"] = "ModularMonolith",
+#if (IncludePdf)
+                ["Storage:Provider"] = "Local",
+#endif
             })
             .Build();
 
@@ -45,6 +52,9 @@ public sealed class RetryPolicyTests
 
         services.AddAuditInfrastructure(config);
         services.AddIdentityModule(config);
+#if (IncludePdf)
+        services.AddFilesModule(config);
+#endif
 #if (ExampleModule)
         services.AddExampleModule(config);
 #endif
@@ -106,6 +116,9 @@ public sealed class RetryPolicyTests
 
         HasRetryPolicy<SharedAuditDbContext>(sp).Should().BeTrue();
         HasRetryPolicy<IdentityModuleDbContext>(sp).Should().BeTrue();
+#if (IncludePdf)
+        HasRetryPolicy<FilesModuleDbContext>(sp).Should().BeTrue();
+#endif
 #if (ExampleModule)
         HasRetryPolicy<ExampleModuleDbContext>(sp).Should().BeTrue();
 #endif

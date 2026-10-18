@@ -19,6 +19,9 @@ COPY src/Shared/Contracts/ModularMonolith.Shared.Contracts.csproj               
 COPY src/Modules/Identity/ModularMonolith.Identity.csproj                       src/Modules/Identity/
 COPY src/Modules/Notifications/ModularMonolith.Notifications.csproj             src/Modules/Notifications/
 COPY src/Modules/Administration/ModularMonolith.Administration.csproj           src/Modules/Administration/
+#if (IncludePdf)
+COPY src/Modules/Files/ModularMonolith.Files.csproj                             src/Modules/Files/
+#endif
 #if (ExampleModule)
 COPY src/Modules/Example/ModularMonolith.Example.csproj                         src/Modules/Example/
 #endif

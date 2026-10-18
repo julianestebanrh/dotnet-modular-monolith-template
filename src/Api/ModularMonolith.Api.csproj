@@ -11,6 +11,9 @@
     <ProjectReference Include="..\Modules\Administration\ModularMonolith.Administration.csproj" />
     <ProjectReference Include="..\Modules\Identity\ModularMonolith.Identity.csproj" />
     <ProjectReference Include="..\Modules\Notifications\ModularMonolith.Notifications.csproj" />
+    <!--#if (IncludePdf)-->
+    <ProjectReference Include="..\Modules\Files\ModularMonolith.Files.csproj" />
+    <!--#endif-->
     <!--#if (ExampleModule)-->
     <ProjectReference Include="..\Modules\Example\ModularMonolith.Example.csproj" />
     <!--#endif-->

@@ -16,6 +16,9 @@ public sealed class ApiDesignTests
         typeof(Modules.Identity.AssemblyReference).Assembly,
         typeof(Modules.Notifications.AssemblyReference).Assembly,
         typeof(Modules.Administration.AssemblyReference).Assembly,
+#if (IncludePdf)
+        typeof(Modules.Files.AssemblyReference).Assembly,
+#endif
 #if (ExampleModule)
         typeof(Modules.Example.AssemblyReference).Assembly,
 #endif

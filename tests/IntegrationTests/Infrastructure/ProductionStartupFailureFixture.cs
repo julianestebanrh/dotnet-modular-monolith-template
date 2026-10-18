@@ -61,6 +61,10 @@ public sealed class ProductionStartupFailureFixture : IAsyncLifetime
             ["RateLimiting:PermitLimit"] = "10000",
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
+#if (IncludePdf)
+            ["Storage:Provider"] = "Local",
+            ["Storage:Local:RootPath"] = Path.Combine(AppContext.BaseDirectory, "artifacts", "test-storage", Guid.NewGuid().ToString("N")),
+#endif
             // NO ForwardedHeaders:* — exercises the "Production fails to start" path.
         };
 

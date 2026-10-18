@@ -136,6 +136,10 @@ public class MiddlewareBehaviourFactory : IAsyncLifetime
             ["RateLimiting:ExportWindowSeconds"] = _options.ExportWindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
+#if (IncludePdf)
+            ["Storage:Provider"] = "Local",
+            ["Storage:Local:RootPath"] = Path.Combine(AppContext.BaseDirectory, "artifacts", "test-storage", Guid.NewGuid().ToString("N")),
+#endif
         };
 
         if (_options.TrustedProxy is not null)

@@ -14,5 +14,8 @@
          this constant is removed so all #if (ExampleModule) blocks are stripped. -->
     <DefineConstants>$(DefineConstants);ExampleModule</DefineConstants>
     <!--#endif-->
+    <!--#if (IncludePdf)-->
+    <DefineConstants>$(DefineConstants);IncludePdf</DefineConstants>
+    <!--#endif-->
   </PropertyGroup>
 </Project>
