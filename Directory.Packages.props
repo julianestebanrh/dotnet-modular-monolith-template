@@ -68,6 +68,10 @@
     <PackageVersion Include="Microsoft.FeatureManagement.AspNetCore" Version="4.6.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Templating">
+    <PackageVersion Include="Fluid.Core" Version="2.40.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Email">
     <!-- Updated from 4.11.0 to 4.17.0 — patches GHSA-9j88-vvj5-vhgr (MailKit) and GHSA-g7hc-96xr-gvvx (MimeKit) -->
     <PackageVersion Include="MailKit" Version="4.17.0" />
