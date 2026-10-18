@@ -59,6 +59,24 @@ public static class IdentityModule
                 "JwtSettings:AccessTokenMinutes and JwtSettings:RefreshTokenDays must be positive.")
             .ValidateOnStart();
 
+        // Independent token lifetimes — reject invalid configuration before accepting requests.
+        services.AddOptions<IdentityTokenSettings>()
+            .Bind(configuration.GetSection("IdentityTokens"))
+            .Validate(
+                s => s.EmailConfirmationMinutes is >= 1 and <= 1440,
+                "IdentityTokens:EmailConfirmationMinutes must be between 1 and 1440 minutes.")
+            .Validate(
+                s => s.PasswordResetMinutes is >= 1 and <= 1440,
+                "IdentityTokens:PasswordResetMinutes must be between 1 and 1440 minutes.")
+            .ValidateOnStart();
+
+        services.AddOptions<EmailConfirmationTokenProviderOptions>()
+            .Configure<IOptions<IdentityTokenSettings>>((options, settings) =>
+                options.TokenLifespan = TimeSpan.FromMinutes(settings.Value.EmailConfirmationMinutes));
+        services.AddOptions<DataProtectionTokenProviderOptions>()
+            .Configure<IOptions<IdentityTokenSettings>>((options, settings) =>
+                options.TokenLifespan = TimeSpan.FromMinutes(settings.Value.PasswordResetMinutes));
+
         // Bind app-level settings — BaseUrl used to build email confirmation and password-reset links
         services.AddOptions<AppSettings>()
             .Bind(configuration.GetSection("AppSettings"))
@@ -87,6 +105,7 @@ public static class IdentityModule
         // ASP.NET Identity
         services.AddIdentityCore<ApplicationUser>(options =>
             {
+                options.Tokens.EmailConfirmationTokenProvider = EmailConfirmationTokenProvider.ProviderName;
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
                 options.Lockout.AllowedForNewUsers = true;
@@ -98,7 +117,8 @@ public static class IdentityModule
             })
             .AddRoles<IdentityRole<Guid>>()
             .AddEntityFrameworkStores<IdentityModuleDbContext>()
-            .AddDefaultTokenProviders();
+            .AddDefaultTokenProviders()
+            .AddTokenProvider<EmailConfirmationTokenProvider>(EmailConfirmationTokenProvider.ProviderName);
 
         // Auth services
         services.AddScoped<IJwtService, JwtService>();
