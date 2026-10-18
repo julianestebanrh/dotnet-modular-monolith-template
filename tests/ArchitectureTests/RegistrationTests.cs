@@ -40,7 +40,8 @@ public sealed class RegistrationTests
             .Build();
 
         services.AddLogging();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
 
         services.AddCacheInfrastructure(config);
@@ -108,7 +109,8 @@ public sealed class RegistrationTests
             .Build();
 
         services.AddLogging();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
         services.AddIdentityModule(config);
 #if (ExampleModule)
@@ -151,7 +153,8 @@ public sealed class RegistrationTests
             .Build();
 
         services.AddLogging();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
         services.AddIdentityModule(config);
 

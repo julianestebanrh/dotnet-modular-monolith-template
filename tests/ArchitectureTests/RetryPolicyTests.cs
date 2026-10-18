@@ -40,7 +40,8 @@ public sealed class RetryPolicyTests
 
         services.AddLogging();
         services.AddHttpContextAccessor();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
 
         services.AddAuditInfrastructure(config);
         services.AddIdentityModule(config);

@@ -12,5 +12,5 @@ public sealed record PasswordResetRequestedEvent(
     Guid UserId,
     string Email,
     string UserName,
-    string ResetToken,
+    [property: OutboxEncrypted] string ResetToken,
     string BaseUrl);

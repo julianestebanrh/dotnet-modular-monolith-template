@@ -8,6 +8,9 @@ public static class OutboxServiceExtensions
 {
     public static IServiceCollection AddOutboxProcessor(this IServiceCollection services)
     {
+        services.AddDataProtection();
+        services.AddOptions<OutboxOptions>().BindConfiguration("Outbox");
+        services.AddSingleton<OutboxPayloadProtector>();
         services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
         services.AddTransient<ProcessOutboxMessagesJob>();
         services.AddTransient<CleanupOutboxMessagesJob>();

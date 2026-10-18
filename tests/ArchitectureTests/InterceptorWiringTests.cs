@@ -10,6 +10,7 @@ using ModularMonolith.Modules.Example;
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
 #endif
 using ModularMonolith.Shared.Infrastructure.Outbox;
+using ModularMonolith.Shared.Infrastructure.Extensions;
 
 namespace ModularMonolith.ArchitectureTests;
 
@@ -43,7 +44,8 @@ public sealed class InterceptorWiringTests
 
         services.AddLogging();
         services.AddHttpContextAccessor();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
 
         services.AddIdentityModule(config);
 #if (ExampleModule)

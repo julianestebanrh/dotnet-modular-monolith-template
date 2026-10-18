@@ -11,5 +11,5 @@ public sealed record EmailConfirmationRequestedEvent(
     Guid UserId,
     string Email,
     string UserName,
-    string ConfirmationToken,
+    [property: OutboxEncrypted] string ConfirmationToken,
     string BaseUrl);
