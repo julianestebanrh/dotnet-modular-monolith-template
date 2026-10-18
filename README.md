@@ -90,10 +90,10 @@ These diagrams introduce the shape of the template, not every implementation det
 | `src/Modules/Example/` | Optional reference slice: CQRS, named filters, Mapster, soft delete, fire-and-forget |
 | `src/Shared/Domain/` | Entity<TId>, IDomainEvent, IAuditable, IUserOwned |
 | `src/Shared/Application/` | ICommand/IQuery, decorator pipeline (Logging/Validation/Audit), ICacheService, pagination |
-| `src/Shared/Infrastructure/` | IOutboxContext, BaseModuleDbContext, ProcessOutboxMessagesJob, Redis cache, Audit, Liquid template renderer |
+| `src/Shared/Infrastructure/` | IOutboxContext, BaseModuleDbContext, ProcessOutboxMessagesJob, Redis cache, Audit, Liquid template renderer, `IFileStorage` (Local and S3-compatible) |
 | `src/Shared/Contracts/` | Cross-module event records |
 | `src/ServiceDefaults/` | OTel traces/metrics/logs, health checks, resilience |
-| `src/AppHost/` | Aspire 9.3 orchestration: Postgres + pgAdmin, Redis + Commander, Mailpit (dev mail catcher) |
+| `src/AppHost/` | Aspire 9.3 orchestration: Postgres + pgAdmin, Redis + Commander, Mailpit (dev mail catcher), SeaweedFS (dev S3 storage) |
 | `tools/email-templates/` | MJML build tooling for email templates (Node only needed when editing templates) |
 | `tests/` | Unit, Integration (Testcontainers), Architecture (NetArchTest) |
 
@@ -143,6 +143,7 @@ These diagrams introduce the shape of the template, not every implementation det
 | pgAdmin | http://localhost:5050 (admin@local.dev / admin) |
 | RedisCommander | http://localhost:8081 |
 | Mailpit (dev inbox, SMTP `localhost:1025`) | http://localhost:8025 |
+| SeaweedFS (dev S3 API, see [file storage](docs/development/file-storage.md)) | http://localhost:8333 |
 
 ### Full stack in Docker
 

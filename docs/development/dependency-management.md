@@ -22,6 +22,7 @@ Email template compilation uses npm, isolated in `tools/email-templates/`. `mjml
 
 ## Required pins
 
+- `AWSSDK.S3` is pinned in `Directory.Packages.props` and referenced only by `Shared/Infrastructure`; modules never reference it. The SeaweedFS image used for local development and tests is pinned by version and digest, and is bumped deliberately together with its contract-suite run.
 - `Newtonsoft.Json 13.0.4` is pinned for CVE `GHSA-5crp-9r3c-p9vr`; do not downgrade it.
 - `System.Security.Cryptography.Pkcs 10.0.13` is pinned for `GHSA-846f-f764-76mx` and `GHSA-2fmv-rv2c-59x7`. MimeKit (through MailKit) still depends on 10.0.0, so `ModularMonolith.Notifications.csproj` references the patched version directly. Remove both once MimeKit ships a patched dependency.
 - `MessagePack 2.5.307` is pinned for `GHSA-qhrr-8q5h-9q3h` (transitive through Aspire/StreamJsonRpc, wired by a direct reference in `AppHost.csproj`). Stay on the 2.x line.

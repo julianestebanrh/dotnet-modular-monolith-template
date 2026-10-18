@@ -22,6 +22,7 @@ Keep universal rules in this `AGENTS.md` and tests/CI, detailed guidance in `doc
 | Authentication, authorization, tokens, headers, proxies, or rate limits | [docs/development/identity-and-security.md](docs/development/identity-and-security.md) |
 | Mapping, time, caching, pagination, or background side effects | [docs/development/application-patterns.md](docs/development/application-patterns.md) |
 | Endpoints, Aspire, Docker, CI, releases, or deployment | [docs/api-and-platform-operations.md](docs/api-and-platform-operations.md) |
+| Stored files, `IFileStorage`, or object-storage settings | [docs/development/file-storage.md](docs/development/file-storage.md) |
 | Email bodies, templates, or SMTP settings | [docs/development/email-templates.md](docs/development/email-templates.md) |
 | NuGet packages or build properties | [docs/development/dependency-management.md](docs/development/dependency-management.md) |
 | Test infrastructure or asynchronous assertions | [docs/development/testing.md](docs/development/testing.md) |
@@ -181,6 +182,12 @@ Do not turn an architecture-test failure into an exception. Read the linked guid
 - An empty forwarded-header allowlist trusts all sources in ASP.NET Core. Production startup must reject missing `KnownProxies` and `KnownNetworks` configuration.
 - The global rate limiter depends on trusted forwarded headers for meaningful client-IP partitioning. Preserve account partitioning for auth endpoints and IP fallback for refresh.
 - The audit redactor does not recurse. Do not add nested credential values to commands or implement `ISkipAudit` until their safety model is intentionally redesigned.
+
+## File storage
+
+- Store files through `IFileStorage` (`Shared/Application/Ports`), bytes by opaque key only. Authorization, ownership, retention and business metadata belong to the owning module; build keys from identifiers you control, never from user-supplied file names.
+- Modules never reference `Amazon.*`, `LocalFileStorage` or `S3CompatibleFileStorage`; the providers are internal to `Shared/Infrastructure` and `FileStorageBoundaryTests` enforces it. `Storage:Provider` selects `Local` or `S3Compatible`; when it is absent nothing is registered.
+- A temporary URL is a bearer credential: authorize first, never log it. Storage credentials come from a secret store, never source control. See [file storage](docs/development/file-storage.md).
 
 ## Dependency and delivery rules
 
