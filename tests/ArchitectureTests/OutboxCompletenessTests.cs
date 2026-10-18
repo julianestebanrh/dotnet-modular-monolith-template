@@ -113,6 +113,38 @@ public sealed class OutboxCompletenessTests
                      "to keep inbox deduplication stable across class and namespace renames");
     }
 
+    /// <summary>Inbox keys share one database namespace, even across module assemblies.</summary>
+    [Fact]
+    public void AllInboxHandlerKeys_MustBeUniqueAcrossAssemblies()
+    {
+        Assembly[] assemblies =
+        [
+            typeof(Modules.Identity.AssemblyReference).Assembly,
+            typeof(Modules.Notifications.AssemblyReference).Assembly,
+            typeof(Modules.Administration.AssemblyReference).Assembly,
+#if (ExampleModule)
+            typeof(Modules.Example.AssemblyReference).Assembly,
+#endif
+            typeof(ProcessOutboxMessagesJob).Assembly,
+            typeof(IEventHandler<>).Assembly,
+            typeof(EventTypeNameAttribute).Assembly,
+            typeof(Shared.Contracts.Events.UserRegisteredEvent).Assembly
+        ];
+
+        var duplicates = assemblies
+            .SelectMany(assembly => assembly.GetTypes())
+            .Select(type => new { Type = type, Key = type.GetCustomAttribute<InboxHandlerKeyAttribute>()?.Key })
+            .Where(handler => handler.Key is not null)
+            .GroupBy(handler => handler.Key!, StringComparer.Ordinal)
+            .Where(group => group.Count() > 1)
+            .Select(group => $"{group.Key}: {string.Join(", ", group.Select(handler => handler.Type.FullName))}")
+            .ToList();
+
+        duplicates.Should().BeEmpty(
+            because: "[InboxHandlerKey] values must be globally unique across production assemblies " +
+                     "so one handler cannot suppress another handler's delivery");
+    }
+
     [Fact]
     public void AllIOutboxContextImplementations_ShouldBeRegisteredInDI()
     {
