@@ -61,7 +61,7 @@ jobs:
         run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/architecture
 
       - name: Warm up Testcontainers images
-        run: docker pull postgres:17-alpine && docker pull redis:7-alpine
+        run: docker pull postgres:17-alpine && docker pull redis:7-alpine && docker pull chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
 
       - name: Run integration tests
         run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/integration
