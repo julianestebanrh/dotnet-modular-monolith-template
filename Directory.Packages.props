@@ -52,6 +52,10 @@
     <PackageVersion Include="Hangfire.PostgreSql" Version="1.21.1" />
   </ItemGroup>
 
+  <ItemGroup Label="File storage">
+    <PackageVersion Include="AWSSDK.S3" Version="4.0.104.4" />
+  </ItemGroup>
+
   <ItemGroup Label="Caching">
     <PackageVersion Include="StackExchange.Redis" Version="3.1.31" />
     <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.10" />
