@@ -11,6 +11,10 @@
     <PackageVersion Include="EFCore.NamingConventions" Version="10.0.1" />
   </ItemGroup>
 
+  <ItemGroup Label="Data Protection">
+    <PackageVersion Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.10" />
+  </ItemGroup>
+
   <ItemGroup Label="ASP.NET Identity">
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.10" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.10" />
@@ -146,6 +150,13 @@
          ModularMonolith.Notifications.csproj wires this pin up for Notifications and every project that
          references it. Remove the pin and the direct reference once MimeKit depends on a patched version. -->
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <!-- CVE GHSA-7hqp-7c5m-4vq6, GHSA-c399-9853-6jmj, GHSA-r955-8q5j-3h83: System.Security.Cryptography.Xml
+         10.0.0-10.0.12 denial of service. Transitive via Microsoft.AspNetCore.DataProtection (pulled by
+         Microsoft.AspNetCore.DataProtection.EntityFrameworkCore 10.0.10, which must match the EF Core pin).
+         Patched at 10.0.13. A direct reference in ModularMonolith.Shared.Infrastructure.csproj wires this pin
+         up for every project that references it. Remove both once the DataProtection packages depend on a
+         patched version. -->
+    <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.13" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">
