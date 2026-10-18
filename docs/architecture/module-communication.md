@@ -42,7 +42,7 @@ The current Identity registration flow is a specific implementation of the Contr
 
 1. `UserRegisteredEvent` is an immutable record in `Shared/Contracts` marked `[EventTypeName("identity.user-registered")]`, which gives queued messages a stable type key. Time-sensitive code in Modules and `Shared.Domain` obtains UTC time through `TimeProvider`.
 2. `ProcessOutboxMessagesJob` later dispatches the event to Notifications. Its `IEventHandler<UserRegisteredEvent>` is marked `[InboxHandlerKey("notifications.user-registered.handler")]`, so Inbox deduplication survives handler renames.
-3. The Notifications handler builds the confirmation link and calls `IEmailSender.SendAsync`. It remains idempotent because Outbox delivery is at-least-once.
+3. The Notifications handler builds the confirmation link and a typed model. `IEmailComposer` renders the module's `.txt.liquid` and `.html.liquid` templates through `ITemplateRenderer`, and `IEmailSender.SendAsync(EmailMessage)` sends one `multipart/alternative` message through the SMTP transport. It remains idempotent because Outbox delivery is at-least-once. See [email templates](../development/email-templates.md).
 
 ---
 

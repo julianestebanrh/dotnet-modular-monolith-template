@@ -86,14 +86,15 @@ These diagrams introduce the shape of the template, not every implementation det
 | Layer | Description |
 |-------|-------------|
 | `src/Modules/Identity/` | Full ASP.NET Identity auth: Register, Login, Logout, RefreshToken, ForgotPassword, ResetPassword, ConfirmEmail — with account-partitioned auth rate limiting, JTI-based access-token revocation at logout, ownership-checked refresh-token revocation, and anti-enumeration guards on every public endpoint |
-| `src/Modules/Notifications/` | Event-driven email via Outbox — stateless, no DbContext |
+| `src/Modules/Notifications/` | Event-driven email via Outbox — stateless, no DbContext. HTML + plain-text emails from Liquid templates compiled from MJML (`tools/email-templates/`) |
 | `src/Modules/Example/` | Optional reference slice: CQRS, named filters, Mapster, soft delete, fire-and-forget |
 | `src/Shared/Domain/` | Entity<TId>, IDomainEvent, IAuditable, IUserOwned |
 | `src/Shared/Application/` | ICommand/IQuery, decorator pipeline (Logging/Validation/Audit), ICacheService, pagination |
-| `src/Shared/Infrastructure/` | IOutboxContext, BaseModuleDbContext, ProcessOutboxMessagesJob, Redis cache, Audit |
+| `src/Shared/Infrastructure/` | IOutboxContext, BaseModuleDbContext, ProcessOutboxMessagesJob, Redis cache, Audit, Liquid template renderer |
 | `src/Shared/Contracts/` | Cross-module event records |
 | `src/ServiceDefaults/` | OTel traces/metrics/logs, health checks, resilience |
-| `src/AppHost/` | Aspire 9.3 orchestration: Postgres + pgAdmin, Redis + Commander |
+| `src/AppHost/` | Aspire 9.3 orchestration: Postgres + pgAdmin, Redis + Commander, Mailpit (dev mail catcher) |
+| `tools/email-templates/` | MJML build tooling for email templates (Node only needed when editing templates) |
 | `tests/` | Unit, Integration (Testcontainers), Architecture (NetArchTest) |
 
 ## Prerequisites
@@ -103,6 +104,7 @@ These diagrams introduce the shape of the template, not every implementation det
 | .NET SDK | 10.0+ | `dotnet --version` must show 10.x |
 | Docker Desktop | latest | Required for Testcontainers + infrastructure |
 | Aspire workload | 9.x | `dotnet workload install aspire` (optional, see Docker alternative) |
+| Node.js | see `tools/email-templates/.nvmrc` | Optional — only to edit MJML email templates and run `scripts/check-email-templates.sh` |
 
 ## Local development
 
@@ -140,6 +142,7 @@ These diagrams introduce the shape of the template, not every implementation det
 | Scalar (OpenAPI) | http://localhost:5000/scalar/v1 |
 | pgAdmin | http://localhost:5050 (admin@local.dev / admin) |
 | RedisCommander | http://localhost:8081 |
+| Mailpit (dev inbox, SMTP `localhost:1025`) | http://localhost:8025 |
 
 ### Full stack in Docker
 
@@ -158,7 +161,7 @@ dotnet test tests/IntegrationTests/           # requires Docker running
 
 ## Git workflow
 
-This project enforces [Conventional Commits](https://www.conventionalcommits.org) via **Husky.Net** (a .NET tool — no Node.js required). Hooks are installed automatically on `dotnet restore`.
+This project enforces [Conventional Commits](https://www.conventionalcommits.org) via **Husky.Net** (a .NET tool — no Node.js required for commits or builds). Hooks are installed automatically on `dotnet restore`.
 
 ### Commit types
 

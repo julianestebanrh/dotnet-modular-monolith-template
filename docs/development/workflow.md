@@ -23,7 +23,8 @@ dotnet restore   # also installs Husky git hooks automatically
 # JWT signing key (required — never put this in appsettings.json)
 dotnet user-secrets set "JwtSettings:Secret" "your-secret-min-32-chars" --project src/Api
 
-# SMTP (optional — only needed if you want real email delivery in dev)
+# SMTP (optional — Mailpit already catches dev email; see docs/development/email-templates.md.
+# Set these only for real email delivery)
 dotnet user-secrets set "SmtpSettings:Host" "smtp.example.com" --project src/Api
 dotnet user-secrets set "SmtpSettings:Username" "user@example.com" --project src/Api
 dotnet user-secrets set "SmtpSettings:Password" "password" --project src/Api

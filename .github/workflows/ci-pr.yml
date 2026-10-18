@@ -19,6 +19,16 @@ jobs:
         with:
           dotnet-version: "10.x"
 
+      - name: Setup Node.js (email templates)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: tools/email-templates/.nvmrc
+          cache: npm
+          cache-dependency-path: tools/email-templates/package-lock.json
+
+      - name: Verify compiled email templates
+        run: bash scripts/check-email-templates.sh
+
       - name: Restore
         run: dotnet restore ModularMonolith.slnx
         env:

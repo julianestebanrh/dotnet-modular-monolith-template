@@ -58,6 +58,8 @@ GitVersion maps `feat` to minor, `fix`/`refactor`/`perf` to patch, and `feat!` o
 
 The included GitHub Actions branch workflows already use `actions/checkout@v4` with `fetch-depth: 0` for GitVersion. Preserve complete history when adapting any branch-push workflow because a shallow checkout can silently produce `0.1.0`. The included pull-request workflow validates tests and coverage but intentionally has no release step. Keep pull-request validation separate from branch release workflows.
 
+Every CI reference also runs `scripts/check-email-templates.sh` (Node from `tools/email-templates/.nvmrc`, `npm ci`, MJML compile, diff check) so committed email templates cannot drift from their sources; see [email templates](development/email-templates.md). The Jenkins agent needs Node.js and npm for that stage.
+
 Set `CI: "true"` on `dotnet restore` to avoid hook installation. Before integration tests, warm the PostgreSQL and Redis images when the selected CI platform benefits from it: `docker pull postgres:17-alpine && docker pull redis:7-alpine`.
 
 Coverage is observational, not a gate. Unit, architecture, and integration layers use `--collect:"XPlat Code Coverage" --results-directory ./coverage/<layer>`. `reportgenerator` must be in `dotnet-tools.json`, restored with `dotnet tool restore`, and invoked with separate arguments:

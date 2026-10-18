@@ -10,6 +10,7 @@
 #   pgAdmin      → http://localhost:5050  (admin@local.dev / admin)
 #   Redis        → localhost:6379
 #   RedisCommander → http://localhost:8081
+#   Mailpit SMTP → localhost:1025, inbox UI → http://localhost:8025 (dev-only mail catcher)
 
 services:
   postgres:
@@ -68,6 +69,20 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+
+  # Local mail catcher: receives every email the API sends and renders its HTML/text parts.
+  # Dev only — never point production SMTP settings here.
+  mailpit:
+    image: axllent/mailpit:v1.31.6
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
 
 volumes:
   postgres_data:

@@ -34,6 +34,7 @@ point to the full documentation.
 
 ## 📬 Reliable Background Work
 
+- **Good-looking emails with a plain-text fallback** — welcome, confirm-email and password-reset messages go out as designed HTML with a text version for clients that cannot show it; the designs live in editable template files, not in code, and a local inbox (Mailpit) lets you preview them.
 - **Events never get lost, even if something crashes** — e.g., "a new user just signed up" reliably triggers "send them a welcome email," even if the server restarts in the middle of the process.
 - **Protection against repeat work** — built-in deduplication helps prevent the same event from being handled twice when the system retries it; handlers are still designed to be safe if delivery repeats.
 - **A dashboard to see scheduled/background jobs**, locked down so only admins can view it.

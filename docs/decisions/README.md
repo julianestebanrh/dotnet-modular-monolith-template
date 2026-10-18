@@ -8,6 +8,10 @@ Add an ADR when choosing or materially changing an architectural boundary, persi
 
 Do not add an ADR for routine implementation details already covered by a guide or test.
 
+## Decisions
+
+- [Render email from Liquid templates compiled from MJML](0001-email-templates-liquid-mjml.md)
+
 ## Required fields
 
 Create a descriptively named Markdown file and include:

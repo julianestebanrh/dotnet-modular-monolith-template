@@ -27,6 +27,8 @@ dotnet test tests/ArchitectureTests/
 dotnet test tests/IntegrationTests/ # requires Docker
 ```
 
+When you change an email template, also run `bash scripts/check-email-templates.sh` (needs Node; see [email templates](docs/development/email-templates.md)).
+
 Do not report a check as passing unless you ran it. For asynchronous Outbox effects, poll in integration tests rather than asserting results synchronously.
 
 ## Architecture and contract expectations

@@ -22,6 +22,7 @@ Keep universal rules in this `AGENTS.md` and tests/CI, detailed guidance in `doc
 | Authentication, authorization, tokens, headers, proxies, or rate limits | [docs/development/identity-and-security.md](docs/development/identity-and-security.md) |
 | Mapping, time, caching, pagination, or background side effects | [docs/development/application-patterns.md](docs/development/application-patterns.md) |
 | Endpoints, Aspire, Docker, CI, releases, or deployment | [docs/api-and-platform-operations.md](docs/api-and-platform-operations.md) |
+| Email bodies, templates, or SMTP settings | [docs/development/email-templates.md](docs/development/email-templates.md) |
 | NuGet packages or build properties | [docs/development/dependency-management.md](docs/development/dependency-management.md) |
 | Test infrastructure or asynchronous assertions | [docs/development/testing.md](docs/development/testing.md) |
 | Architecture rationale and forbidden shortcuts | [docs/architecture/overview.md](docs/architecture/overview.md), [docs/architecture/misuse-guide.md](docs/architecture/misuse-guide.md) |
@@ -56,6 +57,7 @@ public interface IOutboxContext
 - `ProcessOutboxMessagesJob` runs every 10 seconds (`*/10 * * * * *`), uses `FOR UPDATE SKIP LOCKED`, processes FIFO per context (`OccurredOnUtc`), and retries three times before dead-lettering a message as processed with an error.
 - `CleanupOutboxMessagesJob` runs weekly and deletes processed rows older than seven days.
 - Identity registration and password flows raise Contracts events; Notifications consumes them through `IEventHandler<T>` and calls `IEmailSender.SendAsync`.
+- Email bodies are rendered from `.txt.liquid` and compiled `.html.liquid` templates through `ITemplateRenderer`; modules never reference `Fluid`, never edit compiled HTML by hand, and never log rendered bodies or links that carry tokens. See [email templates](docs/development/email-templates.md).
 - `IEmailSender` belongs to `Notifications/Application`; only Notifications may inject it. Use MailKit's `MailKit.Net.Smtp.SmtpClient`, never `System.Net.Mail.SmtpClient`.
 - Outbox delivery is at-least-once. Inbox deduplication helps, but handlers remain idempotent because a crash between handling and inbox commit can redeliver.
 

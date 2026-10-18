@@ -23,7 +23,7 @@ await PollUntil(
     interval: TimeSpan.FromMilliseconds(100));
 ```
 
-`FakeEmailSender` captures `SendAsync(to, subject, body)` in memory; use `GetEmailsFor(address)` to inspect sent messages. `SmtpEmailSender` is replaced in integration tests, so real SMTP is never required. `FakeFeatureManager` provides per-test feature-flag toggles through `ConfigureTestServices`; do not depend on environment configuration.
+`FakeEmailSender` captures each `EmailMessage` in memory as a `SentEmail` (`To`, `Subject`, `TextBody`, `HtmlBody`); inspect them through `SentEmails`. `MimeEmailSender` is replaced in integration tests, so real SMTP is never required. `FakeFeatureManager` provides per-test feature-flag toggles through `ConfigureTestServices`; do not depend on environment configuration.
 
 Use `AdminTokenHelper` to get a bearer token from `IJwtService` during administrative setup. Do not use Login in setup; reserve it for authentication-flow tests.
 
