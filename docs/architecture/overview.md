@@ -109,7 +109,7 @@ Shared/Contracts/Events/
 ## Module Responsibilities
 
 ### Identity
-Full authentication: Register, Login, Logout, RefreshToken, GetCurrentUser, ForgotPassword, ResetPassword, ConfirmEmail.
+Full authentication: Register, Login, Logout, RefreshToken, GetCurrentUser, ForgotPassword, ResetPassword, ConfirmEmail, ResendConfirmation.
 
 - Owns `identity` PostgreSQL schema
 - `IdentityModuleDbContext : IdentityDbContext<ApplicationUser>, IOutboxContext`
