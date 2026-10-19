@@ -234,7 +234,7 @@ public sealed class FileAccessTests(IntegrationTestFixture fixture)
         var file = FileRecord.Request("billing-" + Guid.NewGuid().ToString("N"), "invoice", Guid.NewGuid().ToString(),
             idempotencyKey ?? Guid.NewGuid().ToString(), "invoice", "v1").Value;
         var now = TimeProvider.System.GetUtcNow().UtcDateTime;
-        if (status != FileStatus.Pending) file.StartProcessing(now).IsError.Should().BeFalse();
+        if (status != FileStatus.Pending) file.StartProcessing(now, TimeSpan.FromMinutes(5)).IsError.Should().BeFalse();
         if (status == FileStatus.Ready)
             file.MarkReady(storageProvider, $"files/{file.Id.Value:N}/a + é.pdf", "application/pdf", Bytes.Length, Hash, now).IsError.Should().BeFalse();
         if (status == FileStatus.Failed) file.MarkFailed(FileRecord.StorageFailed, now).IsError.Should().BeFalse();

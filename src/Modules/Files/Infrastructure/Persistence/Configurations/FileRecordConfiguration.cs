@@ -27,6 +27,8 @@ internal sealed class FileRecordConfiguration : IEntityTypeConfiguration<FileRec
         builder.Property(f => f.IdempotencyKey).HasMaxLength(200).IsRequired();
         builder.Property(f => f.CreatedAt).IsRequired();
         builder.Property(f => f.UpdatedAt).IsRequired();
+        // Npgsql maps uint row versions to PostgreSQL's existing xmin system column.
+        builder.Property<uint>("xmin").IsRowVersion();
         builder.HasIndex(f => new { f.OwnerModule, f.IdempotencyKey })
             .IsUnique().HasDatabaseName("ux_file_records_owner_module_idempotency_key");
         builder.HasIndex(f => new { f.OwnerModule, f.OwnerType, f.OwnerId })

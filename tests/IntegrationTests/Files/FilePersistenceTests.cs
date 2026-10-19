@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -26,11 +29,69 @@ public sealed class FilePersistenceTests(IntegrationTestFixture fixture)
     }
 
     [Fact]
+    public void Xmin_IsSystemRowVersion_WithSynchronizedSnapshotAndNoSchemaSql()
+    {
+        using var scope = fixture.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<FilesModuleDbContext>();
+        var property = db.Model.FindEntityType(typeof(FileRecord))!.FindProperty("xmin")!;
+        property.IsShadowProperty().Should().BeTrue();
+        property.ClrType.Should().Be<uint>();
+        property.IsConcurrencyToken.Should().BeTrue();
+        property.ValueGenerated.Should().Be(ValueGenerated.OnAddOrUpdate);
+        property.GetColumnName().Should().Be("xmin");
+        property.GetColumnType().Should().Be("xid");
+        db.Database.HasPendingModelChanges().Should().BeFalse();
+
+        // Compare shipped Initial to the current model. Npgsql suppresses system-column DDL:
+        // the snapshot changes, but no physical column or empty migration should be added.
+        var migrations = db.GetService<IMigrationsAssembly>();
+        var initial = migrations.Migrations.Single(m => m.Key.EndsWith("_Initial", StringComparison.Ordinal));
+        var migration = migrations.CreateMigration(initial.Value, db.Database.ProviderName!);
+        var previous = db.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel, designTime: true);
+        var current = db.GetService<IDesignTimeModel>().Model;
+        var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(previous.GetRelationalModel(), current.GetRelationalModel());
+        var sql = db.GetService<IMigrationsSqlGenerator>().Generate(operations, current);
+        sql.Should().BeEmpty("xmin already exists; no schema SQL, destructive or otherwise, is needed");
+    }
+
+    [Fact]
+    public async Task ConcurrentClaims_SecondSaveIsRejected_AndFirstClaimWins()
+    {
+        var file = FileRecord.Request("billing", "invoice", Guid.NewGuid().ToString(), Guid.NewGuid().ToString()).Value;
+        using (var scope = fixture.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FilesModuleDbContext>();
+            db.FileRecords.Add(file);
+            await db.SaveChangesAsync();
+        }
+
+        using var firstScope = fixture.CreateScope();
+        using var secondScope = fixture.CreateScope();
+        var firstDb = firstScope.ServiceProvider.GetRequiredService<FilesModuleDbContext>();
+        var secondDb = secondScope.ServiceProvider.GetRequiredService<FilesModuleDbContext>();
+        var first = await firstDb.FileRecords.SingleAsync(f => f.Id == file.Id);
+        var second = await secondDb.FileRecords.SingleAsync(f => f.Id == file.Id);
+        var now = TimeProvider.System.GetUtcNow().UtcDateTime;
+        first.StartProcessing(now, TimeSpan.FromMinutes(5)).IsError.Should().BeFalse();
+        second.StartProcessing(now.AddSeconds(1), TimeSpan.FromMinutes(5)).IsError.Should().BeFalse();
+        await firstDb.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => secondDb.SaveChangesAsync());
+
+        using var readScope = fixture.CreateScope();
+        var readDb = readScope.ServiceProvider.GetRequiredService<FilesModuleDbContext>();
+        var stored = await readDb.FileRecords.AsNoTracking().SingleAsync(f => f.Id == file.Id);
+        stored.Should().BeEquivalentTo(first);
+        stored.Status.Should().Be(FileStatus.Processing);
+        stored.SafeError.Should().BeNull();
+        (await readDb.FileRecords.CountAsync(f => f.IdempotencyKey == file.IdempotencyKey)).Should().Be(1);
+    }
+
+    [Fact]
     public async Task FileRecord_RoundTripsReadyMetadataAndAuditTimestamps_WithStringStatus()
     {
         var file = FileRecord.Request("billing", "invoice", Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), "invoice", "v1").Value;
         var now = TimeProvider.System.GetUtcNow().UtcDateTime;
-        file.StartProcessing(now).IsError.Should().BeFalse();
+        file.StartProcessing(now, TimeSpan.FromMinutes(5)).IsError.Should().BeFalse();
         file.MarkReady("Local", $"files/{file.Id.Value:N}", "application/pdf", 123, new string('a', 64), now).IsError.Should().BeFalse();
 
         using (var scope = fixture.CreateScope())
@@ -56,7 +117,7 @@ public sealed class FilePersistenceTests(IntegrationTestFixture fixture)
         var pending = FileRecord.Request("billing", "invoice", Guid.NewGuid().ToString(), Guid.NewGuid().ToString()).Value;
         var failed = FileRecord.Request("billing", "invoice", Guid.NewGuid().ToString(), Guid.NewGuid().ToString()).Value;
         var now = TimeProvider.System.GetUtcNow().UtcDateTime;
-        failed.StartProcessing(now).IsError.Should().BeFalse();
+        failed.StartProcessing(now, TimeSpan.FromMinutes(5)).IsError.Should().BeFalse();
         failed.MarkFailed(FileRecord.StorageFailed, now).IsError.Should().BeFalse();
         using (var scope = fixture.CreateScope())
         {

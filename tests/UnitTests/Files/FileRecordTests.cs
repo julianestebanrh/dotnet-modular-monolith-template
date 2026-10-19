@@ -8,6 +8,7 @@ public sealed class FileRecordTests
 {
     private static readonly DateTime Now = new(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
     private static readonly string Hash = new('a', 64);
+    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(5);
 
     [Fact]
     public void Request_CreatesPendingWithOwnerAndOptionalTemplate()
@@ -93,7 +94,7 @@ public sealed class FileRecordTests
     public void StartProcessing_FromPendingOrFailed_ClearsErrorAndUsesPassedTime(FileStatus status)
     {
         var file = InStatus(status);
-        file.StartProcessing(Now.AddMinutes(1)).IsError.Should().BeFalse();
+        file.StartProcessing(Now.AddMinutes(1), Lease).IsError.Should().BeFalse();
         file.Status.Should().Be(FileStatus.Processing);
         file.SafeError.Should().BeNull();
         file.UpdatedAt.Should().Be(Now.AddMinutes(1));
@@ -105,7 +106,7 @@ public sealed class FileRecordTests
     public void MarkReady_FromProcessing_SetsMetadataAndUsesPassedTime(long size)
     {
         var file = InStatus(FileStatus.Failed);
-        file.StartProcessing(Now).IsError.Should().BeFalse();
+        file.StartProcessing(Now, Lease).IsError.Should().BeFalse();
         file.MarkReady("Local", "files/42", "application/pdf", size, Hash, Now.AddMinutes(1)).IsError.Should().BeFalse();
         file.Status.Should().Be(FileStatus.Ready);
         file.StorageProvider.Should().Be("Local");
@@ -120,7 +121,6 @@ public sealed class FileRecordTests
     [Theory]
     [InlineData(FileStatus.Pending, "ready")]
     [InlineData(FileStatus.Pending, "fail")]
-    [InlineData(FileStatus.Processing, "start")]
     [InlineData(FileStatus.Failed, "ready")]
     [InlineData(FileStatus.Failed, "fail")]
     [InlineData(FileStatus.Ready, "start")]
@@ -132,7 +132,7 @@ public sealed class FileRecordTests
         var before = JsonSerializer.Serialize(file);
         var result = transition switch
         {
-            "start" => file.StartProcessing(Now.AddDays(1)),
+            "start" => file.StartProcessing(Now.AddDays(1), Lease),
             "ready" => file.MarkReady("Local", "files/changed", "text/plain", 10, Hash, Now.AddDays(1)),
             _ => file.MarkFailed(FileRecord.GenerationFailed, Now.AddDays(1))
         };
@@ -145,6 +145,11 @@ public sealed class FileRecordTests
     [InlineData(FileRecord.GenerationFailed)]
     [InlineData(FileRecord.StorageFailed)]
     [InlineData(FileRecord.TemplateFailed)]
+    [InlineData(FileRecord.TemplateNotFound)]
+    [InlineData(FileRecord.ModelUnavailable)]
+    [InlineData(FileRecord.RenderRejected)]
+    [InlineData(FileRecord.PdfServiceUnavailable)]
+    [InlineData(FileRecord.GenerationTimedOut)]
     public void MarkFailed_FromProcessing_StoresOnlySafeMessageAndPassedTime(string message)
     {
         var file = InStatus(FileStatus.Processing);
@@ -203,6 +208,105 @@ public sealed class FileRecordTests
         AssertInvalidReady("Local", "key", new string('t', 201), 0, Hash);
     }
 
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public void StartProcessing_ProcessingLeaseBoundary_RejectsFreshAndReclaimsAbandoned(long ticksFromExpiry, bool allowed)
+    {
+        var file = InStatus(FileStatus.Processing);
+        var before = JsonSerializer.Serialize(file);
+        var claimTime = Now.Add(Lease).AddTicks(ticksFromExpiry);
+        var result = file.StartProcessing(claimTime, Lease);
+        result.IsError.Should().Be(!allowed);
+        if (allowed)
+        {
+            file.Status.Should().Be(FileStatus.Processing);
+            file.UpdatedAt.Should().Be(claimTime);
+            file.SafeError.Should().BeNull();
+            file.StartProcessing(claimTime.AddTicks(1), Lease).FirstError.Code.Should().Be("Files.InvalidTransition");
+        }
+        else
+        {
+            result.FirstError.Code.Should().Be("Files.InvalidTransition");
+            result.FirstError.Description.Should().Be("The file cannot perform this transition in its current state.");
+            JsonSerializer.Serialize(file).Should().Be(before);
+        }
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void StartProcessing_RejectsNonPositiveLeaseWithoutMutation(int seconds)
+    {
+        var file = Request();
+        var before = JsonSerializer.Serialize(file);
+        var result = file.StartProcessing(Now, TimeSpan.FromSeconds(seconds));
+        result.FirstError.Code.Should().Be("Files.InvalidLease");
+        result.FirstError.Description.Should().Be("A positive processing lease is required.");
+        JsonSerializer.Serialize(file).Should().Be(before);
+    }
+
+    [Fact]
+    public void Regenerate_FromReady_ClearsAllStorageMetadataAndPreservesOwnerAndTemplate()
+    {
+        var file = FileRecord.Request("billing", "invoice", "42", "key", "invoice", "v1").Value;
+        file.StartProcessing(Now, Lease).IsError.Should().BeFalse();
+        file.MarkReady("Local", "old/object", "application/pdf", 123, Hash, Now).IsError.Should().BeFalse();
+        var id = file.Id;
+        var createdAt = file.CreatedAt;
+        var result = file.Regenerate(Now.AddMinutes(1));
+        result.IsError.Should().BeFalse();
+        file.Status.Should().Be(FileStatus.Processing);
+        file.StorageProvider.Should().BeNull();
+        file.StorageKey.Should().BeNull();
+        file.ContentType.Should().BeNull();
+        file.Size.Should().Be(0);
+        file.Sha256.Should().BeNull();
+        file.SafeError.Should().BeNull();
+        file.UpdatedAt.Should().Be(Now.AddMinutes(1));
+        file.Id.Should().Be(id);
+        file.CreatedAt.Should().Be(createdAt);
+        file.OwnerModule.Should().Be("billing");
+        file.OwnerType.Should().Be("invoice");
+        file.OwnerId.Should().Be("42");
+        file.IdempotencyKey.Should().Be("key");
+        file.TemplateKey.Should().Be("invoice");
+        file.TemplateVersion.Should().Be("v1");
+    }
+
+    [Theory]
+    [InlineData(FileStatus.Pending)]
+    [InlineData(FileStatus.Processing)]
+    [InlineData(FileStatus.Failed)]
+    public void Regenerate_FromNonReady_RejectsWithoutMutation(FileStatus status)
+    {
+        var file = InStatus(status);
+        var before = JsonSerializer.Serialize(file);
+        var result = file.Regenerate(Now.AddDays(1));
+        result.FirstError.Code.Should().Be("Files.InvalidTransition");
+        JsonSerializer.Serialize(file).Should().Be(before);
+    }
+
+    [Theory]
+    [InlineData(FileFailureCategory.GenerationFailed, "File generation failed.")]
+    [InlineData(FileFailureCategory.StorageFailed, "File storage failed.")]
+    [InlineData(FileFailureCategory.TemplateFailed, "File template failed.")]
+    [InlineData(FileFailureCategory.TemplateNotFound, "File template not found.")]
+    [InlineData(FileFailureCategory.ModelUnavailable, "File model unavailable.")]
+    [InlineData(FileFailureCategory.RenderRejected, "File render rejected.")]
+    [InlineData(FileFailureCategory.PdfServiceUnavailable, "PDF service unavailable.")]
+    [InlineData(FileFailureCategory.GenerationTimedOut, "File generation timed out.")]
+    [InlineData((FileFailureCategory)999, "File generation failed.")]
+    public void SafeErrorFor_MapsCategoriesToApprovedStablePublicMessages(FileFailureCategory category, string expected)
+    {
+        var message = FileRecord.SafeErrorFor(category);
+        message.Should().Be(expected);
+        var file = InStatus(FileStatus.Processing);
+        file.MarkFailed(message, Now).IsError.Should().BeFalse();
+        file.SafeError.Should().Be(expected);
+    }
+
     private static void AssertInvalidReady(string provider, string key, string contentType, long size, string hash)
     {
         var file = InStatus(FileStatus.Processing);
@@ -225,7 +329,7 @@ public sealed class FileRecordTests
     {
         var file = Request();
         if (status == FileStatus.Pending) return file;
-        file.StartProcessing(Now).IsError.Should().BeFalse();
+        file.StartProcessing(Now, Lease).IsError.Should().BeFalse();
         if (status == FileStatus.Ready)
             file.MarkReady("Local", "files/42", "application/pdf", 1, Hash, Now).IsError.Should().BeFalse();
         if (status == FileStatus.Failed)

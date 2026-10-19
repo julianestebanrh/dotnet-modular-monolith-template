@@ -9,8 +9,10 @@ namespace ModularMonolith.Modules.Files.Domain;
 /// File metadata only; authorization and owner-specific data stay in the owning module.
 /// OwnerId is an opaque string (max 128) so owners can use Guid, numeric or external identifiers.
 /// Audit timestamps are assigned at save time by BaseModuleDbContext. Transitions also record
-/// the supplied UTC time in UpdatedAt. As with Example, there is no concurrency token;
-/// generation jobs must coordinate competing workers and idempotent retries.
+/// the supplied UTC time in UpdatedAt. PostgreSQL's xmin system column is mapped as a shadow
+/// row-version concurrency token: competing claims fail with DbUpdateConcurrencyException
+/// at save time. No application-managed column or schema migration is needed for xmin.
+/// Processing leases allow abandoned reservations to be reclaimed; callers handle a lost claim.
 /// </summary>
 public sealed class FileRecord : Entity<FileId>, IAuditable
 {
@@ -18,6 +20,24 @@ public sealed class FileRecord : Entity<FileId>, IAuditable
     public const string GenerationFailed = "File generation failed.";
     public const string StorageFailed = "File storage failed.";
     public const string TemplateFailed = "File template failed.";
+    public const string TemplateNotFound = "File template not found.";
+    public const string ModelUnavailable = "File model unavailable.";
+    public const string RenderRejected = "File render rejected.";
+    public const string PdfServiceUnavailable = "PDF service unavailable.";
+    public const string GenerationTimedOut = "File generation timed out.";
+
+    /// <summary>Maps failure categories to the public whitelist; unknown categories fail generically.</summary>
+    public static string SafeErrorFor(FileFailureCategory category) => category switch
+    {
+        FileFailureCategory.StorageFailed => StorageFailed,
+        FileFailureCategory.TemplateFailed => TemplateFailed,
+        FileFailureCategory.TemplateNotFound => TemplateNotFound,
+        FileFailureCategory.ModelUnavailable => ModelUnavailable,
+        FileFailureCategory.RenderRejected => RenderRejected,
+        FileFailureCategory.PdfServiceUnavailable => PdfServiceUnavailable,
+        FileFailureCategory.GenerationTimedOut => GenerationTimedOut,
+        _ => GenerationFailed
+    };
 
     public string OwnerModule { get; private set; } = string.Empty;
     public string OwnerType { get; private set; } = string.Empty;
@@ -62,11 +82,31 @@ public sealed class FileRecord : Entity<FileId>, IAuditable
         };
     }
 
-    public ErrorOr<Success> StartProcessing(DateTime utcNow)
+    /// <summary>Claims pending/failed work, or reclaims processing work at or beyond its lease expiry.</summary>
+    public ErrorOr<Success> StartProcessing(DateTime utcNow, TimeSpan lease)
     {
-        if (Status is not (FileStatus.Pending or FileStatus.Failed)) return InvalidTransition();
+        if (Status == FileStatus.Ready) return InvalidTransition();
+        if (lease <= TimeSpan.Zero)
+            return Error.Validation("Files.InvalidLease", "A positive processing lease is required.");
+        if (Status is not (FileStatus.Pending or FileStatus.Failed) &&
+            !(Status == FileStatus.Processing && utcNow - UpdatedAt >= lease)) return InvalidTransition();
         Status = FileStatus.Processing;
         SafeError = null;
+        UpdatedAt = utcNow;
+        return Result.Success;
+    }
+
+    /// <summary>Reclaims a ready file only when the caller has established that its stored object is missing.</summary>
+    public ErrorOr<Success> Regenerate(DateTime utcNow)
+    {
+        if (Status != FileStatus.Ready) return InvalidTransition();
+        StorageProvider = null;
+        StorageKey = null;
+        ContentType = null;
+        Size = 0;
+        Sha256 = null;
+        SafeError = null;
+        Status = FileStatus.Processing;
         UpdatedAt = utcNow;
         return Result.Success;
     }
@@ -92,13 +132,14 @@ public sealed class FileRecord : Entity<FileId>, IAuditable
     }
 
     /// <summary>
-    /// Accepts only GenerationFailed, StorageFailed or TemplateFailed (max 500 characters).
+    /// Accepts only the public failure constants (max 500 characters); SafeErrorFor maps categories to them.
     /// Callers classify failures; raw exception text must never be passed through to persistence.
     /// </summary>
     public ErrorOr<Success> MarkFailed(string safeError, DateTime utcNow)
     {
         if (Status != FileStatus.Processing) return InvalidTransition();
-        if (!IsRequired(safeError, 500) || safeError is not (GenerationFailed or StorageFailed or TemplateFailed))
+        if (!IsRequired(safeError, 500) || safeError is not (GenerationFailed or StorageFailed or TemplateFailed or
+            TemplateNotFound or ModelUnavailable or RenderRejected or PdfServiceUnavailable or GenerationTimedOut))
             return Error.Validation("Files.InvalidSafeError", "A supported public file failure message is required (maximum 500 characters).");
 
         SafeError = safeError;
