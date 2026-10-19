@@ -6,7 +6,7 @@
     "locale": "en",
     "output": "artifacts/diagrams/database-schemas.html",
     "quality_profile": "standard",
-    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "67a37433eb5b72d3f585dbbfec898f0ab655eefe" }
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3" }
   },
   "layout": { "mode": "grid", "entityW": 370, "gapX": 70, "gapY": 65 },
   "entities": [
