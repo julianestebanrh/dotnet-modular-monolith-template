@@ -37,6 +37,8 @@ Storage is optional. When `Storage:Provider` is absent nothing is registered and
 
 Environment variables use the usual `Storage__S3__SecretKey` form.
 
+`src/Api/appsettings.json` carries the defaults (`KeyPrefix`, `MaxFileSizeBytes`) but deliberately no `Provider`: a provider in the base file would switch storage on for every deployment. `AppSettingsDefaultsTests` keeps the file equal to the defaults compiled into the options classes.
+
 ## Rules for callers
 
 - Inject `IFileStorage` only from the owning module's Infrastructure/Application code. Never reference `Amazon.*`, `LocalFileStorage` or `S3CompatibleFileStorage` from a module (`FileStorageBoundaryTests`); both providers are internal.

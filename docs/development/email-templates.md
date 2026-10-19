@@ -67,7 +67,7 @@ Each name must have a `.mjml`, a `.html.liquid`, and a `.txt.liquid`. The build 
 
 `SmtpSettings` binds from the `SmtpSettings` section. An empty `Host` skips sending and logs a warning.
 
-`SmtpSettings:Headers` adds fixed headers to every message. Only names starting with `X-` are accepted (`^X-[A-Za-z0-9-]+$`); values must be non-empty, free of control characters, and at most 998 characters. Invalid settings fail application startup (`ValidateOnStart`) and the error never repeats the value.
+`SmtpSettings:Headers` (empty by default in `src/Api/appsettings.json`) adds fixed headers to every message. Only names starting with `X-` are accepted (`^X-[A-Za-z0-9-]+$`); values must be non-empty, free of control characters, and at most 998 characters. Invalid settings fail application startup (`ValidateOnStart`) and the error never repeats the value.
 
 Amazon SES over SMTP selects a configuration set with a header:
 
