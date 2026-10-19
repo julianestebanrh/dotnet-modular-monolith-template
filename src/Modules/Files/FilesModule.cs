@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ModularMonolith.Modules.Files.Infrastructure;
 using ModularMonolith.Modules.Files.Infrastructure.Persistence;
+using ModularMonolith.Shared.Application.Ports;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.Modules.Files;
@@ -24,6 +26,7 @@ public static class FilesModule
             options.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>());
         });
         services.AddScoped<IOutboxContext>(sp => sp.GetRequiredService<FilesModuleDbContext>());
+        services.AddScoped<IFileAccess, FileAccessService>();
         return services;
     }
 
