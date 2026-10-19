@@ -108,6 +108,16 @@ Shared/Contracts/Events/
 
 ## Module Responsibilities
 
+| Module | Data ownership | Collaboration |
+|---|---|---|
+| Identity | `identity` schema | Authentication and owner-provided user reads; emits notification events. |
+| Notifications | Stateless | Consumes events and sends email. |
+| Administration | No module DbContext | Reads owner-provided public interfaces. |
+| Example (optional) | `example` schema | Reference business slice. |
+<!--#if (IncludePdf)-->
+| Files (optional, `--include-pdf`) | `files` schema | Generates PDFs from owner-defined templates/models; exposes owner-authorized reads through `IFileAccess`. |
+<!--#endif-->
+
 ### Identity
 Full authentication: Register, Login, Logout, RefreshToken, GetCurrentUser, ForgotPassword, ResetPassword, ConfirmEmail, ResendConfirmation.
 
@@ -138,6 +148,19 @@ A reference business slice. Remove when you understand the patterns.
 
 - `Item` entity: CQRS, named filters (UserIsolation + SoftDelete), cursor pagination, fire-and-forget, feature flags, Outbox
 
+<!--#if (IncludePdf)-->
+### Files *(optional)*
+
+Enabled with `--include-pdf`; owns `FileRecord`, `FilesModuleDbContext`, `files.file_records` and `files.outbox_messages`. It participates in Outbox dispatch through `IOutboxContext`, the DI interceptor and resilient Npgsql registration, with a module-owned migration.
+
+- Consumes reference-only `FileGenerationRequestedEvent` from the owner's Outbox. A lightweight handler persists/reuses Pending metadata and enqueues only the file id in Hangfire.
+- `GenerateFileJob` claims work using xmin and a Processing lease, asks the owner's `IPdfModelProvider`, renders its `IPdfTemplate` through Fluid and internal Gotenberg, then saves through `IFileStorage`.
+- Commits Ready/terminal-failure state with `FileReadyEvent`/`FileGenerationFailedEvent` in its own Outbox. A valid Ready object is reused without another event.
+- Exposes only the read-only `IFileAccess` port, not a public endpoint. The owner authorizes every download and scopes every model lookup; Files never references a business module.
+
+The compact diagrams above omit this optional module. See [Files and PDF](../development/files-and-pdf.md) for its sequence, state transitions, startup requirements and limits, and [ADR 0004](../decisions/0004-files-module-and-pdf-generation.md) for rationale.
+
+<!--#endif-->
 ---
 
 ## Data Flow
@@ -246,6 +269,9 @@ PostgreSQL
 | Cache | StackExchange.Redis | 3.x |
 | Background jobs | Hangfire + PostgreSQL storage | 1.8.x |
 | Email | MailKit/MimeKit (SMTP), Fluid templates, MJML (build time) | 4.x / 2.x / 5.x |
+<!--#if (IncludePdf)-->
+| PDF generation (optional) | Internal Gotenberg Chromium service, uploaded HTML/assets | 8.38.1-chromium, version + digest pinned |
+<!--#endif-->
 | Observability | OpenTelemetry + Serilog | 1.15.x |
 | Mapping | Mapster | 10.x |
 | Feature flags | Microsoft.FeatureManagement | 4.x |

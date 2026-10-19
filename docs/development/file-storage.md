@@ -6,6 +6,10 @@
 
 Storage is optional. When `Storage:Provider` is absent nothing is registered and the application starts normally. When it is present the options are validated at startup (`ValidateOnStart`) and `IFileStorage` is a Singleton.
 
+<!--#if (IncludePdf)-->
+**With Files enabled (`--include-pdf`), storage is required:** startup fails without `Storage:Provider`. Files owns generated-file metadata and storage references; owners authorize downloads through `IFileAccess`, not raw storage keys. See [Files and PDF](files-and-pdf.md) for that workflow; the byte-only port remains independent.
+<!--#endif-->
+
 | `Storage:Provider` | Use for | Temporary URLs |
 |---|---|---|
 | `Local` | Development, single-node deployments with a persistent volume. | `null` |
@@ -36,7 +40,7 @@ Environment variables use the usual `Storage__S3__SecretKey` form.
 ## Rules for callers
 
 - Inject `IFileStorage` only from the owning module's Infrastructure/Application code. Never reference `Amazon.*`, `LocalFileStorage` or `S3CompatibleFileStorage` from a module (`FileStorageBoundaryTests`); both providers are internal.
-- A key is relative, forward-slash separated, at most 1024 UTF-8 bytes and contains no empty, `.` or `..` segments, backslashes, control characters or encoded traversal. Spaces, `+` and Unicode are fine. Build keys from identifiers you control (for example `certificates/{ownerId}/{fileId}.pdf`), never from user-supplied file names.
+- A key is relative, forward-slash separated, at most 1024 UTF-8 bytes and contains no empty, `.` or `..` segments, backslashes, control characters or encoded traversal. Spaces, `+` and Unicode are fine. Build keys from identifiers you control (for example `documents/{ownerId}/{fileId}.bin`), never from user-supplied file names.
 - `KeyPrefix` is applied inside the provider; callers never include it.
 - `SaveAsync` replaces an existing object atomically and does not dispose your stream. Objects larger than `MaxFileSizeBytes` fail with `FileStorageException` before a complete object is published. Set the limit for your use case; S3 uploads are staged in memory, so a larger limit increases memory use per concurrent upload.
 - `GetTemporaryUrlAsync` returns a bearer URL (at most seven days). Treat it like a credential: do not log it or put it in an email without the owning module's authorization decision. It returns `null` for `Local`.

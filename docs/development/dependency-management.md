@@ -22,6 +22,9 @@ Email template compilation uses npm, isolated in `tools/email-templates/`. `mjml
 
 ## Required pins
 
+<!--#if (IncludePdf)-->
+- Gotenberg is an optional internal service, not a module NuGet dependency. Its image is pinned to `gotenberg/gotenberg:8.38.1-chromium@sha256:5da4ab7b8fe7326537369e17b661be765d9a2887f77722faacdbe6d55812fb96`. Bump version and digest together in `docker-compose.yml`, `src/AppHost/Program.cs`, `tests/IntegrationTests/Pdf/GotenbergContractTests.cs` and CI pre-pulls; run the Gotenberg contract tests with the new pin. Preserve the Chromium network/JavaScript restrictions and verify renderer compatibility; see [Files and PDF](files-and-pdf.md).
+<!--#endif-->
 - `AWSSDK.S3` is pinned in `Directory.Packages.props` and referenced only by `Shared/Infrastructure`; modules never reference it. The SeaweedFS image used for local development and tests is pinned by version and digest, and is bumped deliberately together with its contract-suite run.
 - `Newtonsoft.Json 13.0.4` is pinned for CVE `GHSA-5crp-9r3c-p9vr`; do not downgrade it.
 - `System.Security.Cryptography.Pkcs 10.0.13` is pinned for `GHSA-846f-f764-76mx` and `GHSA-2fmv-rv2c-59x7`. MimeKit (through MailKit) still depends on 10.0.0, so `ModularMonolith.Notifications.csproj` references the patched version directly. Remove both once MimeKit ships a patched dependency.

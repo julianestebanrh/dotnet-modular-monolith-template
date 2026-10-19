@@ -37,6 +37,9 @@ point to the full documentation.
 
 - **Good-looking emails with a plain-text fallback** — welcome, confirm-email and password-reset messages go out as designed HTML with a text version for clients that cannot show it; the designs live in editable template files, not in code, and a local inbox (Mailpit) lets you preview them.
 - **Files go wherever you choose** — store documents on disk or in any S3-compatible service (AWS, Cloudflare R2, MinIO and similar) by changing one setting; a local test storage server comes with the project.
+<!--#if (IncludePdf)-->
+- **Optional PDF generation that runs in the background** — generate documents from your module's templates, track when they are ready or failed, and let that module decide who can download them. Enable with `--include-pdf`; [Files and PDF](docs/development/files-and-pdf.md) explains the internal rendering service and storage setup.
+<!--#endif-->
 - **Events never get lost, even if something crashes** — e.g., "a new user just signed up" reliably triggers "send them a welcome email," even if the server restarts in the middle of the process.
 - **Protection against repeat work** — built-in deduplication helps prevent the same event from being handled twice when the system retries it; handlers are still designed to be safe if delivery repeats.
 - **A dashboard to see scheduled/background jobs**, locked down so only admins can view it.

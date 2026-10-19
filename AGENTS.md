@@ -23,6 +23,9 @@ Keep universal rules in this `AGENTS.md` and tests/CI, detailed guidance in `doc
 | Mapping, time, caching, pagination, or background side effects | [docs/development/application-patterns.md](docs/development/application-patterns.md) |
 | Endpoints, Aspire, Docker, CI, releases, or deployment | [docs/api-and-platform-operations.md](docs/api-and-platform-operations.md) |
 | Stored files, `IFileStorage`, or object-storage settings | [docs/development/file-storage.md](docs/development/file-storage.md) |
+<!--#if (IncludePdf)-->
+| Files module, PDF templates, generation, or access | [docs/development/files-and-pdf.md](docs/development/files-and-pdf.md) |
+<!--#endif-->
 | Email bodies, templates, or SMTP settings | [docs/development/email-templates.md](docs/development/email-templates.md) |
 | NuGet packages or build properties | [docs/development/dependency-management.md](docs/development/dependency-management.md) |
 | Test infrastructure or asynchronous assertions | [docs/development/testing.md](docs/development/testing.md) |
@@ -189,6 +192,17 @@ Do not turn an architecture-test failure into an exception. Read the linked guid
 - Modules never reference `Amazon.*`, `LocalFileStorage` or `S3CompatibleFileStorage`; the providers are internal to `Shared/Infrastructure` and `FileStorageBoundaryTests` enforces it. `Storage:Provider` selects `Local` or `S3Compatible`; when it is absent nothing is registered.
 - A temporary URL is a bearer credential: authorize first, never log it. Storage credentials come from a secret store, never source control. See [file storage](docs/development/file-storage.md).
 
+<!--#if (IncludePdf)-->
+## Files and PDF
+
+- Owners define/register `IPdfTemplate`, `IPdfModelProvider<TModel>` and `AddTemplateModel<TModel>()`; providers authorize and scope idempotent, read-only model lookup. Files never references owner assemblies.
+- Requests carry references only, never models, HTML or PII. Persist `FileGenerationRequestedEvent` in the owner's Outbox with a stable idempotency key; the Files handler enqueues only the file id. Completion returns through the Files Outbox.
+- Use `IFileAccess` for reads only after owner authorization. There is no public Files download endpoint; Local URL results are `null`, so stream through the owner.
+- Modules never reference Gotenberg or the concrete renderer. Upload assets, never fetch URLs; keep Chromium network/JavaScript restrictions and the host's HTTP resilience opt-out unchanged.
+- Change `FileRecord` state only through aggregate methods. Preserve xmin/lease claims and Ready-object reuse; lease expiry is not an automatic recovery scheduler.
+- Never log HTML, model values or exception text. Only whitelisted safe failure messages cross persistence/event/Hangfire boundaries. See [Files and PDF](docs/development/files-and-pdf.md).
+
+<!--#endif-->
 ## Dependency and delivery rules
 
 - Central Package Management is mandatory: versions belong only in `Directory.Packages.props`; `Directory.Build.props` contains build properties; normal project references have no `Version=`. See [dependency management](docs/development/dependency-management.md).

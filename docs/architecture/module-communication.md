@@ -122,6 +122,23 @@ internal sealed class GetAllUsersQueryHandler(IUserManagementService userManagem
 
 ---
 
+<!--#if (IncludePdf)-->
+## PDF generation as an owner/Files collaboration
+
+With `--include-pdf`, this workflow combines both allowed patterns without introducing a module reference:
+
+| Step | Boundary and responsibility |
+|---|---|
+| Request | Owner saves `FileGenerationRequestedEvent` in **its own Outbox** with the business change. Only opaque owner/template references and a stable idempotency key travel; no model or HTML. |
+| Enqueue | Files' `[InboxHandlerKey]` request handler persists/reuses Pending metadata, then enqueues `GenerateFileJob` with only the file id. Duplicate enqueues are safe through persisted claims. |
+| Model read | The job invokes the owner's read-only `IPdfModelProvider<TModel>` through Shared ports. The owner authorizes/scopes lookup and chooses live versus snapshot data; Files never reads its schema. |
+| Generate | Files renders the owner's `IPdfTemplate` through Fluid and internal Gotenberg and saves bytes through `IFileStorage`. Heavy work stays out of Outbox dispatch. |
+| Complete | Files saves Ready/terminal-failure state and `FileReadyEvent`/`FileGenerationFailedEvent` in its own Outbox. Owner handlers persist idempotent business updates. |
+| Download | Owner authorizes the caller, then uses read-only `IFileAccess`. Files has no public download endpoint; Local returns no temporary URL, so the owner streams. |
+
+Ports live in `Shared/Application/Ports`, events in `Shared/Contracts/Events`. No owner references the Files assembly or concrete renderer. See [Files and PDF](../development/files-and-pdf.md) for the sequence and test-owner example, and [Outbox vs Hangfire](outbox-vs-hangfire.md) for why both mechanisms are needed.
+
+<!--#endif-->
 ## Registering a New Cross-Module Interface
 
 When you create `IMyService` in `Shared/Application/Ports/`:

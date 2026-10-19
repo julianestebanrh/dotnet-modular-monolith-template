@@ -129,6 +129,38 @@ Escalate to the security owner if token-revocation behavior may have been affect
 
 Escalate to the application owner for handler failures or persistent dead letters, and to the dependency owner for unavailable downstream services. Only the owning team may authorize replay or data correction because Outbox delivery is at least once. Roll back a release only after identifying it as the cause and checking database compatibility.
 
+<!--#if (IncludePdf)-->
+## Stuck or failed file generation
+
+Applies to Files enabled with `--include-pdf`. Start with the file id, owner module and deployment version; do not collect model values, HTML, bearer URLs or exception text.
+
+### Detection and where to look
+
+| Symptom | Inspect |
+|---|---|
+| Request never becomes visible | Owner's request Outbox and `outbox_messages.error`; then `files.file_records` for Pending metadata. Check whether dispatch or enqueue failed. |
+| Pending or Processing does not complete | Admin-only `/hangfire`: queued/running/failed `GenerateFileJob`, file-id argument, retry count and timestamps. Read record `status`, `updated_at` and configured `Files:Generation:ProcessingLeaseMinutes`. |
+| Failed record or owner receives failure | Record `safe_error`, completion Outbox and owner consumer's Inbox/Outbox errors. Failed may still be awaiting retry; it is not proof of terminal completion. |
+| Rendering unavailable or timing out | Internal Gotenberg `GET /health`, application `gotenberg` readiness check, service health and resource pressure. Check `Pdf:Gotenberg:*` and storage availability without recording secrets. |
+| Ready metadata but download fails | Confirm current storage provider matches the recorded provider and the object exists. Reads return a safe storage error; they do not regenerate. |
+
+### Safe immediate actions
+
+1. Separate owner request dispatch, Files generation, and owner completion consumption. Check PostgreSQL readiness and the relevant `outbox_messages.error` in each module; a successful Hangfire job alone does not prove owner completion.
+2. Restore Gotenberg/storage connectivity or correct owner template/provider registration through a reviewed deployment. Keep Chromium network/JavaScript restrictions and private ingress intact. Never enable exception/HTML/model logging for diagnosis.
+3. Classified transient failures use three total attempts (initial, retry 1, terminal retry 2). Permanent failures emit immediately. Inspect retry count and completion events before deciding to retry; the job's Hangfire attribute separately permits three retries for escaping exceptions.
+4. A live Processing claim must not be bypassed. After worker shutdown, an expired lease permits a **later execution** to reclaim it; there is no automatic expiry sweep. With the owning team's approval, use the dashboard's supported retry/requeue operation for the identified job after the cause is fixed and the lease is expired. Do not invent a public recovery endpoint.
+5. Repeated execution reuses a valid Ready object; missing objects or a provider change can trigger regeneration and another Ready event. Confirm the owner's model/snapshot and idempotent completion behavior before authorizing recovery. A new request key means a new document, not a harmless replay.
+6. Never edit status, timestamps, leases, Outbox, Inbox or Hangfire rows by hand, and never delete them to force replay. Escalate missing job records or dead-letter remediation to the application owner for a reviewed recovery procedure.
+
+### Verification and escalation
+
+- Gotenberg health and storage access recover without weakening security flags or exposing the service.
+- The record reaches Ready or a terminal safe failure, Files completion dispatch succeeds, and the owner confirms the business result.
+- An authorized owner download works, including Local's stream fallback. No sensitive content appears in telemetry or the incident record.
+- Escalate template/provider problems to the owner module, generation/dispatch problems to the application owner, and service/storage outages to the platform owner. Follow [Files and PDF](../development/files-and-pdf.md) for exact states and failure messages.
+
+<!--#endif-->
 ## Data Protection key loss or certificate rotation
 
 ### Detection

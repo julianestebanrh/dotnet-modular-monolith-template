@@ -37,6 +37,18 @@ dotnet new modular-monolith -n MyProject --ExampleModule false
 dotnet new uninstall ModularMonolith.Template
 ```
 
+<!--#if (IncludePdf)-->
+### Optional Files and PDF support
+
+Only available when the project is generated with `--include-pdf`.
+
+```bash
+dotnet new modular-monolith -n MyProject --include-pdf true
+```
+
+The flag defaults to false. It adds the Files module, owner-defined PDF templates/model providers, durable Outbox-to-Hangfire generation, owner-authorized file reads, and internal Gotenberg infrastructure and tests. It is independent of `--ExampleModule`. Configure `Storage:Provider` and `Pdf:Gotenberg:BaseUrl` before startup; Development supplies Local storage and Aspire supplies the rendering endpoint. See [Files and PDF](docs/development/files-and-pdf.md) for integration, limits and security.
+
+<!--#endif-->
 ## At a glance
 
 ### System map
@@ -88,6 +100,9 @@ These diagrams introduce the shape of the template, not every implementation det
 | `src/Modules/Identity/` | Full ASP.NET Identity auth: Register, Login, Logout, RefreshToken, ForgotPassword, ResetPassword, ConfirmEmail, ResendConfirmation — with account-partitioned auth rate limiting, JTI-based access-token revocation at logout, ownership-checked refresh-token revocation, and anti-enumeration guards on every public endpoint |
 | `src/Modules/Notifications/` | Event-driven email via Outbox — stateless, no DbContext. HTML + plain-text emails from Liquid templates compiled from MJML (`tools/email-templates/`) |
 | `src/Modules/Example/` | Optional reference slice: CQRS, named filters, Mapster, soft delete, fire-and-forget |
+<!--#if (IncludePdf)-->
+| `src/Modules/Files/` | Optional PDF generation and metadata: owner-defined templates, reference-only events, Hangfire jobs, authorized reads through `IFileAccess`; no public download endpoint |
+<!--#endif-->
 | `src/Shared/Domain/` | Entity<TId>, IDomainEvent, IAuditable, IUserOwned |
 | `src/Shared/Application/` | ICommand/IQuery, decorator pipeline (Logging/Validation/Audit), ICacheService, pagination |
 | `src/Shared/Infrastructure/` | IOutboxContext, BaseModuleDbContext, ProcessOutboxMessagesJob, Redis cache, Audit, Liquid template renderer, `IFileStorage` (Local and S3-compatible) |
@@ -105,6 +120,9 @@ These diagrams introduce the shape of the template, not every implementation det
 | Docker Desktop | latest | Required for Testcontainers + infrastructure |
 | Aspire workload | 9.x | `dotnet workload install aspire` (optional, see Docker alternative) |
 | Node.js | see `tools/email-templates/.nvmrc` | Optional — only to edit MJML email templates and run `scripts/check-email-templates.sh` |
+<!--#if (IncludePdf)-->
+| Gotenberg | 8.38.1-chromium, digest-pinned | Required with `--include-pdf`; started by Compose/Aspire, internal only. Also configure storage; no Node/browser installation in the API is needed. |
+<!--#endif-->
 
 ## Local development
 
@@ -144,7 +162,14 @@ These diagrams introduce the shape of the template, not every implementation det
 | RedisCommander | http://localhost:8081 |
 | Mailpit (dev inbox, SMTP `localhost:1025`) | http://localhost:8025 |
 | SeaweedFS (dev S3 API, see [file storage](docs/development/file-storage.md)) | http://localhost:8333 |
+<!--#if (IncludePdf)-->
+| Gotenberg (internal-only Compose port; `--include-pdf`) | http://127.0.0.1:3000/health |
+<!--#endif-->
 
+<!--#if (IncludePdf)-->
+With Files enabled, the Docker launch profile requires explicit storage configuration (for example `Storage__Provider=Local` and `Storage__Local__RootPath=artifacts/storage`); unlike Development, it supplies neither a provider nor a Local root. Compose binds Gotenberg to loopback only. Aspire assigns its own host port and injects the URL. Keep it internal in every deployment; see [configuration and startup](docs/development/files-and-pdf.md#configuration-and-startup).
+
+<!--#endif-->
 ### Full stack in Docker
 
 ```bash
