@@ -55,6 +55,10 @@ Every participating context implements and is registered as `IOutboxContext`; se
 - Dispatch fans out to all handlers of an event, each in its own DI scope, with `RetryCount` increasing once per pass and Inbox rows deciding which handlers still need to run. See [module communication](../architecture/module-communication.md).
 - Cleanup removes Outbox rows only; Inbox cleanup is not automated. Add a dedicated job if growth requires it.
 
+## Sequences that include UserManager
+
+`UserManager` methods such as `CreateAsync` and `AddToRoleAsync` call `SaveChanges` themselves, so a handler that also writes Outbox rows or other entities would otherwise commit in several steps and can leave a half-finished result after a failure. Run such a sequence inside one explicit transaction through the execution strategy (`Database.CreateExecutionStrategy().ExecuteAsync(...)` with `BeginTransactionAsync`, because `EnableRetryOnFailure()` forbids a bare transaction), create the entities inside the delegate, clear the change tracker at its start, and commit last. `RegisterCommandHandler` is the reference and `RegisterAtomicityTests` shows how to prove it with a database trigger that fails the last write.
+
 ## Data Protection key ring
 
 `SharedAuditDbContext` implements `IDataProtectionKeyContext`; keys are stored in `shared.data_protection_keys` (migration `AddDataProtectionKeys`) under the fixed application name `ModularMonolith`, so every instance and restart reads the same ring. It protects Identity confirmation/reset tokens and the Outbox credential fields (purpose `ModularMonolith.Outbox.EventFields.v1`).
