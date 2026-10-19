@@ -57,7 +57,16 @@
             "src/Modules/Files/**",
             "tests/UnitTests/Files/**",
             "tests/IntegrationTests/Files/**",
-            "tests/ArchitectureTests/FilesModuleTests.cs"
+            "tests/ArchitectureTests/FilesModuleTests.cs",
+            "src/Shared/Application/Ports/IPdfRenderer.cs",
+            "src/Shared/Application/Ports/PdfRenderModels.cs",
+            "src/Shared/Application/Ports/PdfRenderException.cs",
+            "src/Shared/Application/Ports/IFileAccess.cs",
+            "src/Shared/Application/Ports/FileAccessModels.cs",
+            "src/Shared/Infrastructure/Pdf/**",
+            "src/Shared/Infrastructure/Extensions/PdfServiceExtensions.cs",
+            "tests/UnitTests/Pdf/**",
+            "tests/IntegrationTests/Pdf/**"
           ]
         },
         {

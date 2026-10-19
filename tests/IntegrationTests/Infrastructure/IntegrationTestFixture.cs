@@ -4,7 +4,12 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FeatureManagement;
+#if (IncludePdf)
+using ModularMonolith.Shared.Application.Ports;
+#endif
 using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
 using ModularMonolith.Modules.Identity.Infrastructure.Seeders;
@@ -75,6 +80,18 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 
                 builder.ConfigureTestServices(services =>
                 {
+#if (IncludePdf)
+                    // Minimal-host optional registrations precede the factory's config callbacks.
+                    // Disable PDF explicitly here instead of nulling BaseUrl after registration,
+                    // which would leave startup-validated options bound to an invalid value.
+                    // Only the dedicated PDF contracts own and exercise a Gotenberg container.
+                    services.RemoveAll<IPdfRenderer>();
+                    services.PostConfigure<HealthCheckServiceOptions>(options =>
+                    {
+                        foreach (var check in options.Registrations.Where(check => check.Name == "gotenberg").ToArray())
+                            options.Registrations.Remove(check);
+                    });
+#endif
                     // Replace SmtpEmailSender with a deterministic in-memory fake
                     var emailDescriptor = services.FirstOrDefault(
                         d => d.ServiceType == typeof(IEmailSender));
