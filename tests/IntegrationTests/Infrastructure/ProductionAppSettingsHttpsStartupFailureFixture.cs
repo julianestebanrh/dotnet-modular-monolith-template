@@ -72,6 +72,7 @@ public sealed class ProductionAppSettingsHttpsStartupFailureFixture : IAsyncLife
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
 #if (IncludePdf)
+            ["Pdf:Gotenberg:BaseUrl"] = "http://localhost:1",
             ["Storage:Provider"] = "Local",
             ["Storage:Local:RootPath"] = Path.Combine(AppContext.BaseDirectory, "artifacts", "test-storage", Guid.NewGuid().ToString("N")),
 #endif

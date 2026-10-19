@@ -99,7 +99,7 @@ public sealed class AdminLoginHangfireAccessTests(IntegrationTestFixture fixture
 
         // The body is included so an intermittent 500 leaves evidence of its cause.
         var body = await response.Content.ReadAsStringAsync();
-        response.StatusCode.Should().Be(HttpStatusCode.OK, because: $"body: {(body.Length > 2000 ? body[..2000] : body)}");
+        response.StatusCode.Should().Be(HttpStatusCode.OK, because: $"body: {(body.Length > 2000 ? body[..2000] : body)}\nserver errors: {fixture.ServerErrors.Describe()}");
     }
 
     [Fact]

@@ -65,9 +65,11 @@ public sealed class FileRecord : Entity<FileId>, IAuditable
             !IsRequired(ownerId, 128) || !IsRequired(idempotencyKey, 200))
             return Error.Validation("Files.InvalidOwner", "Owner and idempotency fields are required and must fit their limits.");
 
-        if ((templateKey is not null || templateVersion is not null) &&
-            (!IsRequired(templateKey, 200) || !IsRequired(templateVersion, 100)))
-            return Error.Validation("Files.InvalidTemplate", "Template key and version must both be supplied and fit their limits.");
+        // The requested key must survive enqueue without serializing owner/model data into Hangfire.
+        // A null version means generation has not yet successfully used a template version.
+        if ((templateKey is not null && !IsRequired(templateKey, 200)) ||
+            (templateVersion is not null && (!IsRequired(templateKey, 200) || !IsRequired(templateVersion, 100))))
+            return Error.Validation("Files.InvalidTemplate", "Template fields must fit their limits; a version requires a key.");
 
         return new FileRecord
         {
@@ -80,6 +82,16 @@ public sealed class FileRecord : Entity<FileId>, IAuditable
             TemplateVersion = templateVersion,
             Status = FileStatus.Pending
         };
+    }
+
+    /// <summary>Records the version used by a successful generation, never a speculative lookup.</summary>
+    public ErrorOr<Success> RecordTemplateVersion(int version)
+    {
+        if (Status != FileStatus.Processing) return InvalidTransition();
+        if (!IsRequired(TemplateKey, 200) || version < 1)
+            return Error.Validation("Files.InvalidTemplate", "A template key and a positive version are required.");
+        TemplateVersion = version.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Result.Success;
     }
 
     /// <summary>Claims pending/failed work, or reclaims processing work at or beyond its lease expiry.</summary>

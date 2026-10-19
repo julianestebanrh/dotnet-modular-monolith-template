@@ -69,7 +69,6 @@ public sealed class FileRecordTests
 
     [Theory]
     [InlineData(null, "v1")]
-    [InlineData("invoice", null)]
     [InlineData("", "v1")]
     [InlineData("invoice", " ")]
     public void Request_RejectsIncompleteTemplateIdentity(string? key, string? version)

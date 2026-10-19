@@ -23,5 +23,6 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="ErrorOr" />
+    <PackageReference Include="Scrutor" />
   </ItemGroup>
 </Project>

@@ -4,6 +4,12 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Files;
 using ModularMonolith.Modules.Files.Infrastructure.Persistence;
+using ModularMonolith.Modules.Files.EventHandlers;
+using ModularMonolith.Modules.Files.Jobs;
+using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Contracts.Events;
+using ModularMonolith.Shared.Infrastructure.Inbox;
+using Hangfire;
 using ModularMonolith.Shared.Application.Ports;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 using NetArchTest.Rules;
@@ -74,6 +80,36 @@ public sealed class FilesModuleTests
             .HaveDependencyOnAny("ModularMonolith.Modules", "ModularMonolith.Shared.Infrastructure").GetResult();
         Assert.True(result.IsSuccessful, $"Port leaks implementation types: {string.Join(", ", result.FailingTypeNames ?? [])}");
         portAssembly.GetReferencedAssemblies().Should().NotContain(reference => reference.Name!.StartsWith("ModularMonolith.Modules", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void GenerationHandler_MustBeSealedAndCarryStableInboxKey_AndBeScoped()
+    {
+        var type = typeof(FileGenerationRequestedEventHandler);
+        type.IsSealed.Should().BeTrue();
+        type.IsPublic.Should().BeTrue();
+        type.Name.Should().EndWith("EventHandler");
+        type.GetCustomAttribute<InboxHandlerKeyAttribute>()!.Key.Should().Be("files.generation-requested.handler");
+        var services = new ServiceCollection().AddFilesModule(new ConfigurationBuilder().Build());
+        var registration = services.Single(s => s.ServiceType == typeof(IEventHandler<FileGenerationRequestedEvent>));
+        registration.ImplementationType.Should().Be(type);
+        registration.Lifetime.Should().Be(ServiceLifetime.Scoped);
+        type.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType)
+            .Should().NotContain(typeof(IPdfRenderer)).And.NotContain(typeof(IFileStorage));
+    }
+
+    [Fact]
+    public void GenerationJob_MustBePublicSealedTransient_WithExplicitRetryPolicy()
+    {
+        var type = typeof(GenerateFileJob);
+        type.IsPublic.Should().BeTrue();
+        type.IsSealed.Should().BeTrue();
+        type.Name.Should().EndWith("Job");
+        var services = new ServiceCollection().AddFilesModule(new ConfigurationBuilder().Build());
+        services.Single(s => s.ServiceType == type).Lifetime.Should().Be(ServiceLifetime.Transient);
+        var retry = type.GetMethod("ExecuteAsync")!.GetCustomAttribute<AutomaticRetryAttribute>()!;
+        retry.Attempts.Should().Be(3);
+        retry.OnAttemptsExceeded.Should().Be(AttemptsExceededAction.Fail);
     }
 
     [Fact]

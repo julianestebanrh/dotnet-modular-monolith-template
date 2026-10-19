@@ -1,15 +1,11 @@
+using Hangfire;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FeatureManagement;
-#if (IncludePdf)
-using ModularMonolith.Shared.Application.Ports;
-#endif
 using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
 using ModularMonolith.Modules.Identity.Infrastructure.Seeders;
@@ -51,6 +47,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
         Factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
+                builder.ConfigureServices(services => services.AddSingleton<Serilog.Core.ILogEventSink>(ServerErrors));
                 builder.ConfigureAppConfiguration((_, cfg) =>
                 {
                     cfg.AddInMemoryCollection(new Dictionary<string, string?>
@@ -72,6 +69,7 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                         ["SmtpSettings:Host"] = "localhost",
                         ["SmtpSettings:Port"] = "25",
 #if (IncludePdf)
+                        ["Pdf:Gotenberg:BaseUrl"] = "http://localhost:1",
                         ["Storage:Provider"] = "Local",
                         ["Storage:Local:RootPath"] = Path.Combine(AppContext.BaseDirectory, "artifacts", "test-storage", Guid.NewGuid().ToString("N")),
 #endif
@@ -81,16 +79,11 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                 builder.ConfigureTestServices(services =>
                 {
 #if (IncludePdf)
-                    // Minimal-host optional registrations precede the factory's config callbacks.
-                    // Disable PDF explicitly here instead of nulling BaseUrl after registration,
-                    // which would leave startup-validated options bound to an invalid value.
-                    // Only the dedicated PDF contracts own and exercise a Gotenberg container.
-                    services.RemoveAll<IPdfRenderer>();
-                    services.PostConfigure<HealthCheckServiceOptions>(options =>
-                    {
-                        foreach (var check in options.Registrations.Where(check => check.Name == "gotenberg").ToArray())
-                            options.Registrations.Remove(check);
-                    });
+                    // Only dedicated PDF contracts contact Gotenberg; keep all other readiness checks intact.
+                    services.RemoveGotenbergReadinessCheck();
+                    // Keep the heartbeat for the real Hangfire health check, but do not execute
+                    // default-queue jobs: Outbox/pipeline tests drive those explicitly.
+                    services.Configure<BackgroundJobServerOptions>(options => options.Queues = ["integration-idle"]);
 #endif
                     // Replace SmtpEmailSender with a deterministic in-memory fake
                     var emailDescriptor = services.FirstOrDefault(
@@ -138,6 +131,9 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 
     /// <summary>Creates a fresh DI scope for direct repository / service access in tests.</summary>
     public IServiceScope CreateScope() => Factory.Services.CreateScope();
+
+    /// <summary>Recent server-side errors, for diagnosing intermittent HTTP 500 responses.</summary>
+    public CapturedServerErrorsSink ServerErrors { get; } = new();
 
     /// <summary>
     /// Generates a signed JWT token for an admin-equivalent user.

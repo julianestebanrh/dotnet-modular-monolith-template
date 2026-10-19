@@ -42,10 +42,10 @@ public sealed class HangfireDashboardAuthTests(IntegrationTestFixture fixture)
         response.StatusCode.Should().Be(HttpStatusCode.OK, because: await DescribeAsync(response));
     }
 
-    private static async Task<string> DescribeAsync(HttpResponseMessage response)
+    private async Task<string> DescribeAsync(HttpResponseMessage response)
     {
         var body = await response.Content.ReadAsStringAsync();
-        return $"body: {(body.Length > 2000 ? body[..2000] : body)}";
+        return $"body: {(body.Length > 2000 ? body[..2000] : body)}\nserver errors: {fixture.ServerErrors.Describe()}";
     }
 
     [Fact]
