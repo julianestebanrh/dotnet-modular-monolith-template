@@ -1,6 +1,7 @@
 # Architecture Overview
 
 This guide explains the module boundaries and shared components enforced by the repository contract.
+For code-backed interactive maps of the host, request pipeline, communication and schemas, see [Architecture diagrams](diagrams/README.md).
 
 ## What is this?
 

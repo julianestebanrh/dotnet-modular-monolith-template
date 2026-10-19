@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Modular monolith: one host, isolated modules",
+    "locale": "en",
+    "output": "artifacts/diagrams/system-architecture.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "67a37433eb5b72d3f585dbbfec898f0ab655eefe" }
+  },
+  "components": [
+    { "id": "aspire", "type": "backend", "label": "Aspire AppHost", "sublabel": "local orchestration", "pos": [40, 40], "size": [180, 68], "sources": [{ "path": "src/AppHost/Program.cs" }] },
+    { "id": "api", "type": "backend", "label": "ASP.NET Core API", "sublabel": "Program.cs / IEndpoint", "pos": [410, 40], "size": [210, 68], "sources": [{ "path": "src/Api/Program.cs" }, { "path": "src/Api/Extensions/EndpointExtensions.cs" }] },
+    { "id": "telemetry", "type": "backend", "label": "Observability", "sublabel": "OpenTelemetry / Serilog", "pos": [900, 40], "size": [210, 68], "sources": [{ "path": "src/ServiceDefaults/Extensions.cs" }, { "path": "src/Api/Program.cs" }] },
+    { "id": "identity", "type": "security", "label": "Identity", "sublabel": "auth / user read ports", "pos": [40, 230], "size": [210, 68], "sources": [{ "path": "src/Modules/Identity/IdentityModule.cs" }] },
+    { "id": "notifications", "type": "backend", "label": "Notifications", "sublabel": "stateless email consumer", "pos": [320, 230], "size": [210, 68], "sources": [{ "path": "src/Modules/Notifications/NotificationsModule.cs" }] },
+    { "id": "admin", "type": "backend", "label": "Administration", "sublabel": "read-only Shared ports", "pos": [600, 230], "size": [210, 68], "sources": [{ "path": "src/Modules/Administration/AdministrationModule.cs" }] },
+    { "id": "example", "type": "backend", "label": "Example (optional)", "sublabel": "--ExampleModule", "pos": [900, 230], "size": [210, 68], "sources": [{ "path": "src/Modules/Example/ExampleModule.cs" }] },
+    { "id": "domain", "type": "backend", "label": "Shared / Domain", "sublabel": "entities / domain events", "pos": [40, 440], "size": [210, 68], "sources": [{ "path": "src/Shared/Domain/Entity.cs" }] },
+    { "id": "contracts", "type": "messagebus", "label": "Shared / Contracts", "sublabel": "immutable event records", "pos": [320, 440], "size": [210, 68], "sources": [{ "path": "src/Shared/Contracts/Events/UserRegisteredEvent.cs" }] },
+    { "id": "application", "type": "backend", "label": "Shared / Application", "sublabel": "ports / CQRS decorators", "pos": [600, 440], "size": [210, 68], "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }, { "path": "src/Shared/Application/Ports/ICurrentUser.cs" }] },
+    { "id": "infra", "type": "backend", "label": "Shared / Infrastructure", "sublabel": "Outbox / cache / audit", "pos": [900, 440], "size": [210, 68], "sources": [{ "path": "src/Api/Infrastructure/SharedInfrastructureExtensions.cs" }, { "path": "src/Shared/Infrastructure/Extensions/CacheServiceExtensions.cs" }, { "path": "src/Shared/Infrastructure/Extensions/FileStorageServiceExtensions.cs" }] },
+    { "id": "smtp", "type": "external", "label": "SMTP / Mailpit", "sublabel": "Mailpit in development", "pos": [320, 650], "size": [210, 68], "sources": [{ "path": "src/Modules/Notifications/Infrastructure/SmtpMimeMessageTransport.cs" }, { "path": "src/AppHost/Program.cs" }] },
+    { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": "identity / shared / example*", "pos": [40, 650], "size": [210, 68], "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/IdentityModuleDbContext.cs" }, { "path": "src/Shared/Infrastructure/Auditing/Migrations/SharedAuditDbContextModelSnapshot.cs" }, { "path": "src/Modules/Example/Infrastructure/Persistence/Migrations/ExampleModuleDbContextModelSnapshot.cs" }] },
+    { "id": "hangfire", "type": "messagebus", "label": "Hangfire", "sublabel": "PostgreSQL job storage", "pos": [40, 840], "size": [210, 68], "sources": [{ "path": "src/Api/Program.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }] },
+    { "id": "redis", "type": "database", "label": "Redis", "sublabel": "cache / idempotency", "pos": [600, 650], "size": [210, 68], "sources": [{ "path": "src/Shared/Infrastructure/Extensions/CacheServiceExtensions.cs" }, { "path": "src/Api/Middleware/IdempotencyKeyMiddleware.cs" }] },
+    { "id": "storage", "type": "cloud", "label": "IFileStorage", "sublabel": "Local or S3-compatible", "tag": "SeaweedFS in dev", "pos": [900, 650], "size": [210, 86], "sources": [{ "path": "src/Shared/Infrastructure/Extensions/FileStorageServiceExtensions.cs" }, { "path": "src/AppHost/Program.cs" }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Module boundary: no module-to-module assembly references", "wraps": ["identity", "notifications", "admin", "example"], "pad": 22 },
+    { "kind": "region", "label": "Shared layers: module dependencies terminate here", "wraps": ["domain", "contracts", "application", "infra"], "pad": 22 }
+  ],
+  "connections": [
+    { "id": "orchestrate", "from": "aspire", "to": "api", "label": "launch + references" },
+    { "id": "observe", "from": "api", "to": "telemetry", "label": "logs / metrics / traces" },
+    { "id": "compose", "from": "api", "to": "notifications", "label": "register modules" },
+    { "id": "identity-shared", "from": "identity", "to": "domain", "label": "Shared only" },
+    { "id": "notifications-shared", "from": "notifications", "to": "contracts", "label": "consumes events" },
+    { "id": "admin-shared", "from": "admin", "to": "application", "label": "read ports" },
+    { "id": "example-shared", "from": "example", "to": "infra", "label": "Outbox context" },
+    { "id": "identity-store", "from": "identity", "to": "postgres", "label": "identity schema" },
+    { "id": "email", "from": "notifications", "to": "smtp", "label": "SMTP" },
+    { "id": "cache", "from": "infra", "to": "redis", "label": "Redis cache" },
+    { "id": "bytes", "from": "infra", "to": "storage", "label": "if configured" },
+    { "id": "job-store", "from": "hangfire", "to": "postgres", "label": "job persistence" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "One deployable host", "items": ["API startup composes all modules and Hangfire; AppHost provisions local PostgreSQL, Redis, Mailpit and optional storage integration.", "OpenTelemetry exports only when OTEL_EXPORTER_OTLP_ENDPOINT is configured; Serilog logs to console."] },
+    { "dot": "rose", "title": "Ownership, not shared state", "items": ["Modules may use Shared layers, never another module assembly. Administration uses Application ports only.", "Shared Domain is pure; module infrastructure owns its schema. Shared infrastructure owns shared audit/Inbox tables.", "Notifications owns SMTP I/O; Contracts only supplies immutable data. No cross-schema EF joins."] },
+    { "dot": "amber", "title": "Optional capabilities", "items": ["Example and its schema are optional (--ExampleModule false removes them).", "Storage:Provider absent means no IFileStorage registration. SeaweedFS is development S3-compatible storage, not an automatically selected provider."] }
+  ]
+}
