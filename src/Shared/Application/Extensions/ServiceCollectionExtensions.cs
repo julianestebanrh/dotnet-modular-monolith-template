@@ -40,7 +40,8 @@ public static class ServiceCollectionExtensions
             handler = new AuditCommandHandlerDecorator<TCommand, TResult>(
                 handler,
                 sp.GetService<IAuditLogService>(),
-                sp.GetService<ICurrentUser>());
+                sp.GetService<ICurrentUser>(),
+                sp.GetRequiredService<ILogger<AuditCommandHandlerDecorator<TCommand, TResult>>>());
 
             return handler;
         });

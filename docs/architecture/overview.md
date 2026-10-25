@@ -58,7 +58,7 @@ A **Modular Monolith** — a single deployable unit organized as independent mod
 |------|---------|
 | `ICommand<T>` / `IQuery<T>` | CQRS marker interfaces. |
 | `ICommandHandler<,>` / `IQueryHandler<,>` | Handler contracts. |
-| `ISkipAudit` | Opt-OUT marker for the Audit decorator. Audit is default-on; only commands implementing this interface suppress the audit row. |
+| `ISkipAudit` | Opt-OUT marker for the Audit decorator. Audit is default-on; only commands implementing this interface suppress the audit row. Auditing is best effort: it runs after the command commits, uses `CancellationToken.None`, and a failing audit store is logged (exception type only) without changing the command result.  |
 | `ICacheableQuery<T>` | Opt-in marker for cacheable queries. Activates the Cache decorator. |
 | `ICurrentUser` | Port — reads identity from HttpContext. Identity implements it. |
 | `ICacheService` | Port — cache abstraction. Infrastructure implements it (Singleton). |
