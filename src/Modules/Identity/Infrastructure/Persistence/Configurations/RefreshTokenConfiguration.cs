@@ -31,6 +31,10 @@ internal sealed class RefreshTokenConfiguration : IEntityTypeConfiguration<Refre
 
         builder.Property(t => t.RevokedAt);
 
+        // Npgsql maps uint row versions to PostgreSQL's existing xmin system column. It serializes
+        // concurrent rotations of one token: the losing writer fails instead of issuing a second successor.
+        builder.Property<uint>("xmin").IsRowVersion();
+
         // Unique index for token lookup
         builder.HasIndex(t => t.Token)
             .IsUnique()

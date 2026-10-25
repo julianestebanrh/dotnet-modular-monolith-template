@@ -31,7 +31,7 @@ This guide preserves security behavior that can look redundant but protects agai
 ## Refresh tokens and logout
 
 - Store refresh tokens in the database as `RefreshToken.HashToken(...)` SHA-256 hashes; never persist or query with the raw value.
-- Successful refresh atomically revokes the old row, creates a new row, and issues a new JWT.
+- Successful refresh atomically revokes the old row, creates a new row, and issues a new JWT. `RefreshToken` carries PostgreSQL's `xmin` as a concurrency token, so concurrent refreshes of one token cannot both succeed: the losing writer gets the generic `InvalidRefreshToken` (`RefreshTokenConcurrencyTests`). The `xmin` migration is intentionally empty because it is a system column.
 - Keep revoked-token reuse separate from natural expiry. A revoked token is a theft signal and revokes all active user tokens; an expired but unrevoked token rejects only itself. `AuthEndpointsTests.RefreshToken_Reuse_RevokesEntireFamily_SubsequentRefreshFails` and `RefreshToken_NaturalExpiry_DoesNotRevokeOtherActiveSessions` enforce the distinction.
 - Logout revokes the presented refresh token only if `refreshToken.UserId == LogoutCommand.CallerUserId`; ownership mismatch still returns 204 to avoid an oracle. `AuthEndpointsTests.Logout_WithAnotherUsersRefreshToken_DoesNotRevokeIt` covers it.
 - Logout also revokes the authenticated access token `jti`. `ITokenRevocationService.RevokeAsync` writes `revoked-jti:{jti}` through `ICacheService.SetAsync` with positive TTL `expiresAt - now`; skip past or current expiries. `JwtBearerEvents.OnTokenValidated` checks this denylist after normal JWT validation and fails on a hit. Missing `jti` fails open only for that additional check.

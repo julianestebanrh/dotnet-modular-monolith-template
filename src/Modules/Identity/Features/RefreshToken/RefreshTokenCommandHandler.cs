@@ -45,7 +45,10 @@ internal sealed class RefreshTokenCommandHandler(
             foreach (var token in activeTokens)
                 token.Revoke(utcNow);
 
-            await dbContext.SaveChangesAsync(ct);
+            // A concurrent writer already changed one of these rows; the reuse is rejected either way.
+            try { await dbContext.SaveChangesAsync(ct); }
+            catch (DbUpdateConcurrencyException) { }
+
             return IdentityErrors.InvalidRefreshToken;
         }
 
@@ -70,7 +73,16 @@ internal sealed class RefreshTokenCommandHandler(
         var (newRefreshToken, newRawToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays, utcNow);
         dbContext.RefreshTokens.Add(newRefreshToken);
 
-        await dbContext.SaveChangesAsync(ct);
+        try
+        {
+            await dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrent request rotated this same token first. Only one rotation may succeed;
+            // the loser gets the generic rejection and no successor token exists for it.
+            return IdentityErrors.InvalidRefreshToken;
+        }
 
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await permissionService.GetPermissionsAsync(user);
