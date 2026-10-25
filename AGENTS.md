@@ -37,7 +37,7 @@ Keep universal rules in this `AGENTS.md` and tests/CI, detailed guidance in `doc
 ## Non-negotiable module boundaries
 
 - Every module owns its `DbContext` and PostgreSQL schema. Never join module schemas through EF.
-- Modules never reference another module assembly. They may use only `Shared/Contracts` and `Shared/Application` ports.
+- Modules never reference another module assembly. For collaboration with another module they may use only `Shared/Contracts` and `Shared/Application` ports; this does not restrict ordinary technical dependencies on `Shared/Domain` or `Shared/Infrastructure` (Outbox, Inbox, storage and similar adapters). `ModuleBoundaryTests` checks every ordered pair of modules and fails when a module directory is missing from its list.
 - Cross-module writes and side effects travel through a domain event and the Outbox. Synchronous cross-module calls are read-only public interfaces in `Shared/Application`.
 - Architecture tests enforce these boundaries; a passing build is required evidence that a new module respects them.
 
@@ -65,6 +65,7 @@ public interface IOutboxContext
 - One Outbox message is dispatched to every registered `IEventHandler<T>`, in ordinal `[InboxHandlerKey]` order; handlers must not depend on that order. Each handler runs in its own DI scope and persists its own work. A failing handler does not stop the others: the message's `RetryCount` rises once per pass, and a retry re-runs only handlers absent from the Inbox. `[InboxHandlerKey]` values must be unique (`OutboxCompletenessTests`); duplicate keys on one message fail the message rather than silently skipping a handler.
 - Credential fields marked `[OutboxEncrypted]` are encrypted when the Outbox row is saved (`Outbox:EncryptSensitiveFields`, default `true`), decrypted before dispatch and redacted after the message is processed or dead-lettered. `OutboxMessage.Error` stores only the exception type and attempt, never `ex.ToString()`. See [persistence and migrations](docs/development/persistence-and-migrations.md).
 - `CleanupOutboxMessagesJob` runs weekly and deletes processed rows older than seven days.
+- `CleanupInboxMessagesJob` runs weekly and deletes Inbox markers older than 30 days; a marker only matters while its Outbox message can still be redelivered.
 - Identity registration and password flows raise Contracts events; Notifications consumes them through `IEventHandler<T>` and calls `IEmailSender.SendAsync`.
 - Owners request document email through `DocumentEmailRequestedEvent` in their own Outbox. Only Notifications attaches Ready/readable files through Shared `IFileAccess`, up to the combined `SmtpSettings:AttachmentMaxBytes` limit (default 5 MB); otherwise it sends the login-protected owner link. Never pass bytes or storage keys/URLs in the event.
 - Email bodies are rendered from `.txt.liquid` and compiled `.html.liquid` templates through `ITemplateRenderer`; modules never reference `Fluid`, never edit compiled HTML by hand, and never log rendered bodies or links that carry tokens. See [email templates](docs/development/email-templates.md).
