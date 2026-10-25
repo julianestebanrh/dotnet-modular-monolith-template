@@ -40,8 +40,9 @@ public sealed record RefreshTokenMetadata(
 
 /// <summary>
 /// Pure assembly helper. Lives in the Application namespace so the unit test
-/// can verify the "no token hash ever leaves the export" invariant without
-/// touching EF Core. The handler feeds it primitives; it returns the DTO.
+/// can verify the profile mapping without touching EF Core. The handler feeds it
+/// primitives and token metadata already projected in SQL, so the hash column is
+/// never materialized.
 /// </summary>
 public static class UserDataExporter
 {
@@ -52,14 +53,8 @@ public static class UserDataExporter
         DateTime createdAt,
         DateTime? anonymizedAt,
         IReadOnlyList<string> roles,
-        IReadOnlyList<ModularMonolith.Modules.Identity.Domain.RefreshToken> tokens)
+        IReadOnlyList<RefreshTokenMetadata> tokens)
     {
-        var tokenMetadata = tokens
-            .Select(t => new RefreshTokenMetadata(
-                ExpiresAt: t.ExpiresAt,
-                RevokedAt: t.RevokedAt))
-            .ToList();
-
         return new ExportUserDataResponse(
             UserId: userId,
             Email: email,
@@ -67,6 +62,6 @@ public static class UserDataExporter
             CreatedAt: createdAt,
             AnonymizedAt: anonymizedAt,
             Roles: roles,
-            RefreshTokens: tokenMetadata);
+            RefreshTokens: tokens);
     }
 }

@@ -26,11 +26,12 @@ internal sealed class ExportUserDataQueryHandler(
         if (user is null)
             return IdentityErrors.UserNotFound;
 
-        // Tokens: metadata only (expiry + revokedAt). No projection to the
-        // hash column — it never enters the DTO graph.
+        // Tokens: metadata only (expiry + revokedAt). Projected in SQL, so the
+        // hash column is never read into memory.
         var tokens = await dbContext.RefreshTokens
             .AsNoTracking()
             .Where(t => t.UserId == currentUser.UserId)
+            .Select(t => new RefreshTokenMetadata(t.ExpiresAt, t.RevokedAt))
             .ToListAsync(ct);
 
         var roles = (await userManager.GetRolesAsync(user)).ToList();

@@ -1,5 +1,4 @@
 using FluentAssertions;
-using ModularMonolith.Modules.Identity.Domain;
 using ModularMonolith.Modules.Identity.Features.ExportUserData;
 
 namespace ModularMonolith.UnitTests.Identity;
@@ -15,15 +14,6 @@ public sealed class UserDataExporterTests
 {
     private static readonly DateTime FixedUtcNow = new(2026, 3, 1, 12, 0, 0, DateTimeKind.Utc);
     private static readonly string[] UserOnlyRoles = ["User"];
-
-    private static RefreshToken CreateToken(Guid userId, DateTime expiresAt, DateTime? revokedAt = null)
-    {
-        var (entity, _) = RefreshToken.Create(userId, 7, FixedUtcNow);
-        // Override expires + revoked deterministically for assertions
-        entity.GetType().GetProperty(nameof(RefreshToken.ExpiresAt))!.SetValue(entity, expiresAt);
-        entity.GetType().GetProperty(nameof(RefreshToken.RevokedAt))!.SetValue(entity, revokedAt);
-        return entity;
-    }
 
     [Fact]
     public void Build_ProjectsProfileAndRoles()
@@ -54,9 +44,8 @@ public sealed class UserDataExporterTests
         var expiresAt = FixedUtcNow.AddDays(7);
         var revokedAt = FixedUtcNow.AddDays(1);
 
-        // Two tokens with deterministic hashes
-        var token1 = CreateToken(userId, expiresAt, revokedAt: null);
-        var token2 = CreateToken(userId, expiresAt, revokedAt: revokedAt);
+        var token1 = new RefreshTokenMetadata(expiresAt, null);
+        var token2 = new RefreshTokenMetadata(expiresAt, revokedAt);
 
         var response = UserDataExporter.Build(
             userId: userId,
