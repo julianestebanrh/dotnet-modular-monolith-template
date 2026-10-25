@@ -49,6 +49,16 @@ dotnet new modular-monolith -n MyProject --include-pdf true
 The flag defaults to false. It adds the Files module, owner-defined PDF templates/model providers, durable Outbox-to-Hangfire generation, owner-authorized file reads, and internal Gotenberg infrastructure and tests. It is independent of `--ExampleModule`. Configure `Storage:Provider` and `Pdf:Gotenberg:BaseUrl` before startup; Development supplies Local storage and Aspire supplies the rendering endpoint. See [Files and PDF](docs/development/files-and-pdf.md) for integration, limits and security.
 
 <!--#endif-->
+<!--#if (SampleEnabled)-->
+### Optional Certificates owner sample
+
+```bash
+dotnet new modular-monolith -n MyProject --include-pdf true --include-sample true
+```
+
+`--include-sample` defaults to false and is ignored without `--include-pdf`. It adds a user-owned Certificates module demonstrating the full Outbox → Files PDF pipeline → owner completion → Notifications attachment/link workflow. All status/download endpoints require the authenticated owner; email links do not bypass login. It is independent of `--ExampleModule`. See the [Certificates guide](docs/development/samples-certificates.md) for the sequence, endpoints, copying patterns and removal steps.
+
+<!--#endif-->
 ## At a glance
 
 ### System map
@@ -102,6 +112,9 @@ These diagrams introduce the shape of the template, not every implementation det
 | `src/Modules/Example/` | Optional reference slice: CQRS, named filters, Mapster, soft delete, fire-and-forget |
 <!--#if (IncludePdf)-->
 | `src/Modules/Files/` | Optional PDF generation and metadata: owner-defined templates, reference-only events, Hangfire jobs, authorized reads through `IFileAccess`; no public download endpoint |
+<!--#endif-->
+<!--#if (SampleEnabled)-->
+| `src/Modules/Certificates/` | Optional owner sample (`--include-pdf true --include-sample true`): user-owned certificate, durable PDF request/completion, authorized download and document email |
 <!--#endif-->
 | `src/Shared/Domain/` | Entity<TId>, IDomainEvent, IAuditable, IUserOwned |
 | `src/Shared/Application/` | ICommand/IQuery, decorator pipeline (Logging/Validation/Audit), ICacheService, pagination |

@@ -141,6 +141,12 @@ With `--include-pdf`, this workflow combines both allowed patterns without intro
 Ports live in `Shared/Application/Ports`, events in `Shared/Contracts/Events`. No owner references the Files assembly or concrete renderer. See [Files and PDF](../development/files-and-pdf.md) for the sequence and test-owner example, and [Outbox vs Hangfire](outbox-vs-hangfire.md) for why both mechanisms are needed.
 
 <!--#endif-->
+<!--#if (SampleEnabled)-->
+### Working owner reference: Certificates
+
+The optional [Certificates sample](../development/samples-certificates.md) composes both patterns end to end: its own transaction requests generation, Files completion returns through Outbox, and the owner atomically marks Ready and queues `DocumentEmailRequestedEvent`. Notifications attaches the PDF within `SmtpSettings:AttachmentMaxBytes` or sends the login-protected owner link. Download authorization remains in Certificates before `IFileAccess`; no module references another module's assembly. See [ADR 0005](../decisions/0005-samples-certificates.md).
+
+<!--#endif-->
 ## Registering a New Cross-Module Interface
 
 When you create `IMyService` in `Shared/Application/Ports/`:

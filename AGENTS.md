@@ -17,7 +17,7 @@ Keep universal rules in this `AGENTS.md` and tests/CI, detailed guidance in `doc
 
 | Change | Read first |
 |---|---|
-| Module boundaries, events, Outbox, Inbox, or notifications | [docs/architecture/module-communication.md](docs/architecture/module-communication.md), [docs/architecture/outbox-vs-hangfire.md](docs/architecture/outbox-vs-hangfire.md) |
+| Module boundaries, events, Outbox, Inbox, or notifications (document emails use `DocumentEmailRequestedEvent`, never direct email sends from owners) | [docs/architecture/module-communication.md](docs/architecture/module-communication.md), [docs/architecture/outbox-vs-hangfire.md](docs/architecture/outbox-vs-hangfire.md) |
 | DbContexts, EF mappings, filters, retries, or migrations | [docs/development/persistence-and-migrations.md](docs/development/persistence-and-migrations.md) |
 | Authentication, authorization, tokens, headers, proxies, or rate limits | [docs/development/identity-and-security.md](docs/development/identity-and-security.md) |
 | Mapping, time, caching, pagination, or background side effects | [docs/development/application-patterns.md](docs/development/application-patterns.md) |
@@ -25,6 +25,9 @@ Keep universal rules in this `AGENTS.md` and tests/CI, detailed guidance in `doc
 | Stored files, `IFileStorage`, or object-storage settings | [docs/development/file-storage.md](docs/development/file-storage.md) |
 <!--#if (IncludePdf)-->
 | Files module, PDF templates, generation, or access | [docs/development/files-and-pdf.md](docs/development/files-and-pdf.md) |
+<!--#endif-->
+<!--#if (SampleEnabled)-->
+| Certificates sample, owner PDF requests, completion, or document delivery | [docs/development/samples-certificates.md](docs/development/samples-certificates.md), [docs/decisions/0005-samples-certificates.md](docs/decisions/0005-samples-certificates.md) |
 <!--#endif-->
 | Email bodies, templates, or SMTP settings | [docs/development/email-templates.md](docs/development/email-templates.md) |
 | NuGet packages or build properties | [docs/development/dependency-management.md](docs/development/dependency-management.md) |
@@ -63,6 +66,7 @@ public interface IOutboxContext
 - Credential fields marked `[OutboxEncrypted]` are encrypted when the Outbox row is saved (`Outbox:EncryptSensitiveFields`, default `true`), decrypted before dispatch and redacted after the message is processed or dead-lettered. `OutboxMessage.Error` stores only the exception type and attempt, never `ex.ToString()`. See [persistence and migrations](docs/development/persistence-and-migrations.md).
 - `CleanupOutboxMessagesJob` runs weekly and deletes processed rows older than seven days.
 - Identity registration and password flows raise Contracts events; Notifications consumes them through `IEventHandler<T>` and calls `IEmailSender.SendAsync`.
+- Owners request document email through `DocumentEmailRequestedEvent` in their own Outbox. Only Notifications attaches Ready/readable files through Shared `IFileAccess`, up to the combined `SmtpSettings:AttachmentMaxBytes` limit (default 5 MB); otherwise it sends the login-protected owner link. Never pass bytes or storage keys/URLs in the event.
 - Email bodies are rendered from `.txt.liquid` and compiled `.html.liquid` templates through `ITemplateRenderer`; modules never reference `Fluid`, never edit compiled HTML by hand, and never log rendered bodies or links that carry tokens. See [email templates](docs/development/email-templates.md).
 - `IEmailSender` belongs to `Notifications/Application`; only Notifications may inject it. Use MailKit's `MailKit.Net.Smtp.SmtpClient`, never `System.Net.Mail.SmtpClient`.
 - Outbox delivery is at-least-once. Inbox deduplication helps, but handlers remain idempotent because a crash between handling and inbox commit can redeliver.
