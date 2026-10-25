@@ -19,7 +19,7 @@ Contracts events carry one-time credentials (email confirmation and password res
 - Losing the key ring or certificate makes pending encrypted rows undecryptable (runbook: Data Protection key loss).
 - Rolling out the flag requires readers to be upgraded first.
 - Email addresses and names remain in Outbox payloads and Identity data; this decision covers credentials only.
-- A 15-minute confirmation window with `RequireConfirmedEmail` needs a resend flow that does not exist yet.
+- A 15-minute confirmation window with `RequireConfirmedEmail` is covered by `POST auth/resend-confirmation`, which reuses the encrypted confirmation event.
 
 ## Evidence
 

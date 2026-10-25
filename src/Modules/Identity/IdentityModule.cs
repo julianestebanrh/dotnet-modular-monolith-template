@@ -25,6 +25,7 @@ using ModularMonolith.Modules.Identity.Features.Logout;
 using ModularMonolith.Modules.Identity.Features.RefreshToken;
 using ModularMonolith.Modules.Identity.Features.Register;
 using ModularMonolith.Modules.Identity.Features.ResetPassword;
+using ModularMonolith.Modules.Identity.Features.ResendConfirmation;
 using ModularMonolith.Modules.Identity.Infrastructure;
 using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
@@ -190,6 +191,7 @@ public static class IdentityModule
         services.AddScoped<IValidator<RegisterCommand>, RegisterCommandValidator>();
         services.AddScoped<IValidator<LoginCommand>, LoginCommandValidator>();
         services.AddScoped<IValidator<ForgotPasswordCommand>, ForgotPasswordCommandValidator>();
+        services.AddScoped<IValidator<ResendConfirmationCommand>, ResendConfirmationCommandValidator>();
         services.AddScoped<IValidator<LogoutCommand>, LogoutCommandValidator>();
         services.AddScoped<IValidator<RefreshTokenCommand>, RefreshTokenCommandValidator>();
         services.AddScoped<IValidator<ConfirmEmailCommand>, ConfirmEmailCommandValidator>();
@@ -203,6 +205,7 @@ public static class IdentityModule
         services.AddCommandHandler<LogoutCommand, Success, LogoutCommandHandler>();
         services.AddCommandHandler<RefreshTokenCommand, RefreshTokenResponse, RefreshTokenCommandHandler>();
         services.AddCommandHandler<ForgotPasswordCommand, Success, ForgotPasswordCommandHandler>();
+        services.AddCommandHandler<ResendConfirmationCommand, Success, ResendConfirmationCommandHandler>();
         services.AddCommandHandler<ResetPasswordCommand, Success, ResetPasswordCommandHandler>();
         services.AddCommandHandler<ConfirmEmailCommand, Success, ConfirmEmailCommandHandler>();
         services.AddCommandHandler<DeleteAccountCommand, Success, DeleteAccountCommandHandler>();

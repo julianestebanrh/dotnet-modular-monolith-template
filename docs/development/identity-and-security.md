@@ -14,12 +14,13 @@ This guide preserves security behavior that can look redundant but protects agai
 ## Email and password-reset tokens
 
 - Email confirmation and password reset use independent Data Protection token providers. Defaults: confirmation 15 minutes, reset 60 minutes; configure with `IdentityTokens:EmailConfirmationMinutes` and `IdentityTokens:PasswordResetMinutes` (validated at startup, 1-1440).
-- `SignIn.RequireConfirmedEmail` is `true` and Identity has no endpoint to request a new confirmation link. A user who misses the 15-minute window cannot sign in until a resend flow exists; plan that before shortening the window further.
+- `SignIn.RequireConfirmedEmail` is `true`. A user who misses the 15-minute window requests a new link with `POST auth/resend-confirmation` (rate limited per account); shortening the window further increases reliance on that flow.
 - Tokens travel in Outbox events as encrypted fields and are redacted after delivery; handlers never log email, user name or tokens (`EmailHandlerLoggingTests`).
 
 ## Anti-enumeration and lockout
 
 - `ForgotPassword` always returns 204 whether or not the email exists.
+- `POST auth/resend-confirmation` always returns an empty 204, whether the email is unknown, already confirmed, anonymized, or awaiting confirmation. Only an unconfirmed, non-anonymized user gets a new token, queued as the existing `EmailConfirmationRequestedEvent` through the Outbox. It uses the `auth-policy` limiter, which partitions by account email. Known gap: like `forgot-password`, unknown/confirmed accounts return before token generation and persistence, so a latency difference can still reveal that an email is registered and unconfirmed; the response itself is identical. A previously issued confirmation link stays valid until it expires, even after a new one is sent.
 - Login always returns `Invalid credentials`. Its four rejection paths (`user is null`, unconfirmed email, locked account, invalid password) run real or dummy PBKDF2 verification so latency does not reveal account state. Tests: `AuthEndpointsTests.Login_WithUnconfirmedEmail_StillReturnsGenericError`, `Login_WithLockedOutAccount_StillReturnsGenericError`, `Login_WithInvalidPassword_Returns400WithGenericMessage`, and `Login_WithNonExistentEmail_Returns400WithSameGenericMessage`.
 - Reset-password responses for a nonexistent email and an existing email with invalid/expired token are byte-identical `Identity.InvalidToken` responses. Reveal password-policy errors only after a real token validates. Tests: `ResetPassword_WithNonExistentEmail_ReturnsGenericInvalidTokenError`, `ResetPassword_WithExistingEmailAndGarbageToken_ReturnsByteIdenticalBodyToNonExistentEmailCase`, and `ResetPassword_WithValidTokenAndWeakPassword_ReturnsSpecificPasswordPolicyError`.
 - Lockout policy: five failed attempts, 15-minute lockout, enabled for new users, and confirmed email required. The handler checks lockout before password validation.

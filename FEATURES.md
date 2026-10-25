@@ -9,6 +9,7 @@ point to the full documentation.
 ## 🔐 Login & Account Security
 
 - **Full login system, ready to use** — sign up, log in, log out, "forgot my password", email confirmation. You don't build any of this from scratch.
+- **Lost your confirmation email? Ask for another** — a "resend my confirmation link" request answers the same way whether or not the address has an account, and is rate limited so it cannot be used to spam someone.
 - **Can't be tricked into revealing who has an account** — a hacker trying random emails on the login or password-reset forms gets the exact same response whether the account exists or not, so they can't build a list of your real users.
 - **Automatic brute-force protection** — repeated failed login attempts get slowed down and eventually blocked, and this tracks the *account* being attacked, not just the attacker's network address, so someone can't dodge the limit by switching IP addresses or using a botnet.
 - **Instant "kick out" on logout** — when a user logs out, their session is truly dead right away, not just "expires eventually."
