@@ -2,6 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
 using ModularMonolith.Modules.Identity.Infrastructure.Seeders;
 using ModularMonolith.Shared.Infrastructure.Auditing;
+#if (IncludePdf)
+using ModularMonolith.Modules.Files.Infrastructure.Persistence;
+#endif
 #if (ExampleModule)
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
 #endif
@@ -17,6 +20,9 @@ internal static class MigrationExtensions
 
         await sp.GetRequiredService<SharedAuditDbContext>().Database.MigrateAsync();
         await sp.GetRequiredService<IdentityModuleDbContext>().Database.MigrateAsync();
+#if (IncludePdf)
+        await sp.GetRequiredService<FilesModuleDbContext>().Database.MigrateAsync();
+#endif
 
 #if (ExampleModule)
         await sp.GetRequiredService<ExampleModuleDbContext>().Database.MigrateAsync();

@@ -26,7 +26,16 @@ builder.AddContainer("seaweedfs", "chrislusf/seaweedfs", "4.48")
     .WithHttpEndpoint(port: 8333, targetPort: 8333, name: "s3")
     .WithHttpHealthCheck("/healthz", endpointName: "s3");
 
-builder.AddProject<Projects.ModularMonolith_Api>("api")
+#if (IncludePdf)
+// Internal only. Assets are uploaded, so Chromium never needs the network or JavaScript.
+var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8.38.1-chromium")
+    .WithImageSHA256("5da4ab7b8fe7326537369e17b661be765d9a2887f77722faacdbe6d55812fb96")
+    .WithArgs("gotenberg", "--api-timeout=60s", "--chromium-deny-private-ips=true", "--chromium-deny-public-ips=true", "--chromium-disable-javascript=true")
+    .WithHttpEndpoint(targetPort: 3000, name: "http")
+    .WithHttpHealthCheck("/health");
+#endif
+
+var api = builder.AddProject<Projects.ModularMonolith_Api>("api")
     .WithReference(db)
     .WithReference(redis)
     .WaitFor(db)
@@ -36,5 +45,10 @@ builder.AddProject<Projects.ModularMonolith_Api>("api")
     .WithEnvironment("SmtpSettings__FromEmail", "noreply@modularmonolith.local")
     .WithEnvironment("SmtpSettings__EnableSsl", "false")
     .WaitFor(mailpit);
+
+#if (IncludePdf)
+api.WithEnvironment("Pdf__Gotenberg__BaseUrl", gotenberg.GetEndpoint("http"))
+    .WaitFor(gotenberg);
+#endif
 
 builder.Build().Run();

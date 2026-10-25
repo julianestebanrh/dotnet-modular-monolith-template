@@ -31,6 +31,9 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 | [Persistence and migrations](development/persistence-and-migrations.md) | DbContext, EF Core, Outbox/Inbox persistence, retries, and forward-only migrations. |
 | [Identity and security](development/identity-and-security.md) | JWT, anti-enumeration, token revocation, headers, proxies, lockout, auditing, and rate limiting. |
 | [File storage](development/file-storage.md) | `IFileStorage`, Local and S3-compatible providers, configuration, local SeaweedFS, and the contract tests. |
+<!--#if (IncludePdf)-->
+| [Files and PDF](development/files-and-pdf.md) | Optional Files module: owner templates/providers, reference-only requests, generation states/retries, authorized downloads and internal Gotenberg. |
+<!--#endif-->
 | [Email templates](development/email-templates.md) | Notifications email composition, MJML/Liquid templates, SMTP headers, and the CI sync check. |
 | [Dependency management](development/dependency-management.md) | Central Package Management, overrides, and package pins. |
 | [Testing](development/testing.md) | Testcontainers fixture behavior, fakes, polling, tokens, and data isolation. |
@@ -45,6 +48,9 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 | [Production operations runbooks](operations/runbooks.md) | Incident response procedures for health, dependencies, background processing, JWT rotation, and rate-limit abuse. |
 | [Working with agents](ai/working-with-agents.md) | Repository-specific, tool-neutral guidance for AI-assisted work. |
 | [Decision log](decisions/README.md) | ADR format and the record of durable project decisions. |
+<!--#if (IncludePdf)-->
+| [ADR 0004: Files and PDF](decisions/0004-files-module-and-pdf-generation.md) | Why generation is optional, owner-defined, reference-only and isolated behind internal Gotenberg. |
+<!--#endif-->
 
 ## Read before changing
 
@@ -56,6 +62,9 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 | Mapping, time, caching, pagination, or background side effects | [Application patterns](development/application-patterns.md) |
 | Endpoints, Aspire, Docker, CI, releases, or deployment | [API and platform operations](api-and-platform-operations.md) |
 | Stored files, `IFileStorage`, or object-storage settings | [File storage](development/file-storage.md) |
+<!--#if (IncludePdf)-->
+| Files module, PDF templates, generation, or access | [Files and PDF](development/files-and-pdf.md) |
+<!--#endif-->
 | Email bodies, templates, or SMTP settings | [Email templates](development/email-templates.md) |
 | NuGet packages or build properties | [Dependency management](development/dependency-management.md) |
 | Test infrastructure or asynchronous side effects | [Testing](development/testing.md) |

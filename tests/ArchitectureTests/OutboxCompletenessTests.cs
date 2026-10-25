@@ -3,6 +3,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
 using ModularMonolith.Modules.Notifications;
+#if (IncludePdf)
+using ModularMonolith.Modules.Files;
+#endif
 #if (ExampleModule)
 using ModularMonolith.Modules.Example;
 #endif
@@ -35,6 +38,9 @@ public sealed class OutboxCompletenessTests
                 ["ConnectionStrings:appdb"] = "Host=localhost;Database=arch_test;Username=sa;Password=sa",
                 ["ConnectionStrings:Database"] = "Host=localhost;Database=arch_test;Username=sa;Password=sa",
                 ["ConnectionStrings:redis"] = "localhost:6379",
+#if (IncludePdf)
+                ["Storage:Provider"] = "Local",
+#endif
                 ["JwtSettings:Secret"] = "arch-test-secret-key-minimum-32-chars-long!!",
                 ["JwtSettings:Issuer"] = "ModularMonolith",
                 ["JwtSettings:Audience"] = "ModularMonolith",
@@ -49,6 +55,9 @@ public sealed class OutboxCompletenessTests
 
         // Register Identity (always an IOutboxContext producer)
         services.AddIdentityModule(config);
+#if (IncludePdf)
+        services.AddFilesModule(config);
+#endif
 #if (ExampleModule)
         // Register Example module (IOutboxContext producer when included)
         services.AddExampleModule(config);
@@ -91,6 +100,9 @@ public sealed class OutboxCompletenessTests
         var moduleAssemblies = new List<Assembly>
         {
             typeof(Modules.Notifications.AssemblyReference).Assembly,
+#if (IncludePdf)
+            typeof(Modules.Files.AssemblyReference).Assembly,
+#endif
 #if (ExampleModule)
             typeof(Modules.Example.AssemblyReference).Assembly,
 #endif
@@ -122,6 +134,9 @@ public sealed class OutboxCompletenessTests
             typeof(Modules.Identity.AssemblyReference).Assembly,
             typeof(Modules.Notifications.AssemblyReference).Assembly,
             typeof(Modules.Administration.AssemblyReference).Assembly,
+#if (IncludePdf)
+            typeof(Modules.Files.AssemblyReference).Assembly,
+#endif
 #if (ExampleModule)
             typeof(Modules.Example.AssemblyReference).Assembly,
 #endif
@@ -154,26 +169,14 @@ public sealed class OutboxCompletenessTests
         using var scope = sp.CreateScope();
         var descriptors = scope.ServiceProvider.GetServices<IOutboxContext>().ToList();
 
+        var expected = new List<string> { "IdentityModuleDbContext" };
 #if (ExampleModule)
-        // We expect at least 2 producers: IdentityModuleDbContext + ExampleModuleDbContext
-        // Notifications is NOT an IOutboxContext producer — it only consumes via IEventHandler<T>
-        descriptors.Should().HaveCountGreaterThanOrEqualTo(2,
-            because: "IdentityModuleDbContext and ExampleModuleDbContext must both be registered " +
-                     "as IOutboxContext. Notifications is a consumer, not a producer.");
-
-        var typeNames = descriptors.Select(c => c.GetType().Name).ToList();
-        typeNames.Should().Contain("IdentityModuleDbContext",
-            because: "Identity module must participate in the Outbox");
-        typeNames.Should().Contain("ExampleModuleDbContext",
-            because: "Example module must participate in the Outbox");
-#else
-        // Without Example module, only Identity is an IOutboxContext producer
-        descriptors.Should().HaveCountGreaterThanOrEqualTo(1,
-            because: "IdentityModuleDbContext must be registered as IOutboxContext.");
-
-        var typeNames = descriptors.Select(c => c.GetType().Name).ToList();
-        typeNames.Should().Contain("IdentityModuleDbContext",
-            because: "Identity module must participate in the Outbox");
+        expected.Add("ExampleModuleDbContext");
 #endif
+#if (IncludePdf)
+        expected.Add("FilesModuleDbContext");
+#endif
+        descriptors.Select(context => context.GetType().Name).Should().BeEquivalentTo(expected,
+            because: "every included producer must participate in Outbox processing; Notifications only consumes");
     }
 }

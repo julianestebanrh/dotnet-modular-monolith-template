@@ -36,6 +36,16 @@ JWT_SECRET="your-secret" docker compose -f docker-compose.full.yml up --build
 
 The Dockerfile uses SDK-to-runtime multi-stage builds, a non-root user, and project-file-first copy order for restore-layer caching.
 
+<!--#if (IncludePdf)-->
+### Optional Files and PDF runtime
+
+`--include-pdf` adds Files and the internal Gotenberg service. Compose binds `127.0.0.1:3000:3000` and checks `/health`; Aspire supplies `Pdf__Gotenberg__BaseUrl` from its assigned endpoint and waits for health. Neither setup authorizes public access: never expose Gotenberg through public ingress. Keep `--chromium-deny-public-ips=true --chromium-deny-private-ips=true --chromium-disable-javascript=true` and the version/digest pin unchanged unless deliberately upgrading with contract tests.
+
+Files requires `Storage:Provider` and `Pdf:Gotenberg:BaseUrl` at startup. Development defaults to Local storage; the Docker launch profile needs an explicit provider and provider-specific settings (including a root for Local). `docker-compose.full.yml` does not supply Gotenberg or Files' storage/rendering settings; provision them separately. The renderer's default deadline is 30 seconds and its request/PDF caps are 25 MB. The API removes ServiceDefaults resilience from both rendering and health clients so the HTTP layer neither retries render POSTs nor cuts them short at the global 10-second attempt timeout.
+
+The `gotenberg` readiness check reports Degraded when the service is unavailable; inspect dependency health even when `/health/ready` returns success. Generation uses a Hangfire job, not public Files endpoints; `/hangfire` remains Admin-only. See [Files and PDF](development/files-and-pdf.md), the [generation runbook](operations/runbooks.md#stuck-or-failed-file-generation) and [deployment checklist](operations/deployment-checklist.md).
+
+<!--#endif-->
 ## Git conventions and hooks
 
 Husky.Net is a .NET local tool. `dotnet restore` installs hooks unless `CI=true`.
@@ -62,6 +72,10 @@ Every CI reference also runs `scripts/check-email-templates.sh` (Node from `tool
 
 Set `CI: "true"` on `dotnet restore` to avoid hook installation. Before integration tests, warm the PostgreSQL and Redis images when the selected CI platform benefits from it: `docker pull postgres:17-alpine && docker pull redis:7-alpine`.
 
+<!--#if (IncludePdf)-->
+The GitHub Actions references also pre-pull the pinned Gotenberg image for PDF-enabled integration tests. Keep that version/digest synchronized with Compose, Aspire and `GotenbergContractTests`; those tests verify actual rendering and isolation, not just container startup.
+
+<!--#endif-->
 Coverage is observational, not a gate. Unit, architecture, and integration layers use `--collect:"XPlat Code Coverage" --results-directory ./coverage/<layer>`. `reportgenerator` must be in `dotnet-tools.json`, restored with `dotnet tool restore`, and invoked with separate arguments:
 
 ```yaml

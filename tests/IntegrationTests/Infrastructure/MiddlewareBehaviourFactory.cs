@@ -136,6 +136,11 @@ public class MiddlewareBehaviourFactory : IAsyncLifetime
             ["RateLimiting:ExportWindowSeconds"] = _options.ExportWindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
+#if (IncludePdf)
+            ["Pdf:Gotenberg:BaseUrl"] = "http://localhost:1",
+            ["Storage:Provider"] = "Local",
+            ["Storage:Local:RootPath"] = Path.Combine(AppContext.BaseDirectory, "artifacts", "test-storage", Guid.NewGuid().ToString("N")),
+#endif
         };
 
         if (_options.TrustedProxy is not null)
@@ -154,6 +159,9 @@ public class MiddlewareBehaviourFactory : IAsyncLifetime
 
                 builder.ConfigureTestServices(services =>
                 {
+#if (IncludePdf)
+                    services.RemoveGotenbergReadinessCheck();
+#endif
                     ReplaceWithFakeEmailSender(services);
                     ReplaceWithFakeFeatureManager(services);
                     services.AddSingleton<IStartupFilter>(_ => new TestProbeStartupFilter(_options.ProbeRemoteIp));

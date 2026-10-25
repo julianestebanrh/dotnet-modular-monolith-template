@@ -25,6 +25,17 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Connection strings and other credentials are supplied outside the repository.
 - [ ] No secret value appears in source, configuration files tracked by Git, deployment manifests tracked by Git, logs, tickets, or command history.
 
+<!--#if (IncludePdf)-->
+### Files and PDF configuration
+
+- [ ] With `--include-pdf`, configure `Storage:Provider` and `Pdf:Gotenberg:BaseUrl`; missing values fail startup even without registered owner templates. Validate provider options and the 1–240 minute Processing lease (default 10).
+- [ ] Supply S3 storage credentials through the approved secret store, or mount a persistent Local root accessible to the API identity. Confirm the configured provider matches existing file records; changing the provider does not migrate objects.
+- [ ] Keep Gotenberg internal-only: no public ingress, load-balancer route or publicly bound host port. Compose uses loopback; production must enforce equivalent isolation.
+- [ ] Keep `--chromium-deny-public-ips=true --chromium-deny-private-ips=true --chromium-disable-javascript=true` unchanged; assets are uploads, never fetched URLs. Keep the image version/digest synchronized with contract tests.
+- [ ] Preserve the host's `RemoveAllResilienceHandlers()` callback for rendering and health clients; review deadline, memory/size limits and concurrency before increasing defaults.
+- [ ] Confirm owners register templates/model providers, authorize scoped model reads/downloads, handle both completion events idempotently, and never log HTML, models or exception text. See [Files and PDF](../development/files-and-pdf.md).
+
+<!--#endif-->
 ### Readiness to operate
 
 - [ ] PostgreSQL owner and `<database recovery procedure>` are available for the deployment window.
@@ -52,6 +63,10 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Confirm `GET /health/live` and `GET /health/ready` remain successful over `<adoption-specific observation period>`.
 - [ ] Communicate completion through `<incident communication channel>` or the adoption-specific release process.
 
+<!--#if (IncludePdf)-->
+- [ ] For Files-enabled deployments, verify internal Gotenberg `/health` and the `gotenberg` readiness entry, then confirm an approved owner generation request, completion delivery and authorized download. Use the [generation runbook](runbooks.md#stuck-or-failed-file-generation) for stuck work; never repair rows manually.
+
+<!--#endif-->
 ## Rollback
 
 - [ ] Pause further promotion and record the failure evidence, deployment version, and timestamps.

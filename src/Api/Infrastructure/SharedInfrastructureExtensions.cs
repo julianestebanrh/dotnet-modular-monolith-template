@@ -22,6 +22,12 @@ internal static class SharedInfrastructureExtensions
         services.AddOutboxProcessor();
         services.AddAuditInfrastructure(configuration);
         services.AddFileStorage(configuration);
+#if (IncludePdf)
+        // ServiceDefaults adds a 10s attempt timeout and retries; rendering owns its deadline and must not retry.
+#pragma warning disable EXTEXP0001 // Official per-client opt-out API is experimental.
+        services.AddPdfRendering(configuration, builder => builder.RemoveAllResilienceHandlers());
+#pragma warning restore EXTEXP0001
+#endif
         return services;
     }
 }

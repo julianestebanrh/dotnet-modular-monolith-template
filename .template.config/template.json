@@ -20,6 +20,17 @@
       "displayName": "Include Example module",
       "description": "Scaffold the demonstration business module (Item entity, CQRS slices, named query filters, fire-and-forget, Mapster)."
     },
+    "IncludePdf": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Include Files and PDF support",
+      "description": "Include the Files module and PDF generation infrastructure (requires Storage:Provider)."
+    },
+    "skipPdf": {
+      "type": "computed",
+      "value": "(!IncludePdf)"
+    },
     "skipExample": {
       "type": "computed",
       "value": "(!ExampleModule)"
@@ -41,7 +52,36 @@
           ]
         },
         {
+          "condition": "(skipPdf)",
           "exclude": [
+            "src/Modules/Files/**",
+            "tests/UnitTests/Files/**",
+            "tests/IntegrationTests/Files/**",
+            "tests/ArchitectureTests/FilesModuleTests.cs",
+            "src/Shared/Contracts/Events/FileGenerationRequestedEvent.cs",
+            "src/Shared/Contracts/Events/FileReadyEvent.cs",
+            "src/Shared/Contracts/Events/FileGenerationFailedEvent.cs",
+            "src/Shared/Application/Ports/IPdfTemplate.cs",
+            "src/Shared/Application/Ports/IPdfModelProvider.cs",
+            "src/Shared/Application/Ports/PdfTemplateModels.cs",
+            "src/Shared/Application/Ports/IPdfRenderer.cs",
+            "src/Shared/Application/Ports/PdfRenderModels.cs",
+            "src/Shared/Application/Ports/PdfRenderException.cs",
+            "src/Shared/Application/Ports/IFileAccess.cs",
+            "src/Shared/Application/Ports/FileAccessModels.cs",
+            "src/Shared/Infrastructure/Pdf/**",
+            "src/Shared/Infrastructure/Extensions/PdfServiceExtensions.cs",
+            "tests/UnitTests/Pdf/**",
+            "tests/IntegrationTests/Pdf/**",
+            "docs/development/files-and-pdf.md",
+            "docs/decisions/0004-files-module-and-pdf-generation.md"
+          ]
+        },
+        {
+          "exclude": [
+            ".codegraph/**",
+            ".atl/**",
+            "odd/**",
             ".template.config/**",
             "templatepack.csproj",
             ".git/**",

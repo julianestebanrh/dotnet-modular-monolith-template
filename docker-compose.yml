@@ -14,6 +14,22 @@
 #   Mailpit SMTP → localhost:1025, inbox UI → http://localhost:8025 (dev-only mail catcher)
 
 services:
+  #if (IncludePdf)
+  # Internal only: assets are uploaded, so Chromium never needs the network or JavaScript.
+  # Never expose this service publicly; the host binding intentionally uses loopback only.
+  gotenberg:
+    image: gotenberg/gotenberg:8.38.1-chromium@sha256:5da4ab7b8fe7326537369e17b661be765d9a2887f77722faacdbe6d55812fb96
+    restart: unless-stopped
+    command: ["gotenberg", "--api-timeout=60s", "--chromium-deny-private-ips=true", "--chromium-deny-public-ips=true", "--chromium-disable-javascript=true"]
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost:3000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  #endif
+
   postgres:
     image: postgres:17-alpine
     restart: unless-stopped

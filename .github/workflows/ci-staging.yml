@@ -66,6 +66,11 @@ jobs:
       - name: Warm up Testcontainers images
         run: docker pull postgres:17-alpine && docker pull redis:7-alpine && docker pull chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
 
+      #if (IncludePdf)
+      - name: Warm up Gotenberg image
+        run: docker pull gotenberg/gotenberg:8.38.1-chromium@sha256:5da4ab7b8fe7326537369e17b661be765d9a2887f77722faacdbe6d55812fb96
+
+      #endif
       - name: Run integration tests
         run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/integration
 

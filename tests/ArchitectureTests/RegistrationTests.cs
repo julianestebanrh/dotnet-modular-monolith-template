@@ -3,6 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
 using ModularMonolith.Modules.Notifications;
 using ModularMonolith.Modules.Administration;
+#if (IncludePdf)
+using ModularMonolith.Modules.Files;
+#endif
 #if (ExampleModule)
 using ModularMonolith.Modules.Example;
 #endif
@@ -36,6 +39,9 @@ public sealed class RegistrationTests
                 ["SmtpSettings:Host"] = "localhost",
                 ["SmtpSettings:Port"] = "25",
                 ["SmtpSettings:FromEmail"] = "test@localhost",
+#if (IncludePdf)
+                ["Storage:Provider"] = "Local",
+#endif
             })
             .Build();
 
@@ -48,6 +54,9 @@ public sealed class RegistrationTests
         services.AddIdentityModule(config);
         services.AddNotificationsModule(config);
         services.AddAdministrationModule();
+#if (IncludePdf)
+        services.AddFilesModule(config);
+#endif
 #if (ExampleModule)
         services.AddExampleModule(config);
 #endif
@@ -102,6 +111,9 @@ public sealed class RegistrationTests
             {
                 ["ConnectionStrings:appdb"] = "Host=localhost;Database=test;Username=sa;Password=sa",
                 ["ConnectionStrings:Database"] = "Host=localhost;Database=test;Username=sa;Password=sa",
+#if (IncludePdf)
+                ["Storage:Provider"] = "Local",
+#endif
                 ["JwtSettings:Secret"] = "test-secret-key-minimum-32-chars-long!!",
                 ["JwtSettings:Issuer"] = "ModularMonolith",
                 ["JwtSettings:Audience"] = "ModularMonolith",
@@ -113,6 +125,9 @@ public sealed class RegistrationTests
         services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
         services.AddIdentityModule(config);
+#if (IncludePdf)
+        services.AddFilesModule(config);
+#endif
 #if (ExampleModule)
         services.AddExampleModule(config);
 #endif
