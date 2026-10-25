@@ -19,6 +19,7 @@ public sealed class AuditLog
         string entityId,
         string? userId,
         string? data,
+        DateTime utcNow,
         string outcome = "success")
     {
         return new AuditLog
@@ -30,7 +31,7 @@ public sealed class AuditLog
             UserId = userId,
             Data = data,
             Outcome = outcome,
-            OccurredAt = DateTime.UtcNow
+            OccurredAt = utcNow
         };
     }
 }

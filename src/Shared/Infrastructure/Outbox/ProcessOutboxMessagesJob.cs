@@ -27,7 +27,8 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 public sealed partial class ProcessOutboxMessagesJob(
     IServiceScopeFactory scopeFactory,
     ILogger<ProcessOutboxMessagesJob> logger,
-    OutboxPayloadProtector protector)
+    OutboxPayloadProtector protector,
+    TimeProvider timeProvider)
 {
     private const int BatchSize = 20;
     private const int MaxRetries = 3;
@@ -54,7 +55,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                 {
                     LogTypeNotFound(logger, message.Type, message.Id);
                     message.Error = $"Type not found: {message.Type}";
-                    message.ProcessedOnUtc = DateTime.UtcNow;
+                    message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
                     continue;
                 }
 
@@ -63,7 +64,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                 {
                     LogDeserializationFailed(logger, message.Id);
                     message.Error = "Deserialization returned null";
-                    message.ProcessedOnUtc = DateTime.UtcNow;
+                    message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
                     continue;
                 }
 
@@ -106,7 +107,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                             .OfType<IEventHandler>()
                             .Single(candidate => candidate.GetType() == handler.Type);
                         await scopedHandler.HandleAsync(domainEvent, CancellationToken.None);
-                        await inbox.MarkProcessedAsync(message.Id, handler.Key, DateTime.UtcNow);
+                        await inbox.MarkProcessedAsync(message.Id, handler.Key, timeProvider.GetUtcNow().UtcDateTime);
                     }
                     catch (Exception ex)
                     {
@@ -116,7 +117,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                 }
 
                 if (failures.Count == 0)
-                    message.ProcessedOnUtc = DateTime.UtcNow;
+                    message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
                 else
                     RecordFailure(message,
                         $"{failures.Count} of {handlers.Count} handlers failed: {string.Join(", ", failures.Distinct(StringComparer.Ordinal))}");
@@ -143,7 +144,7 @@ public sealed partial class ProcessOutboxMessagesJob(
 
         if (message.RetryCount >= MaxRetries)
         {
-            message.ProcessedOnUtc = DateTime.UtcNow;
+            message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
             LogDeadLettered(logger, exception, message.Id, MaxRetries);
         }
         else

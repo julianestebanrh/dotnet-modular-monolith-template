@@ -3,7 +3,7 @@ using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Shared.Infrastructure.Auditing;
 
-internal sealed class AuditLogService(SharedAuditDbContext dbContext) : IAuditLogService
+internal sealed class AuditLogService(SharedAuditDbContext dbContext, TimeProvider timeProvider) : IAuditLogService
 {
     public async Task LogAsync(
         string action,
@@ -21,6 +21,7 @@ internal sealed class AuditLogService(SharedAuditDbContext dbContext) : IAuditLo
             entityId: userId.ToString(),
             userId: userId == Guid.Empty ? null : userId.ToString(),
             data: serializedData,
+            utcNow: timeProvider.GetUtcNow().UtcDateTime,
             outcome: outcome);
 
         dbContext.AuditLogs.Add(log);

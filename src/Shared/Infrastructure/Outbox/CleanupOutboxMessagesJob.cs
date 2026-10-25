@@ -13,7 +13,8 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 /// </summary>
 public sealed partial class CleanupOutboxMessagesJob(
     IServiceScopeFactory scopeFactory,
-    ILogger<CleanupOutboxMessagesJob> logger)
+    ILogger<CleanupOutboxMessagesJob> logger,
+    TimeProvider timeProvider)
 {
     private static readonly TimeSpan RetentionPeriod = TimeSpan.FromDays(7);
 
@@ -24,7 +25,7 @@ public sealed partial class CleanupOutboxMessagesJob(
 
         foreach (var db in contexts)
         {
-            var cutoff = DateTime.UtcNow - RetentionPeriod;
+            var cutoff = timeProvider.GetUtcNow().UtcDateTime - RetentionPeriod;
             var deleted = await db.OutboxMessages
                 .Where(m => m.ProcessedOnUtc != null && m.ProcessedOnUtc < cutoff)
                 .ExecuteDeleteAsync();
