@@ -70,6 +70,29 @@ public sealed class SmtpSettingsValidatorTests
             result.FailureMessage.Should().NotContain(value);
     }
 
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    [InlineData(5_242_880, true)]
+    public void Validate_RequiresPositiveAttachmentLimit(long limit, bool valid)
+    {
+        var settings = new SmtpSettings { AttachmentMaxBytes = limit };
+
+        var result = new SmtpSettingsValidator().Validate(null, settings);
+
+        result.Succeeded.Should().Be(valid);
+        settings.AttachmentMaxBytes.Should().Be(limit);
+        if (!valid)
+            result.FailureMessage.Should().Be("SmtpSettings:AttachmentMaxBytes must be greater than zero.");
+    }
+
+    [Fact]
+    public void Settings_DefaultAttachmentLimit_IsFiveMegabytes()
+    {
+        new SmtpSettings().AttachmentMaxBytes.Should().Be(5_242_880);
+    }
+
     [Fact]
     public void Validate_WithDefaultSettings_Succeeds()
     {
