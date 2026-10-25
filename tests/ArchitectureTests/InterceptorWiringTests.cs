@@ -5,6 +5,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
+#if (SampleEnabled)
+using ModularMonolith.Modules.Certificates;
+using ModularMonolith.Modules.Certificates.Infrastructure.Persistence;
+#endif
 #if (IncludePdf)
 using ModularMonolith.Modules.Files;
 using ModularMonolith.Modules.Files.Infrastructure.Persistence;
@@ -55,6 +59,9 @@ public sealed class InterceptorWiringTests
         services.AddOutboxProcessor();
 
         services.AddIdentityModule(config);
+#if (SampleEnabled)
+        services.AddCertificatesModule(config);
+#endif
 #if (IncludePdf)
         services.AddFilesModule(config);
 #endif
@@ -120,6 +127,11 @@ public sealed class InterceptorWiringTests
 
         // Collect all module DbContextOptions that contain the interceptor
         var wiredCount = 0;
+#if (SampleEnabled)
+        var certificateInterceptors = GetInterceptors<CertificatesModuleDbContext>(sp);
+        if (certificateInterceptors.Any(i => i is ConvertDomainEventsToOutboxMessagesInterceptor))
+            wiredCount++;
+#endif
 
         var identityInterceptors = GetInterceptors<IdentityModuleDbContext>(sp);
         if (identityInterceptors.Any(i => i is ConvertDomainEventsToOutboxMessagesInterceptor))

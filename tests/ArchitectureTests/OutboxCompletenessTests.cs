@@ -3,6 +3,9 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
 using ModularMonolith.Modules.Notifications;
+#if (SampleEnabled)
+using ModularMonolith.Modules.Certificates;
+#endif
 #if (IncludePdf)
 using ModularMonolith.Modules.Files;
 #endif
@@ -55,6 +58,9 @@ public sealed class OutboxCompletenessTests
 
         // Register Identity (always an IOutboxContext producer)
         services.AddIdentityModule(config);
+#if (SampleEnabled)
+        services.AddCertificatesModule(config);
+#endif
 #if (IncludePdf)
         services.AddFilesModule(config);
 #endif
@@ -100,6 +106,9 @@ public sealed class OutboxCompletenessTests
         var moduleAssemblies = new List<Assembly>
         {
             typeof(Modules.Notifications.AssemblyReference).Assembly,
+#if (SampleEnabled)
+            typeof(Modules.Certificates.AssemblyReference).Assembly,
+#endif
 #if (IncludePdf)
             typeof(Modules.Files.AssemblyReference).Assembly,
 #endif
@@ -134,6 +143,9 @@ public sealed class OutboxCompletenessTests
             typeof(Modules.Identity.AssemblyReference).Assembly,
             typeof(Modules.Notifications.AssemblyReference).Assembly,
             typeof(Modules.Administration.AssemblyReference).Assembly,
+#if (SampleEnabled)
+            typeof(Modules.Certificates.AssemblyReference).Assembly,
+#endif
 #if (IncludePdf)
             typeof(Modules.Files.AssemblyReference).Assembly,
 #endif
@@ -170,6 +182,9 @@ public sealed class OutboxCompletenessTests
         var descriptors = scope.ServiceProvider.GetServices<IOutboxContext>().ToList();
 
         var expected = new List<string> { "IdentityModuleDbContext" };
+#if (SampleEnabled)
+        expected.Add("CertificatesModuleDbContext");
+#endif
 #if (ExampleModule)
         expected.Add("ExampleModuleDbContext");
 #endif

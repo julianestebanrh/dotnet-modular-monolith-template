@@ -10,6 +10,9 @@ public sealed class DomainPurityTests
     [
         typeof(Entity<>).Assembly,                                     // Shared.Domain
         typeof(Modules.Identity.AssemblyReference).Assembly,          // Identity domain
+#if (SampleEnabled)
+        typeof(Modules.Certificates.AssemblyReference).Assembly,
+#endif
 #if (IncludePdf)
         typeof(Modules.Files.AssemblyReference).Assembly,
 #endif
