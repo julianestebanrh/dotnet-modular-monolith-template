@@ -1,6 +1,7 @@
 using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ModularMonolith.Shared.Infrastructure.Inbox;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.Shared.Infrastructure.Extensions;
@@ -16,6 +17,7 @@ public static class OutboxServiceExtensions
         services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
         services.AddTransient<ProcessOutboxMessagesJob>();
         services.AddTransient<CleanupOutboxMessagesJob>();
+        services.AddTransient<CleanupInboxMessagesJob>();
         return services;
     }
 
@@ -28,6 +30,11 @@ public static class OutboxServiceExtensions
 
         RecurringJob.AddOrUpdate<CleanupOutboxMessagesJob>(
             recurringJobId: "cleanup-outbox-messages",
+            methodCall: job => job.Execute(),
+            cronExpression: Cron.Weekly());
+
+        RecurringJob.AddOrUpdate<CleanupInboxMessagesJob>(
+            recurringJobId: "cleanup-inbox-messages",
             methodCall: job => job.Execute(),
             cronExpression: Cron.Weekly());
     }
