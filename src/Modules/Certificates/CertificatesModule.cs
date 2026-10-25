@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Certificates.Features.CreateCertificate;
+using ModularMonolith.Modules.Certificates.Features.DownloadCertificate;
 using ModularMonolith.Modules.Certificates.Features.GetCertificate;
 using ModularMonolith.Modules.Certificates.Infrastructure.Persistence;
 using ModularMonolith.Modules.Certificates.Pdf;
+using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Application.Ports;
 using ModularMonolith.Shared.Application.Extensions;
 using ModularMonolith.Shared.Infrastructure.Extensions;
@@ -27,6 +29,13 @@ public static class CertificatesModule
         services.AddScoped<IValidator<CreateCertificateCommand>, CreateCertificateCommandValidator>();
         services.AddCommandHandler<CreateCertificateCommand, CreateCertificateResponse, CreateCertificateCommandHandler>();
         services.AddQueryHandler<GetCertificateQuery, GetCertificateResponse, GetCertificateQueryHandler>();
+        services.AddQueryHandler<DownloadCertificateQuery, Stream, DownloadCertificateQueryHandler>();
+
+        services.Scan(scan => scan
+            .FromAssemblies(typeof(CertificatesModule).Assembly)
+            .AddClasses(classes => classes.AssignableTo(typeof(IEventHandler<>)))
+            .AsImplementedInterfaces()
+            .WithScopedLifetime());
 
         services.AddSingleton<IPdfTemplate, CertificatePdfTemplate>();
         services.AddScoped<CertificatePdfModelProvider>();
