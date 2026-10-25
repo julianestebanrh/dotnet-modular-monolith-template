@@ -9,6 +9,7 @@ internal static class SharedInfrastructureExtensions
     /// - Redis cache (Singleton ICacheService)
     /// - Outbox interceptor + Hangfire job transients
     /// - SharedAuditDbContext + IAuditLogService
+    /// - Optional singleton IFileStorage when Storage:Provider is configured
     ///
     /// Recurring Hangfire jobs must be registered AFTER app.Build() via RegisterOutboxRecurringJobs().
     /// </summary>
@@ -20,6 +21,7 @@ internal static class SharedInfrastructureExtensions
         services.AddCacheInfrastructure(configuration);
         services.AddOutboxProcessor();
         services.AddAuditInfrastructure(configuration);
+        services.AddFileStorage(configuration);
         return services;
     }
 }

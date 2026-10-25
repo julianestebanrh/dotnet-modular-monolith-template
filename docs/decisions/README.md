@@ -12,6 +12,7 @@ Do not add an ADR for routine implementation details already covered by a guide 
 
 - [Render email from Liquid templates compiled from MJML](0001-email-templates-liquid-mjml.md)
 - [Encrypt credential fields in Outbox payloads and redact them after delivery](0002-outbox-credential-field-encryption.md)
+- [Provide file storage behind a byte-only port with Local and S3-compatible providers](0003-file-storage-port-and-seaweedfs.md)
 
 ## Required fields
 

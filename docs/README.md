@@ -30,6 +30,7 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 | [Application patterns](development/application-patterns.md) | Mapster, `TimeProvider`, fire-and-forget work, pagination, caching, and CQRS error handling. |
 | [Persistence and migrations](development/persistence-and-migrations.md) | DbContext, EF Core, Outbox/Inbox persistence, retries, and forward-only migrations. |
 | [Identity and security](development/identity-and-security.md) | JWT, anti-enumeration, token revocation, headers, proxies, lockout, auditing, and rate limiting. |
+| [File storage](development/file-storage.md) | `IFileStorage`, Local and S3-compatible providers, configuration, local SeaweedFS, and the contract tests. |
 | [Email templates](development/email-templates.md) | Notifications email composition, MJML/Liquid templates, SMTP headers, and the CI sync check. |
 | [Dependency management](development/dependency-management.md) | Central Package Management, overrides, and package pins. |
 | [Testing](development/testing.md) | Testcontainers fixture behavior, fakes, polling, tokens, and data isolation. |
@@ -54,6 +55,7 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 | Authentication, authorization, tokens, headers, proxies, or rate limits | [Identity and security](development/identity-and-security.md) |
 | Mapping, time, caching, pagination, or background side effects | [Application patterns](development/application-patterns.md) |
 | Endpoints, Aspire, Docker, CI, releases, or deployment | [API and platform operations](api-and-platform-operations.md) |
+| Stored files, `IFileStorage`, or object-storage settings | [File storage](development/file-storage.md) |
 | Email bodies, templates, or SMTP settings | [Email templates](development/email-templates.md) |
 | NuGet packages or build properties | [Dependency management](development/dependency-management.md) |
 | Test infrastructure or asynchronous side effects | [Testing](development/testing.md) |

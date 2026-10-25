@@ -38,7 +38,14 @@ public sealed class HangfireDashboardAuthTests(IntegrationTestFixture fixture)
 
         var response = await _client.SendAsync(request);
 
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        // The body is included so an intermittent 500 leaves evidence of its cause.
+        response.StatusCode.Should().Be(HttpStatusCode.OK, because: await DescribeAsync(response));
+    }
+
+    private static async Task<string> DescribeAsync(HttpResponseMessage response)
+    {
+        var body = await response.Content.ReadAsStringAsync();
+        return $"body: {(body.Length > 2000 ? body[..2000] : body)}";
     }
 
     [Fact]
