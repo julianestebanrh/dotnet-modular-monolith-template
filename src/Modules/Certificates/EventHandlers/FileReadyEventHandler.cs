@@ -37,6 +37,13 @@ public sealed class FileReadyEventHandler(
             certificate.RecipientName, "Your certificate is ready", "Your certificate is ready to download.",
             [new EmailFileReference(domainEvent.FileId, "certificate.pdf")], downloadUrl);
         dbContext.Enqueue(email, now);
-        await dbContext.SaveChangesAsync(ct);
+        try
+        {
+            await dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrent delivery completed this certificate first and queued its own email; nothing here committed.
+        }
     }
 }

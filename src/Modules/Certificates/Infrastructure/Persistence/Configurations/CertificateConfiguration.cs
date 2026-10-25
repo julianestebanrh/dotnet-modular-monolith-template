@@ -19,6 +19,9 @@ internal sealed class CertificateConfiguration : IEntityTypeConfiguration<Certif
         builder.Property(certificate => certificate.FileId);
         builder.Property(certificate => certificate.CreatedAt).IsRequired();
         builder.Property(certificate => certificate.UpdatedAt).IsRequired();
+        // Npgsql maps uint row versions to PostgreSQL's existing xmin system column, so two concurrent
+        // completions of one certificate cannot both commit (and both queue a delivery email).
+        builder.Property<uint>("xmin").IsRowVersion();
         builder.HasIndex(certificate => certificate.UserId);
     }
 }

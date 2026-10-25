@@ -25,6 +25,13 @@ public sealed class FileGenerationFailedEventHandler(
         if (certificate is null || certificate.Status != CertificateStatus.Requested) return;
 
         if (certificate.MarkFailed(clock.GetUtcNow().UtcDateTime).IsError) return;
-        await dbContext.SaveChangesAsync(ct);
+        try
+        {
+            await dbContext.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // A concurrent delivery already moved this certificate out of Requested; nothing here committed.
+        }
     }
 }
