@@ -80,7 +80,10 @@ public sealed class FilePersistenceTests(IntegrationTestFixture fixture)
         using var readScope = fixture.CreateScope();
         var readDb = readScope.ServiceProvider.GetRequiredService<FilesModuleDbContext>();
         var stored = await readDb.FileRecords.AsNoTracking().SingleAsync(f => f.Id == file.Id);
-        stored.Should().BeEquivalentTo(first);
+        // Postgres keeps microseconds while DateTime keeps 100 ns ticks on Linux.
+        stored.Should().BeEquivalentTo(first, options => options
+            .Using<DateTime>(context => context.Subject.Should().BeCloseTo(context.Expectation, TimeSpan.FromMilliseconds(1)))
+            .WhenTypeIs<DateTime>());
         stored.Status.Should().Be(FileStatus.Processing);
         stored.SafeError.Should().BeNull();
         (await readDb.FileRecords.CountAsync(f => f.IdempotencyKey == file.IdempotencyKey)).Should().Be(1);
