@@ -19,6 +19,7 @@ Do not add an ADR for routine implementation details already covered by a guide 
 <!--#if (SampleEnabled)-->
 - [Demonstrate cross-module document delivery in an optional owner sample (Certificates)](0005-samples-certificates.md)
 <!--#endif-->
+- [Accept explicit registration conflicts and at-least-once email delivery](0006-accepted-registration-and-email-delivery-tradeoffs.md)
 
 ## Required fields
 
