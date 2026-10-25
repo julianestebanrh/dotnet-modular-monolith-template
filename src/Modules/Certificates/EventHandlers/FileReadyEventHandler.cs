@@ -22,7 +22,9 @@ public sealed class FileReadyEventHandler(
         if (domainEvent.OwnerModule != "certificates" || domainEvent.OwnerType != "certificate" ||
             !Guid.TryParse(domainEvent.OwnerId, out var certificateId)) return;
 
-        var certificate = await dbContext.Certificates.SingleOrDefaultAsync(c => c.Id == certificateId, ct);
+        var certificate = await dbContext.Certificates
+            .IgnoreQueryFilters(["UserIsolation"])
+            .SingleOrDefaultAsync(c => c.Id == certificateId, ct);
         if (certificate is null || certificate.Status != CertificateStatus.Requested) return;
 
         var now = clock.GetUtcNow().UtcDateTime;

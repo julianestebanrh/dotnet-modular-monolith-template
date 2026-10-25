@@ -34,7 +34,7 @@ public sealed class CertificateEndpointsTests(IntegrationTestFixture fixture)
 
         using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CertificatesModuleDbContext>();
-        var certificate = await db.Certificates.AsNoTracking().SingleAsync(c => c.Id == created.CertificateId);
+        var certificate = await db.Certificates.IgnoreQueryFilters(["UserIsolation"]).AsNoTracking().SingleAsync(c => c.Id == created.CertificateId);
         certificate.UserId.Should().Be(user.Id);
         certificate.RequesterEmail.Should().Be(user.Email);
         certificate.RecipientName.Should().Be("Ada Lovelace");
@@ -71,7 +71,7 @@ public sealed class CertificateEndpointsTests(IntegrationTestFixture fixture)
         template.ModelType.Should().Be<CertificateModel>();
         template.OwnerModule.Should().Be("certificates");
         var db = services.GetRequiredService<CertificatesModuleDbContext>();
-        var certificate = await db.Certificates.AsNoTracking().SingleAsync(c => c.Id == created!.CertificateId);
+        var certificate = await db.Certificates.IgnoreQueryFilters(["UserIsolation"]).AsNoTracking().SingleAsync(c => c.Id == created!.CertificateId);
         var request = new PdfModelRequest("certificate", certificate.Id.ToString(), $"certificate:{certificate.Id}");
 
         var first = await typed.GetModelAsync(request, CancellationToken.None);
@@ -109,13 +109,13 @@ public sealed class CertificateEndpointsTests(IntegrationTestFixture fixture)
     {
         using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CertificatesModuleDbContext>();
-        var before = await db.Certificates.CountAsync();
+        var before = await db.Certificates.IgnoreQueryFilters(["UserIsolation"]).CountAsync();
         var outboxBefore = await db.OutboxMessages.CountAsync();
         using var response = await Send(new HttpMethod(method), method == "POST" ? "api/v1/certificates" : $"api/v1/certificates/{Guid.NewGuid()}",
             null, method == "POST" ? new { recipientName = "Ada", title = "Achievement" } : null);
 
         response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await db.Certificates.CountAsync()).Should().Be(before);
+        (await db.Certificates.IgnoreQueryFilters(["UserIsolation"]).CountAsync()).Should().Be(before);
         (await db.OutboxMessages.CountAsync()).Should().Be(outboxBefore);
     }
 
@@ -127,13 +127,13 @@ public sealed class CertificateEndpointsTests(IntegrationTestFixture fixture)
         var user = NewUser();
         using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CertificatesModuleDbContext>();
-        var before = await db.Certificates.CountAsync();
+        var before = await db.Certificates.IgnoreQueryFilters(["UserIsolation"]).CountAsync();
         var outboxBefore = await db.OutboxMessages.CountAsync();
 
         using var response = await Send(HttpMethod.Post, "api/v1/certificates", user.Token, new { recipientName, title });
 
         response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await db.Certificates.CountAsync()).Should().Be(before);
+        (await db.Certificates.IgnoreQueryFilters(["UserIsolation"]).CountAsync()).Should().Be(before);
         (await db.OutboxMessages.CountAsync()).Should().Be(outboxBefore);
     }
 

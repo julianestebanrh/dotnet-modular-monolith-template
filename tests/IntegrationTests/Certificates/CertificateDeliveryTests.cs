@@ -45,7 +45,7 @@ public sealed class CertificateDeliveryTests(IntegrationTestFixture fixture)
         using (var scope = host.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<CertificatesModuleDbContext>();
-            var certificate = await db.Certificates.AsNoTracking().SingleAsync(c => c.Id == id);
+            var certificate = await db.Certificates.IgnoreQueryFilters(["UserIsolation"]).AsNoTracking().SingleAsync(c => c.Id == id);
             db.OutboxMessages.Add(OutboxMessage.Create(new FileReadyEvent(certificate.FileId!.Value,
                 "certificates", "certificate", id.ToString(), $"certificate:{id}", "application/pdf", Pdf.Length),
                 TimeProvider.System.GetUtcNow().UtcDateTime));
@@ -98,7 +98,7 @@ public sealed class CertificateDeliveryTests(IntegrationTestFixture fixture)
         ((FakeEmailSender)host.Services.GetRequiredService<IEmailSender>()).Messages.Should().NotContain(e => e.To == owner.Email);
         using var scope = host.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<CertificatesModuleDbContext>();
-        (await db.Certificates.AsNoTracking().SingleAsync(c => c.Id == id)).FileId.Should().BeNull();
+        (await db.Certificates.IgnoreQueryFilters(["UserIsolation"]).AsNoTracking().SingleAsync(c => c.Id == id)).FileId.Should().BeNull();
         (await db.OutboxMessages.Where(m => m.Type == "notifications.document-email-requested")
             .Select(m => m.Content).ToListAsync()).Should().NotContain(content => content.Contains(owner.Email));
         using var download = await Send(client, HttpMethod.Get, $"api/v1/certificates/{id}/download", owner.Token);
@@ -169,6 +169,7 @@ public sealed class CertificateDeliveryTests(IntegrationTestFixture fixture)
             await host.Dispatch();
             using var scope = host.Services.CreateScope();
             return await scope.ServiceProvider.GetRequiredService<CertificatesModuleDbContext>().Certificates
+                .IgnoreQueryFilters(["UserIsolation"])
                 .AnyAsync(c => c.Id == id && c.Status == expected);
         }, timeout: TimeSpan.FromSeconds(30));
     }
