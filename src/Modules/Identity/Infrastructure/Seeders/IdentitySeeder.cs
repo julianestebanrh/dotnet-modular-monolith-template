@@ -67,6 +67,9 @@ public sealed partial class IdentitySeeder(
             var identityRole = await roleManager.FindByNameAsync(role);
             if (identityRole is null) continue;
 
+            // Safe with several replicas seeding at once even though this is read-before-write: AddClaimAsync also
+            // updates the role row, whose ConcurrencyStamp makes the losing writer's whole save (claim included)
+            // fail, so a claim is never inserted twice. Keep seeding on RoleManager (IdentitySeederConcurrencyTests).
             var existingClaims = await roleManager.GetClaimsAsync(identityRole);
 
             foreach (var permission in permissions)
