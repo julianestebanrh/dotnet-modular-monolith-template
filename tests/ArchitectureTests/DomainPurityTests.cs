@@ -211,8 +211,7 @@ public sealed class DomainPurityTests
     /// Module handlers and domain code must inject TimeProvider and call
     /// timeProvider.GetUtcNow().UtcDateTime — never DateTime.UtcNow directly.
     /// DateTime.UtcNow is not mockable, which makes time-sensitive unit tests non-deterministic.
-    /// Infrastructure code (Shared/Infrastructure) is excluded — jobs and interceptors
-    /// may use DateTime.UtcNow for operational timestamps.
+    /// Shared/Infrastructure (jobs, interceptors, audit) follows the same rule.
     /// </summary>
     [Fact]
     public void ModuleAndDomainCode_ShouldNotUseDateTimeUtcNow()
@@ -225,6 +224,7 @@ public sealed class DomainPurityTests
         {
             Path.Combine(srcDir, "Modules"),
             Path.Combine(srcDir, "Shared", "Domain"),
+            Path.Combine(srcDir, "Shared", "Infrastructure"),
         };
 
         var violations = searchRoots

@@ -100,7 +100,7 @@ Read [docs/development/identity-and-security.md](docs/development/identity-and-s
 
 ## Core implementation rules
 
-- Use `TimeProvider` in handlers and pass `DateTime utcNow` into Domain methods. `DateTime.UtcNow` is forbidden in Modules and Shared.Domain; `DomainPurityTests.ModuleAndDomainCode_ShouldNotUseDateTimeUtcNow` enforces it.
+- Use `TimeProvider` in handlers and pass `DateTime utcNow` into Domain methods. `DateTime.UtcNow` is forbidden in Modules, Shared.Domain and Shared.Infrastructure; `DomainPurityTests.ModuleAndDomainCode_ShouldNotUseDateTimeUtcNow` enforces it.
 - Endpoint routes are relative because `MapEndpoints()` provides `api/v{version:apiVersion}`. Do not duplicate the prefix.
 - `ICommand<TResult>` and `IQuery<TResult>` return `ErrorOr<TResult>`; expected failures return `Error.Validation`, `Error.NotFound`, and related errors rather than exceptions.
 - Endpoints implement `IEndpoint`; `AddEndpoints(Assembly)` scans them and naming tests require sealed `*Endpoint` types.

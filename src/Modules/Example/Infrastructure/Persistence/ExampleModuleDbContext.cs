@@ -19,7 +19,8 @@ namespace ModularMonolith.Modules.Example.Infrastructure.Persistence;
 /// </summary>
 public sealed class ExampleModuleDbContext(
     DbContextOptions<ExampleModuleDbContext> options,
-    ICurrentUser currentUser) : BaseModuleDbContext(options)
+    ICurrentUser currentUser,
+    TimeProvider? timeProvider = null) : BaseModuleDbContext(options, timeProvider)
 {
     private Guid CurrentUserId => currentUser.UserId;
 

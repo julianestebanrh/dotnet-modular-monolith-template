@@ -4,7 +4,9 @@ using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.Modules.Files.Infrastructure.Persistence;
 
-public sealed class FilesModuleDbContext(DbContextOptions<FilesModuleDbContext> options) : BaseModuleDbContext(options)
+public sealed class FilesModuleDbContext(
+    DbContextOptions<FilesModuleDbContext> options,
+    TimeProvider? timeProvider = null) : BaseModuleDbContext(options, timeProvider)
 {
     public DbSet<FileRecord> FileRecords { get; set; } = null!;
 

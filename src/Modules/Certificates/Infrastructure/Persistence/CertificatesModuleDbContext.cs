@@ -4,7 +4,9 @@ using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.Modules.Certificates.Infrastructure.Persistence;
 
-public sealed class CertificatesModuleDbContext(DbContextOptions<CertificatesModuleDbContext> options) : BaseModuleDbContext(options)
+public sealed class CertificatesModuleDbContext(
+    DbContextOptions<CertificatesModuleDbContext> options,
+    TimeProvider? timeProvider = null) : BaseModuleDbContext(options, timeProvider)
 {
     public DbSet<Certificate> Certificates { get; set; } = null!;
 

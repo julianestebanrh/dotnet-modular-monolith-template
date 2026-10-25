@@ -16,13 +16,18 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 public abstract class BaseModuleDbContext : DbContext, IOutboxContext
 {
     private readonly SaveChangesInterceptor? _interceptor;
+    private readonly TimeProvider _timeProvider;
 
-    protected BaseModuleDbContext(DbContextOptions options) : base(options) { }
+    protected BaseModuleDbContext(DbContextOptions options, TimeProvider? timeProvider = null) : base(options)
+    {
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
 
-    protected BaseModuleDbContext(DbContextOptions options, SaveChangesInterceptor interceptor)
+    protected BaseModuleDbContext(DbContextOptions options, SaveChangesInterceptor interceptor, TimeProvider? timeProvider = null)
         : base(options)
     {
         _interceptor = interceptor;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public DbSet<OutboxMessage> OutboxMessages { get; set; } = null!;
@@ -50,13 +55,14 @@ public abstract class BaseModuleDbContext : DbContext, IOutboxContext
     {
         // EF Core CurrentValue bypasses the C# private setter — correct pattern for
         // infrastructure setting audit fields without exposing public mutation on the entity.
+        var utcNow = _timeProvider.GetUtcNow().UtcDateTime;
         foreach (var entry in ChangeTracker.Entries<IAuditable>())
         {
             if (entry.State == EntityState.Added)
-                entry.Property(nameof(IAuditable.CreatedAt)).CurrentValue = DateTime.UtcNow;
+                entry.Property(nameof(IAuditable.CreatedAt)).CurrentValue = utcNow;
 
             if (entry.State is EntityState.Added or EntityState.Modified)
-                entry.Property(nameof(IAuditable.UpdatedAt)).CurrentValue = DateTime.UtcNow;
+                entry.Property(nameof(IAuditable.UpdatedAt)).CurrentValue = utcNow;
         }
     }
 }
