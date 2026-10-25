@@ -1,5 +1,6 @@
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ModularMonolith.Modules.Identity.Domain;
 using ModularMonolith.Modules.Identity.Infrastructure.Auth;
@@ -84,16 +85,32 @@ internal sealed class LoginCommandHandler(
             return IdentityErrors.InvalidCredentials;
         }
 
-        await userManager.ResetAccessFailedCountAsync(user);
-
         var roles = await userManager.GetRolesAsync(user);
         var permissions = await permissionService.GetPermissionsAsync(user);
         var accessToken = jwtService.GenerateAccessToken(user.Id, user.Email!, permissions, roles);
 
-        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-        var (refreshToken, rawRefreshToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays, utcNow);
-        dbContext.RefreshTokens.Add(refreshToken);
-        await dbContext.SaveChangesAsync(ct);
+        // ResetAccessFailedCountAsync saves on its own, so without a transaction it would commit before the
+        // refresh token does. One explicit transaction, run through EF's execution strategy
+        // (EnableRetryOnFailure forbids a bare BeginTransaction), keeps the counter reset and the token together.
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        var refreshToken = default(Domain.RefreshToken)!;
+        var rawRefreshToken = "";
+        await strategy.ExecuteAsync(async () =>
+        {
+            // The strategy may re-run this delegate after a transient failure: start from a clean tracker.
+            dbContext.ChangeTracker.Clear();
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
+
+            var tracked = await userManager.FindByIdAsync(user.Id.ToString());
+            await userManager.ResetAccessFailedCountAsync(tracked!);
+
+            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+            (refreshToken, rawRefreshToken) = Domain.RefreshToken.Create(user.Id, jwtSettings.Value.RefreshTokenDays, utcNow);
+            dbContext.RefreshTokens.Add(refreshToken);
+            await dbContext.SaveChangesAsync(ct);
+
+            await transaction.CommitAsync(ct);
+        });
 
         return new LoginResponse(
             accessToken,

@@ -57,7 +57,7 @@ Every participating context implements and is registered as `IOutboxContext`; se
 
 ## Sequences that include UserManager
 
-`UserManager` methods such as `CreateAsync` and `AddToRoleAsync` call `SaveChanges` themselves, so a handler that also writes Outbox rows or other entities would otherwise commit in several steps and can leave a half-finished result after a failure. Run such a sequence inside one explicit transaction through the execution strategy (`Database.CreateExecutionStrategy().ExecuteAsync(...)` with `BeginTransactionAsync`, because `EnableRetryOnFailure()` forbids a bare transaction), create the entities inside the delegate, clear the change tracker at its start, and commit last. `RegisterCommandHandler` is the reference and `RegisterAtomicityTests` shows how to prove it with a database trigger that fails the last write.
+`UserManager` methods such as `CreateAsync` and `AddToRoleAsync` call `SaveChanges` themselves, so a handler that also writes Outbox rows or other entities would otherwise commit in several steps and can leave a half-finished result after a failure. Run such a sequence inside one explicit transaction through the execution strategy (`Database.CreateExecutionStrategy().ExecuteAsync(...)` with `BeginTransactionAsync`, because `EnableRetryOnFailure()` forbids a bare transaction), create the entities inside the delegate, clear the change tracker at its start, and commit last. `RegisterCommandHandler` is the reference (`LoginCommandHandler` applies it to the counter reset and refresh token), and `RegisterAtomicityTests` and `LoginAtomicityTests` show how to prove it with a database trigger that fails the last write.
 
 ## Data Protection key ring
 
