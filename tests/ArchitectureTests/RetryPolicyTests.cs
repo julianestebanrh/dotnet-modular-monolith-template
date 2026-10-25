@@ -4,6 +4,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
+#if (SampleEnabled)
+using ModularMonolith.Modules.Certificates;
+using ModularMonolith.Modules.Certificates.Infrastructure.Persistence;
+#endif
 #if (IncludePdf)
 using ModularMonolith.Modules.Files;
 using ModularMonolith.Modules.Files.Infrastructure.Persistence;
@@ -52,6 +56,9 @@ public sealed class RetryPolicyTests
 
         services.AddAuditInfrastructure(config);
         services.AddIdentityModule(config);
+#if (SampleEnabled)
+        services.AddCertificatesModule(config);
+#endif
 #if (IncludePdf)
         services.AddFilesModule(config);
 #endif
@@ -116,6 +123,9 @@ public sealed class RetryPolicyTests
 
         HasRetryPolicy<SharedAuditDbContext>(sp).Should().BeTrue();
         HasRetryPolicy<IdentityModuleDbContext>(sp).Should().BeTrue();
+#if (SampleEnabled)
+        HasRetryPolicy<CertificatesModuleDbContext>(sp).Should().BeTrue();
+#endif
 #if (IncludePdf)
         HasRetryPolicy<FilesModuleDbContext>(sp).Should().BeTrue();
 #endif

@@ -10,6 +10,9 @@ using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
 using ModularMonolith.Modules.Identity.Infrastructure.Seeders;
 using ModularMonolith.Shared.Infrastructure.Auditing;
+#if (SampleEnabled)
+using ModularMonolith.Modules.Certificates.Infrastructure.Persistence;
+#endif
 #if (ExampleModule)
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
 #endif
@@ -117,6 +120,9 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
 
         await sp.GetRequiredService<SharedAuditDbContext>().Database.MigrateAsync();
         await sp.GetRequiredService<IdentityModuleDbContext>().Database.MigrateAsync();
+#if (SampleEnabled)
+        await sp.GetRequiredService<CertificatesModuleDbContext>().Database.MigrateAsync();
+#endif
 #if (ExampleModule)
         await sp.GetRequiredService<ExampleModuleDbContext>().Database.MigrateAsync();
 #endif

@@ -27,6 +27,21 @@
       "displayName": "Include Files and PDF support",
       "description": "Include the Files module and PDF generation infrastructure (requires Storage:Provider)."
     },
+    "IncludeSample": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Include Certificates sample module",
+      "description": "Include the Certificates sample only when --include-pdf is also true. Ignored without --include-pdf."
+    },
+    "SampleEnabled": {
+      "type": "computed",
+      "value": "(IncludeSample && IncludePdf)"
+    },
+    "skipSample": {
+      "type": "computed",
+      "value": "(!SampleEnabled)"
+    },
     "skipPdf": {
       "type": "computed",
       "value": "(!IncludePdf)"
@@ -52,6 +67,17 @@
           ]
         },
         {
+          "condition": "(skipSample)",
+          "exclude": [
+            "src/Modules/Certificates/**",
+            "tests/UnitTests/Certificates/**",
+            "tests/IntegrationTests/Certificates/**",
+            "tests/ArchitectureTests/CertificatesModuleTests.cs",
+            "docs/development/samples-certificates.md",
+            "docs/decisions/0005-samples-certificates.md"
+          ]
+        },
+        {
           "condition": "(skipPdf)",
           "exclude": [
             "src/Modules/Files/**",
@@ -67,8 +93,6 @@
             "src/Shared/Application/Ports/IPdfRenderer.cs",
             "src/Shared/Application/Ports/PdfRenderModels.cs",
             "src/Shared/Application/Ports/PdfRenderException.cs",
-            "src/Shared/Application/Ports/IFileAccess.cs",
-            "src/Shared/Application/Ports/FileAccessModels.cs",
             "src/Shared/Infrastructure/Pdf/**",
             "src/Shared/Infrastructure/Extensions/PdfServiceExtensions.cs",
             "tests/UnitTests/Pdf/**",

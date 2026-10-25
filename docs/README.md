@@ -35,6 +35,9 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 <!--#if (IncludePdf)-->
 | [Files and PDF](development/files-and-pdf.md) | Optional Files module: owner templates/providers, reference-only requests, generation states/retries, authorized downloads and internal Gotenberg. |
 <!--#endif-->
+<!--#if (SampleEnabled)-->
+| [Certificates sample](development/samples-certificates.md) | Optional owner reference: request a PDF, handle completion, authorize downloads and request document email; copying and removal guidance. |
+<!--#endif-->
 | [Email templates](development/email-templates.md) | Notifications email composition, MJML/Liquid templates, SMTP headers, and the CI sync check. |
 | [Dependency management](development/dependency-management.md) | Central Package Management, overrides, and package pins. |
 | [Testing](development/testing.md) | Testcontainers fixture behavior, fakes, polling, tokens, and data isolation. |
@@ -52,6 +55,9 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 <!--#if (IncludePdf)-->
 | [ADR 0004: Files and PDF](decisions/0004-files-module-and-pdf-generation.md) | Why generation is optional, owner-defined, reference-only and isolated behind internal Gotenberg. |
 <!--#endif-->
+<!--#if (SampleEnabled)-->
+| [ADR 0005: Certificates sample](decisions/0005-samples-certificates.md) | Why cross-module document delivery belongs in an optional owner sample without module assembly dependencies. |
+<!--#endif-->
 
 ## Read before changing
 
@@ -65,6 +71,9 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 | Stored files, `IFileStorage`, or object-storage settings | [File storage](development/file-storage.md) |
 <!--#if (IncludePdf)-->
 | Files module, PDF templates, generation, or access | [Files and PDF](development/files-and-pdf.md) |
+<!--#endif-->
+<!--#if (SampleEnabled)-->
+| Certificates sample, owner PDF requests, completion, or document delivery | [Certificates sample](development/samples-certificates.md), [ADR 0005](decisions/0005-samples-certificates.md) |
 <!--#endif-->
 | Email bodies, templates, or SMTP settings | [Email templates](development/email-templates.md) |
 | NuGet packages or build properties | [Dependency management](development/dependency-management.md) |

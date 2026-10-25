@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <UserSecretsId>modular-monolith-api-secrets</UserSecretsId>
+    <!--#if (SampleEnabled)-->
+    <DefineConstants>$(DefineConstants);SampleEnabled</DefineConstants>
+    <!--#endif-->
   </PropertyGroup>
 
   <ItemGroup>
@@ -11,6 +14,9 @@
     <ProjectReference Include="..\Modules\Administration\ModularMonolith.Administration.csproj" />
     <ProjectReference Include="..\Modules\Identity\ModularMonolith.Identity.csproj" />
     <ProjectReference Include="..\Modules\Notifications\ModularMonolith.Notifications.csproj" />
+    <!--#if (SampleEnabled)-->
+    <ProjectReference Include="..\Modules\Certificates\ModularMonolith.Certificates.csproj" />
+    <!--#endif-->
     <!--#if (IncludePdf)-->
     <ProjectReference Include="..\Modules\Files\ModularMonolith.Files.csproj" />
     <!--#endif-->

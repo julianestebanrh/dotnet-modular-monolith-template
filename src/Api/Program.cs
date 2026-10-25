@@ -11,6 +11,9 @@ using ModularMonolith.Api.Middleware;
 using ModularMonolith.Modules.Administration;
 using ModularMonolith.Modules.Identity;
 using ModularMonolith.Modules.Notifications;
+#if (SampleEnabled)
+using ModularMonolith.Modules.Certificates;
+#endif
 #if (IncludePdf)
 using ModularMonolith.Modules.Files;
 #endif
@@ -52,6 +55,9 @@ builder.Services.AddHangfireServer();
 // 5. Modules (Identity FIRST — provides ICurrentUser for all other modules)
 builder.Services.AddIdentityModule(builder.Configuration);
 builder.Services.AddNotificationsModule(builder.Configuration);
+#if (SampleEnabled)
+builder.Services.AddCertificatesModule(builder.Configuration);
+#endif
 #if (IncludePdf)
 builder.Services.AddFilesModule(builder.Configuration);
 #endif

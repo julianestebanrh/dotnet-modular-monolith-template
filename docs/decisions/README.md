@@ -16,6 +16,9 @@ Do not add an ADR for routine implementation details already covered by a guide 
 <!--#if (IncludePdf)-->
 - [Keep file generation optional, owner-defined and reference-only (Files and PDF)](0004-files-module-and-pdf-generation.md)
 <!--#endif-->
+<!--#if (SampleEnabled)-->
+- [Demonstrate cross-module document delivery in an optional owner sample (Certificates)](0005-samples-certificates.md)
+<!--#endif-->
 
 ## Required fields
 

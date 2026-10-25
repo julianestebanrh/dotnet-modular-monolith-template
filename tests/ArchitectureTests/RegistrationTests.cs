@@ -3,6 +3,9 @@ using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
 using ModularMonolith.Modules.Notifications;
 using ModularMonolith.Modules.Administration;
+#if (SampleEnabled)
+using ModularMonolith.Modules.Certificates;
+#endif
 #if (IncludePdf)
 using ModularMonolith.Modules.Files;
 #endif
@@ -54,6 +57,9 @@ public sealed class RegistrationTests
         services.AddIdentityModule(config);
         services.AddNotificationsModule(config);
         services.AddAdministrationModule();
+#if (SampleEnabled)
+        services.AddCertificatesModule(config);
+#endif
 #if (IncludePdf)
         services.AddFilesModule(config);
 #endif
@@ -125,6 +131,9 @@ public sealed class RegistrationTests
         services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
         services.AddIdentityModule(config);
+#if (SampleEnabled)
+        services.AddCertificatesModule(config);
+#endif
 #if (IncludePdf)
         services.AddFilesModule(config);
 #endif

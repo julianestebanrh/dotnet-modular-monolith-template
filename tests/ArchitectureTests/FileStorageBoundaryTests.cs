@@ -16,6 +16,9 @@ public sealed class FileStorageBoundaryTests
             typeof(Modules.Identity.AssemblyReference).Assembly,
             typeof(Modules.Notifications.AssemblyReference).Assembly,
             typeof(Modules.Administration.AssemblyReference).Assembly,
+#if (SampleEnabled)
+            typeof(Modules.Certificates.AssemblyReference).Assembly,
+#endif
 #if (IncludePdf)
             typeof(Modules.Files.AssemblyReference).Assembly,
 #endif

@@ -16,6 +16,9 @@ public sealed class PdfBoundaryTests
             typeof(Modules.Notifications.AssemblyReference).Assembly,
             typeof(Modules.Administration.AssemblyReference).Assembly,
             typeof(Modules.Files.AssemblyReference).Assembly,
+#if (SampleEnabled)
+            typeof(Modules.Certificates.AssemblyReference).Assembly,
+#endif
 #if (ExampleModule)
             typeof(Modules.Example.AssemblyReference).Assembly,
 #endif
