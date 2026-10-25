@@ -3,39 +3,32 @@ using MailKit.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
-using ModularMonolith.Modules.Notifications.Application;
 
 namespace ModularMonolith.Modules.Notifications.Infrastructure;
 
 /// <summary>
-/// MailKit-backed implementation of <see cref="IEmailSender"/>.
-/// Plain-text body only — Notifications module keeps emails simple and dependency-free of HTML templating libs.
+/// Sends composed MIME messages using MailKit's SMTP client.
 /// </summary>
-public sealed partial class SmtpEmailSender(
+internal sealed partial class SmtpMimeMessageTransport(
     IOptions<SmtpSettings> options,
-    ILogger<SmtpEmailSender> logger) : IEmailSender
+    ILogger<SmtpMimeMessageTransport> logger) : IMimeMessageTransport
 {
     private readonly SmtpSettings _settings = options.Value;
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "SmtpSettings.Host is not configured — skipping email send to {To}")]
-    private static partial void LogSkippedSend(ILogger logger, string to);
+    private static partial void LogSkippedSend(ILogger logger, InternetAddressList to);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Email sent to {To} with subject '{Subject}'")]
-    private static partial void LogEmailSent(ILogger logger, string to, string subject);
+    private static partial void LogEmailSent(ILogger logger, InternetAddressList to, string? subject);
 
-    public async Task SendAsync(string to, string subject, string body, CancellationToken ct = default)
+    public async Task SendAsync(MimeMessage message, CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(_settings.Host))
         {
-            LogSkippedSend(logger, to);
+            if (logger.IsEnabled(LogLevel.Warning))
+                LogSkippedSend(logger, message.To);
             return;
         }
-
-        var message = new MimeMessage();
-        message.From.Add(new MailboxAddress(_settings.FromName, _settings.FromEmail));
-        message.To.Add(MailboxAddress.Parse(to));
-        message.Subject = subject;
-        message.Body = new TextPart("plain") { Text = body };
 
         using var client = new SmtpClient();
 
@@ -51,6 +44,7 @@ public sealed partial class SmtpEmailSender(
         await client.SendAsync(message, ct);
         await client.DisconnectAsync(quit: true, ct);
 
-        LogEmailSent(logger, to, subject);
+        if (logger.IsEnabled(LogLevel.Information))
+            LogEmailSent(logger, message.To, message.Subject);
     }
 }

@@ -34,8 +34,9 @@ point to the full documentation.
 
 ## 📬 Reliable Background Work
 
+- **Good-looking emails with a plain-text fallback** — welcome, confirm-email and password-reset messages go out as designed HTML with a text version for clients that cannot show it; the designs live in editable template files, not in code, and a local inbox (Mailpit) lets you preview them.
 - **Events never get lost, even if something crashes** — e.g., "a new user just signed up" reliably triggers "send them a welcome email," even if the server restarts in the middle of the process.
-- **No duplicate emails or duplicate side effects** — built-in protection ensures the same event is never processed twice, even if the system retries it.
+- **Protection against repeat work** — built-in deduplication helps prevent the same event from being handled twice when the system retries it; handlers are still designed to be safe if delivery repeats.
 - **A dashboard to see scheduled/background jobs**, locked down so only admins can view it.
 
 ## ⚡ Performance & Scale Features
@@ -45,31 +46,31 @@ point to the full documentation.
 - **Feature flags** — new features can be turned on or off for users without redeploying the app.
 - **API versioning built in** — you can release an improved version of an endpoint without breaking apps that still use the older version.
 
-## 🧪 Automated Testing (Included, Not Optional)
+## 🧪 Automated Tests Included
 
 - **265+ automated tests come with the template**, covering three different angles:
   - Fast checks that individual pieces of logic work correctly
   - Checks that the *architecture rules themselves* are never broken (e.g., "module A is not allowed to peek into module B's database")
   - Full realistic tests that spin up a real database and cache and test the whole thing end-to-end
-- **Tests run automatically** before code gets committed and again on every proposed change, so mistakes get caught before they reach your users.
+- **Local checks are built in** — commit hooks run selected fast checks. A team must enable and adapt one of the included pipeline references before tests run automatically for its hosted changes.
 
 ## 🛠️ Developer Experience
 
 - **One command starts everything** — the app, the database, and the cache all start together for local development (or a Docker-based alternative if you prefer that).
 - **Interactive API documentation website** — a clickable page listing every endpoint where you can try requests directly in the browser, always up to date with the real code.
-- **Consistent commit messages, enforced automatically** — and version numbers for releases are generated automatically from those messages, so nobody has to remember to bump a version number by hand.
-- **Two ready-to-use deployment pipelines** — GitHub Actions and Jenkins are both fully set up; pick whichever your team already uses.
+- **Consistent commit messages, enforced automatically** — configured reference pipelines can use those messages to generate release version numbers, so teams do not need to bump them by hand.
+- **Reference automation assets** — GitHub Actions workflows and a Jenkinsfile show a starting point for testing and release automation. Your team configures and owns the provider, credentials, environments, approvals, deployment, and operations.
 
 ## 📊 Visibility Into What's Happening
 
 - **Health checks** — the app can report "I'm fine" or "my database connection is down" before your users notice something's wrong.
-- **Built-in logging, tracing, and metrics** — plugs into common monitoring tools (like Grafana or Datadog) with minimal extra setup, so you can see what's slow or failing in production.
+- **Built-in logging, tracing, and metrics** — the application emits operational signals that your team can connect to its chosen monitoring tools during adoption.
 
-## 🐳 Deployment & Infrastructure
+## 🐳 Local Runtime and Adoption
 
-- **Works the same way everywhere** — local development, staging, and production all run the identical app; only configuration values change between them.
-- **Ready-made Docker setup** for the whole stack (app + database + cache).
-- **Example deployment recipes included** for Kubernetes, Fly.io, or a plain server reached over SSH — pick whichever matches your hosting.
+- **Ready-made local Docker setup** — run the application, database, and cache together during development.
+- **A portable starting point** — teams decide how to operate the application in their own environments, including deployment, secrets, monitoring, approvals, and rollback.
+- **Reference pipeline assets require adoption-specific setup** — configure the selected CI provider and operational integrations before using them for delivery.
 
 ---
 
@@ -81,9 +82,10 @@ details, patterns, and gotchas:
 | Document | What's in it |
 |----------|---------------|
 | [`README.md`](README.md) | How to install and run the project |
-| [`CLAUDE.md`](CLAUDE.md) | The full developer reference — every pattern, rule, and lesson learned, with the tests that enforce each one |
-| [`docs/architecture.md`](docs/architecture.md) | How the pieces fit together, with diagrams |
-| [`docs/workflow.md`](docs/workflow.md) | Day-to-day developer workflow — adding features, adding modules, releasing |
-| [`docs/module-communication.md`](docs/module-communication.md) | The rules for how modules are allowed to talk to each other |
-| [`docs/outbox-vs-hangfire.md`](docs/outbox-vs-hangfire.md) | When to use which background-work tool |
-| [`docs/architecture-misuse.md`](docs/architecture-misuse.md) | Common mistakes to avoid, and why |
+| [`AGENTS.md`](AGENTS.md) | The canonical developer contract — every pattern, rule, and lesson learned, with the tests that enforce each one |
+| [`docs/README.md`](docs/README.md) | The complete documentation map for engineers and contributors |
+| [`docs/architecture/overview.md`](docs/architecture/overview.md) | How the pieces fit together, with diagrams |
+| [`docs/development/workflow.md`](docs/development/workflow.md) | Day-to-day developer workflow — adding features, adding modules, releasing |
+| [`docs/architecture/module-communication.md`](docs/architecture/module-communication.md) | The rules for how modules are allowed to talk to each other |
+| [`docs/architecture/outbox-vs-hangfire.md`](docs/architecture/outbox-vs-hangfire.md) | When to use which background-work tool |
+| [`docs/architecture/misuse-guide.md`](docs/architecture/misuse-guide.md) | Common mistakes to avoid, and why |

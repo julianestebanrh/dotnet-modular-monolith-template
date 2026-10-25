@@ -1,5 +1,7 @@
 # Outbox vs Hangfire — Decision Guide
 
+Use this guide before selecting deferred work for a state change.
+
 Both Outbox and Hangfire handle deferred or async work, but they solve different problems.
 Using the wrong one leads to subtle bugs, lost messages, or over-engineered solutions.
 
@@ -146,7 +148,7 @@ internal sealed class UserRegisteredEventHandler(
     public async Task HandleAsync(UserRegisteredEvent evt, CancellationToken ct)
     {
         // Step 1 — immediate email (Outbox already guaranteed this runs)
-        await emailSender.SendAsync(evt.Email, "Welcome!", "...", ct);
+        await emailSender.SendAsync(new EmailMessage(evt.Email, "Welcome!", "...", "<p>...</p>"), ct);
 
         // Step 2 — enqueue heavy work (Hangfire handles retries and dashboard visibility)
         backgroundJobClient.Enqueue<IGenerateWelcomeKitJob>(

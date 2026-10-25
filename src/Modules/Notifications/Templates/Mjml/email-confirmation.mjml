@@ -1,0 +1,19 @@
+<mjml>
+  <mj-include path="./partials/head.mjml" />
+  <mj-body background-color="#f1f4f7" width="600px">
+    <mj-section padding="32px 24px 16px" background-color="#142a3b">
+      <mj-column>
+        <mj-text color="#ffffff" font-size="26px" font-weight="bold">Confirm your email address</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#ffffff" padding="24px">
+      <mj-column>
+        <mj-text>Hello {{ Model.UserName }},</mj-text>
+        <mj-text>Please confirm your email address by clicking the button below.</mj-text>
+        <mj-button href="{{ Model.ConfirmationLink }}" align="left">Confirm email address</mj-button>
+        <mj-text font-size="14px" color="#637286">If you did not request this, you can safely ignore this email.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-include path="./partials/footer.mjml" />
+  </mj-body>
+</mjml>

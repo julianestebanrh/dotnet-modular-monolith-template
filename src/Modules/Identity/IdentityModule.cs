@@ -50,7 +50,7 @@ public static class IdentityModule
             .Bind(configuration.GetSection("JwtSettings"))
             .Validate(
                 s => !string.IsNullOrWhiteSpace(s.Secret) && Encoding.UTF8.GetByteCount(s.Secret) >= 32,
-                "JwtSettings:Secret is missing or shorter than 32 bytes. Set it via 'dotnet user-secrets set \"JwtSettings__Secret\" ...' (dev) or the JwtSettings__Secret env var (prod).")
+                "JwtSettings:Secret is missing or shorter than 32 bytes. Set it via 'dotnet user-secrets set \"JwtSettings:Secret\" ...' (dev) or the JwtSettings__Secret env var (prod).")
             .Validate(
                 s => !string.IsNullOrWhiteSpace(s.Issuer) && !string.IsNullOrWhiteSpace(s.Audience),
                 "JwtSettings:Issuer and JwtSettings:Audience must be configured.")

@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using ModularMonolith.Modules.Notifications.Application;
 using ModularMonolith.Modules.Notifications.Infrastructure;
 using ModularMonolith.Shared.Application.Abstractions;
+using ModularMonolith.Shared.Infrastructure.Extensions;
 
 namespace ModularMonolith.Modules.Notifications;
 
@@ -12,8 +14,18 @@ public static class NotificationsModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
-        services.Configure<SmtpSettings>(configuration.GetSection("SmtpSettings"));
-        services.AddScoped<IEmailSender, SmtpEmailSender>();
+        services.AddSingleton<IValidateOptions<SmtpSettings>, SmtpSettingsValidator>();
+        services.AddOptions<SmtpSettings>()
+            .Bind(configuration.GetSection("SmtpSettings"))
+            .ValidateOnStart();
+        services.AddScoped<MimeMessageFactory>();
+        services.AddScoped<IMimeMessageTransport, SmtpMimeMessageTransport>();
+        services.AddScoped<IEmailSender, MimeEmailSender>();
+        services.AddTemplateRendering();
+        services.AddTemplateModel<WelcomeEmailModel>();
+        services.AddTemplateModel<EmailConfirmationModel>();
+        services.AddTemplateModel<PasswordResetModel>();
+        services.AddSingleton<IEmailComposer, EmailComposer>();
 
         // Register all IEventHandler<T> implementations in this assembly via Scrutor
         services.Scan(scan => scan

@@ -2,6 +2,7 @@
 //   • .NET 10 SDK  (dotnet CLI must be on PATH)
 //   • Docker daemon accessible (host socket-mount or DinD sidecar)
 //   • Git 2.x
+//   • Node.js matching tools/email-templates/.nvmrc and npm (email template check)
 //   • (Optional) dotnet-gitversion 6.x on PATH — pipeline falls back to
 //     `git describe` when absent
 //
@@ -132,6 +133,13 @@ pipeline {
                 withEnv(['CI=true']) {
                     sh "dotnet restore ${SOLUTION}"
                 }
+            }
+        }
+
+        // ── Email templates: compiled MJML output must match the sources ─────
+        stage('Email Templates') {
+            steps {
+                sh 'bash scripts/check-email-templates.sh'
             }
         }
 

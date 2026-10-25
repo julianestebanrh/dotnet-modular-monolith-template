@@ -6,5 +6,5 @@ namespace ModularMonolith.Modules.Notifications.Application;
 /// </summary>
 public interface IEmailSender
 {
-    Task SendAsync(string to, string subject, string body, CancellationToken ct = default);
+    Task SendAsync(EmailMessage message, CancellationToken ct = default);
 }

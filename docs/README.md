@@ -1,0 +1,62 @@
+# Documentation Map
+
+Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGENTS.md) is the canonical portable technical contract; these guides provide the rationale, procedures, test references, and examples behind it.
+
+## Start here
+
+| Audience | Read | Purpose |
+|---|---|---|
+| Evaluating or running the template | [`../README.md`](../README.md) | Installation, local runtime, testing, and delivery overview. |
+| Understanding template capabilities | [`../FEATURES.md`](../FEATURES.md) | Plain-language feature tour. |
+| Contributing a change | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Read order, verification, conventions, and Definition of Done. |
+| Changing implementation | [`../AGENTS.md`](../AGENTS.md) | Non-negotiable architecture, security, persistence, and delivery rules. |
+| Working with an AI-assisted tool | [Working with agents](ai/working-with-agents.md) | Tool-neutral repository workflow and evidence expectations. |
+
+## Guide map
+
+### Architecture
+
+| Guide | Purpose |
+|---|---|
+| [Overview](architecture/overview.md) | Module and shared-layer responsibilities, data flow, database layout, and technology stack. |
+| [Module communication](architecture/module-communication.md) | The only permitted synchronous and asynchronous cross-module interaction patterns. |
+| [Outbox vs Hangfire](architecture/outbox-vs-hangfire.md) | Choosing transactional events, scheduled jobs, or both. |
+| [Misuse guide](architecture/misuse-guide.md) | Forbidden shortcuts, why they fail, and the tests that prevent them. |
+
+### Development
+
+| Guide | Purpose |
+|---|---|
+| [Application patterns](development/application-patterns.md) | Mapster, `TimeProvider`, fire-and-forget work, pagination, caching, and CQRS error handling. |
+| [Persistence and migrations](development/persistence-and-migrations.md) | DbContext, EF Core, Outbox/Inbox persistence, retries, and forward-only migrations. |
+| [Identity and security](development/identity-and-security.md) | JWT, anti-enumeration, token revocation, headers, proxies, lockout, auditing, and rate limiting. |
+| [Email templates](development/email-templates.md) | Notifications email composition, MJML/Liquid templates, SMTP headers, and the CI sync check. |
+| [Dependency management](development/dependency-management.md) | Central Package Management, overrides, and package pins. |
+| [Testing](development/testing.md) | Testcontainers fixture behavior, fakes, polling, tokens, and data isolation. |
+| [Workflow](development/workflow.md) | Setup and end-to-end feature workflow examples. |
+
+### Operations, AI collaboration, and decisions
+
+| Guide | Purpose |
+|---|---|
+| [API and platform operations](api-and-platform-operations.md) | Versioning, Aspire, Docker, Hangfire operations, CI/CD, coverage, and releases. |
+| [Production deployment checklist](operations/deployment-checklist.md) | Operator checklist for production configuration, deployment verification, and rollback boundaries. |
+| [Production operations runbooks](operations/runbooks.md) | Incident response procedures for health, dependencies, background processing, JWT rotation, and rate-limit abuse. |
+| [Working with agents](ai/working-with-agents.md) | Repository-specific, tool-neutral guidance for AI-assisted work. |
+| [Decision log](decisions/README.md) | ADR format and the record of durable project decisions. |
+
+## Read before changing
+
+| Change | Read first |
+|---|---|
+| Module boundaries, events, Outbox, Inbox, or notifications | [`../AGENTS.md`](../AGENTS.md), [module communication](architecture/module-communication.md), [Outbox vs Hangfire](architecture/outbox-vs-hangfire.md) |
+| DbContexts, EF mappings, filters, retries, or migrations | [Persistence and migrations](development/persistence-and-migrations.md) |
+| Authentication, authorization, tokens, headers, proxies, or rate limits | [Identity and security](development/identity-and-security.md) |
+| Mapping, time, caching, pagination, or background side effects | [Application patterns](development/application-patterns.md) |
+| Endpoints, Aspire, Docker, CI, releases, or deployment | [API and platform operations](api-and-platform-operations.md) |
+| Email bodies, templates, or SMTP settings | [Email templates](development/email-templates.md) |
+| NuGet packages or build properties | [Dependency management](development/dependency-management.md) |
+| Test infrastructure or asynchronous side effects | [Testing](development/testing.md) |
+| Architecture rationale and forbidden shortcuts | [Overview](architecture/overview.md), [Misuse guide](architecture/misuse-guide.md) |
+
+Prefer linking to these primary guides instead of copying their rules into feature-specific documents.

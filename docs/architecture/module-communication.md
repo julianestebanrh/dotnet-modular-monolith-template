@@ -1,5 +1,7 @@
 # Module Communication
 
+Read this guide before adding a cross-module dependency, event, or side effect.
+
 Modules in this architecture communicate in exactly **two ways**. Every other way is wrong.
 
 ---
@@ -11,69 +13,36 @@ Modules in this architecture communicate in exactly **two ways**. Every other wa
 Used when: a module needs to notify another module about something that happened.
 
 ```
-Source module          Shared/Contracts        Target module
-     │                       │                      │
-     │  raises domain event  │                      │
-     │──────────────────────►│                      │
-     │                       │                      │
-     │  SaveChangesAsync()   │                      │
-     │  interceptor writes   │                      │
-     │  OutboxMessage row    │                      │
-     │  (same TX as entity)  │                      │
-     │                       │                      │
-     │              [10 seconds later]              │
-     │                       │                      │
-     │        ProcessOutboxMessagesJob              │
-     │        reads OutboxMessage row               │
-     │        dispatches to IEventHandler<T>───────►│
-     │                       │                      │
-     │                       │   handler runs in    │
-     │                       │   the target module  │
+Aggregate / handler       Outbox                 Target module
+        │                    │                         │
+        │ SaveChangesAsync() │                         │
+        │                    │                         │
+        │ domain events ─────┼─ interceptor writes ────┤
+        │                    │ OutboxMessage (same TX) │
+        │                    │                         │
+        │ contract events ───┼─ handler explicitly ────┤
+        │                    │ adds OutboxMessage      │
+        │                    │ (same TX)               │
+        │                    │                         │
+        │              [10 seconds later]             │
+        │                    │                         │
+        │       ProcessOutboxMessagesJob              │
+        │       reads OutboxMessage and               │
+        │       dispatches to IEventHandler<T>────────►
+        │                    │                         │
+        │                    │    handler runs in      │
+        │                    │    the target module    │
 ```
+
+Domain events accumulated by tracked aggregates are converted to `OutboxMessage` rows by the save interceptor. Cross-module Contract events must also be written to the Outbox in the transaction that changes the source module's state. Both paths provide the same transactional guarantee; the difference is how the message reaches the Outbox.
 
 **Example: Identity → Notifications (welcome email)**
 
-```csharp
-// 1. In RegisterCommandHandler (Identity module):
-var outboxMessage = new OutboxMessage
-{
-    Id = Guid.NewGuid(),
-    Type = typeof(UserRegisteredEvent).AssemblyQualifiedName!,
-    Content = JsonSerializer.Serialize(new UserRegisteredEvent(
-        Email: user.Email!,
-        UserName: user.UserName!,
-        Token: confirmationToken,
-        BaseUrl: config["App:BaseUrl"]!)),
-    OccurredOnUtc = DateTime.UtcNow
-};
-_dbContext.OutboxMessages.Add(outboxMessage);
-await _dbContext.SaveChangesAsync(ct);
+The current Identity registration flow is a specific implementation of the Contract-event path: `RegisterCommandHandler` creates `UserRegisteredEvent` and explicitly adds `OutboxMessage.Create(...)` to `IdentityModuleDbContext` before `SaveChangesAsync`. The user and its message therefore commit atomically. `ForgotPasswordCommandHandler` and the Example module's `CreateItemCommandHandler` currently use the same explicit-enqueue approach for their Contract events. This describes the existing implementation, not a replacement for the domain-event/interceptor contract above.
 
-// 2. In Shared/Contracts/Events/UserRegisteredEvent.cs:
-public sealed record UserRegisteredEvent(
-    string Email,
-    string UserName,
-    string Token,
-    string BaseUrl);
-
-// 3. In UserRegisteredEventHandler (Notifications module):
-internal sealed class UserRegisteredEventHandler(IEmailSender emailSender)
-    : IEventHandler<UserRegisteredEvent>
-{
-    public async Task HandleAsync(UserRegisteredEvent evt, CancellationToken ct)
-    {
-        var confirmationLink = $"{evt.BaseUrl}/auth/confirm-email" +
-            $"?email={Uri.EscapeDataString(evt.Email)}" +
-            $"&token={Uri.EscapeDataString(evt.Token)}";
-
-        await emailSender.SendAsync(
-            evt.Email,
-            "Confirm your email",
-            $"Hi {evt.UserName}, confirm here: {confirmationLink}",
-            ct);
-    }
-}
-```
+1. `UserRegisteredEvent` is an immutable record in `Shared/Contracts` marked `[EventTypeName("identity.user-registered")]`, which gives queued messages a stable type key. Time-sensitive code in Modules and `Shared.Domain` obtains UTC time through `TimeProvider`.
+2. `ProcessOutboxMessagesJob` later dispatches the event to Notifications. Its `IEventHandler<UserRegisteredEvent>` is marked `[InboxHandlerKey("notifications.user-registered.handler")]`, so Inbox deduplication survives handler renames.
+3. The Notifications handler builds the confirmation link and a typed model. `IEmailComposer` renders the module's `.txt.liquid` and `.html.liquid` templates through `ITemplateRenderer`, and `IEmailSender.SendAsync(EmailMessage)` sends one `multipart/alternative` message through the SMTP transport. It remains idempotent because Outbox delivery is at-least-once. See [email templates](../development/email-templates.md).
 
 ---
 

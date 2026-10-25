@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -652,7 +653,16 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
             timeout: TimeSpan.FromSeconds(10),
             interval: TimeSpan.FromMilliseconds(200));
 
-        fixture.SentEmails.Should().Contain(e => e.To == email);
+        var sentEmail = fixture.SentEmails.First(e => e.To == email);
+        AssertHtmlLinkMatchesText(sentEmail);
+    }
+
+    private static void AssertHtmlLinkMatchesText(SentEmail email)
+    {
+        email.HtmlBody.Should().NotBeNullOrWhiteSpace();
+        var link = email.TextBody.Split('\n').Single(line => line.StartsWith("http", StringComparison.Ordinal) && line.Contains("/auth/", StringComparison.Ordinal));
+        Regex.Matches(email.HtmlBody, "href=\"([^\"]+)\"")
+            .Select(match => WebUtility.HtmlDecode(match.Groups[1].Value)).Should().Contain(link);
     }
 
     /// <summary>Manually runs the Outbox processor within a DI scope (bypasses Hangfire scheduler).</summary>
@@ -716,7 +726,8 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
 
         // Step 4 — Extract the confirmation token from the email body
         var sentEmail = fixture.SentEmails.First(e => e.To == email);
-        var token = ExtractConfirmationToken(sentEmail.Body);
+        AssertHtmlLinkMatchesText(sentEmail);
+        var token = ExtractConfirmationToken(sentEmail.TextBody);
         token.Should().NotBeNullOrWhiteSpace();
 
         // Step 5 — Confirm email via the real endpoint

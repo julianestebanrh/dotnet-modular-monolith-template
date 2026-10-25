@@ -1,0 +1,65 @@
+# Production Deployment Checklist
+
+Use this checklist for every production deployment. Complete adoption-specific fields before the first release: `<deployment mechanism>`, `<log/telemetry provider>`, `<incident communication channel>`, and `<approved rollback procedure>`.
+
+## Pre-deploy
+
+### Release and change review
+
+- [ ] Record the release version, change summary, operator, and planned deployment window in `<change record location>`.
+- [ ] Identify whether the release includes database migrations and the affected module schemas.
+- [ ] Review generated migration SQL with the owning team before production.
+- [ ] Confirm every previously deployed migration remains unchanged; production schema history is forward-only.
+- [ ] Define the compensating forward migration path for an incorrect migration. Do not plan a down-migration rollback.
+
+### Production configuration
+
+- [ ] `AppSettings:BaseUrl` is an absolute HTTPS URL.
+- [ ] The JWT secret is supplied through `<approved secret manager or deployment secret store>`, is valid for startup, and is never committed to source.
+- [ ] JWT issuer, audience, and positive token lifetimes are configured.
+- [ ] At least one production trusted-forwarder entry is configured in `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks`.
+- [ ] Connection strings and other credentials are supplied outside the repository.
+- [ ] No secret value appears in source, configuration files tracked by Git, deployment manifests tracked by Git, logs, tickets, or command history.
+
+### Readiness to operate
+
+- [ ] PostgreSQL owner and `<database recovery procedure>` are available for the deployment window.
+- [ ] An approved Admin account can access `/hangfire`; do not relax its Admin authorization.
+- [ ] `<log/telemetry provider>` is available to the deployment operator.
+- [ ] The owner knows the escalation contacts for application, database, cache, and security incidents.
+- [ ] The operator understands that `/health/live` checks process liveness, while `/health/ready` requires PostgreSQL and may remain healthy during Redis or Hangfire degradation.
+
+## Deployment
+
+- [ ] Start deployment through `<deployment mechanism>` and record the start time.
+- [ ] Monitor startup and migration logs through `<log/telemetry provider>`.
+- [ ] Stop promotion if startup validation fails for `AppSettings:BaseUrl`, JWT configuration, or trusted forwarded-header configuration.
+- [ ] Stop promotion if a migration fails. Preserve evidence and use a compensating forward migration; do not edit deployed migration history.
+- [ ] Confirm the deployed process returns success from `GET /health/live`.
+- [ ] Confirm `GET /health/ready` returns success after PostgreSQL is reachable.
+- [ ] Check `/hangfire` with an approved Admin account for obvious recurring-job or failed-job symptoms when the adoption procedure permits it.
+
+## Post-deploy
+
+- [ ] Run `BASE_URL=https://your-app.example.com ./scripts/smoke-test.sh` from an approved operator environment, replacing the example URL with the deployed HTTPS base URL.
+- [ ] Record the smoke-test result and relevant request or correlation identifiers in `<change record location>`.
+- [ ] Confirm logs and telemetry show no sustained startup, PostgreSQL, Redis, authentication, rate-limit, or Outbox-processing errors.
+- [ ] Confirm expected asynchronous work is progressing. The Outbox processor runs every 10 seconds and retries three times before dead-lettering failures.
+- [ ] Confirm `GET /health/live` and `GET /health/ready` remain successful over `<adoption-specific observation period>`.
+- [ ] Communicate completion through `<incident communication channel>` or the adoption-specific release process.
+
+## Rollback
+
+- [ ] Pause further promotion and record the failure evidence, deployment version, and timestamps.
+- [ ] Determine whether the prior application version is compatible with the current forward-only schema.
+- [ ] Use `<approved rollback procedure>` only when compatibility is confirmed.
+- [ ] Do not roll back database schema through an unreviewed down migration. Create and deploy a compensating forward migration when schema correction is required.
+- [ ] After rollback or corrective deployment, verify `GET /health/live`, `GET /health/ready`, logs/telemetry, Hangfire access where applicable, and the smoke test.
+- [ ] Escalate suspected data loss, secret exposure, authentication regression, or rate-limit bypass to the owning security or platform team.
+
+## References
+
+- [Production operations runbooks](runbooks.md)
+- [API and platform operations](../api-and-platform-operations.md)
+- [Identity and security](../development/identity-and-security.md)
+- [Persistence and migrations](../development/persistence-and-migrations.md)

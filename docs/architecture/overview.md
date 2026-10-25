@@ -1,5 +1,7 @@
 # Architecture Overview
 
+This guide explains the module boundaries and shared components enforced by the repository contract.
+
 ## What is this?
 
 A **Modular Monolith** — a single deployable unit organized as independent modules with strict boundary enforcement. It gives you the simplicity of a monolith (one database, one deployment, no distributed systems overhead) while imposing the discipline of microservices (explicit contracts, no shared state, bounded contexts).
@@ -84,6 +86,7 @@ A **Modular Monolith** — a single deployable unit organized as independent mod
 | `InboxMessage` | Entity stored in `shared.inbox_messages`. Key can be stabilized with `[InboxHandlerKey]`. |
 | `SharedAuditDbContext` | Shared schema DbContext. Owns `audit_logs` and `inbox_messages`. |
 | `RedisCacheService` | `ICacheService` implementation (Singleton). |
+| `ITemplateRenderer` implementation (`Templating/`) | Fluid-based renderer: explicit model registration, no includes, bounded execution, HTML-encoded or raw text output. Port lives in `Shared/Application/Ports`; modules must not reference `Fluid`. |
 | `CorsExtensions` | CORS policy — fail-secure: empty `Cors:AllowedOrigins` blocks all cross-origin requests. |
 
 ---
@@ -118,8 +121,9 @@ Full authentication: Register, Login, Logout, RefreshToken, GetCurrentUser, Forg
 Event-driven email delivery. Stateless — no DbContext.
 
 - Consumes Outbox events from Identity via `IEventHandler<T>`
-- Owns module-level `IEmailSender` (never exposed to other modules)
-- Implementations: `SmtpEmailSender` (prod), `FakeEmailSender` (tests)
+- Owns module-level `IEmailSender` and `IEmailComposer` (never exposed to other modules)
+- Builds one `multipart/alternative` `MimeMessage` per email from Liquid templates ([email templates](../development/email-templates.md))
+- Implementations: `MimeEmailSender` over `SmtpMimeMessageTransport` (prod), `FakeEmailSender` (tests)
 
 ### Administration
 Cross-module read access with elevated permissions.
@@ -241,6 +245,7 @@ PostgreSQL
 | Auth | ASP.NET Identity + JWT Bearer | 10.0.x |
 | Cache | StackExchange.Redis | 3.x |
 | Background jobs | Hangfire + PostgreSQL storage | 1.8.x |
+| Email | MailKit/MimeKit (SMTP), Fluid templates, MJML (build time) | 4.x / 2.x / 5.x |
 | Observability | OpenTelemetry + Serilog | 1.15.x |
 | Mapping | Mapster | 10.x |
 | Feature flags | Microsoft.FeatureManagement | 4.x |

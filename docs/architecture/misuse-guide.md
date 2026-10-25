@@ -1,5 +1,7 @@
 # Architecture Misuse Guide
 
+Read this guide when a shortcut appears to bypass a repository boundary or convention.
+
 **What not to do — and why it breaks things.**
 
 Every rule here is enforced by the ArchitectureTests suite. Violations fail CI.

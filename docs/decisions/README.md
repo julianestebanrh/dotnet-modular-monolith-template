@@ -1,0 +1,51 @@
+# Architecture Decision Records
+
+Use this directory to record durable decisions that affect the repository beyond one implementation change. Decisions explain why a constraint exists; they complement, but never override, [`../../AGENTS.md`](../../AGENTS.md) or executable tests.
+
+## When to add a decision
+
+Add an ADR when choosing or materially changing an architectural boundary, persistence strategy, security posture, dependency policy, operational model, or other decision that future contributors would otherwise need to rediscover.
+
+Do not add an ADR for routine implementation details already covered by a guide or test.
+
+## Decisions
+
+- [Render email from Liquid templates compiled from MJML](0001-email-templates-liquid-mjml.md)
+
+## Required fields
+
+Create a descriptively named Markdown file and include:
+
+- **Title** — the decision, not the meeting.
+- **Status** — proposed, accepted, superseded, or deprecated.
+- **Context** — the problem and constraints.
+- **Decision** — the chosen approach.
+- **Consequences** — benefits, costs, risks, and follow-up obligations.
+- **Evidence** — links to the relevant code, guides, tests, or external rationale when needed.
+
+## Template
+
+```markdown
+# <Decision title>
+
+**Status:** Accepted
+
+## Context
+
+<Problem, constraints, and alternatives considered.>
+
+## Decision
+
+<Chosen approach and its boundaries.>
+
+## Consequences
+
+- <Benefit or obligation>
+- <Trade-off or risk>
+
+## Evidence
+
+- <Relevant code, guide, test, or issue link>
+```
+
+When a decision changes a contractual rule, update `AGENTS.md` and the relevant tests or detailed guide in the same change.

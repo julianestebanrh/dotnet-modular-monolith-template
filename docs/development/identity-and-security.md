@@ -1,0 +1,71 @@
+# Identity and Security
+
+This guide preserves security behavior that can look redundant but protects against account enumeration, token theft, proxy spoofing, and accidental secret disclosure. Do not weaken a branch or response merely because its success response is unchanged.
+
+## JWT and secrets
+
+- Never put the JWT signing key in `appsettings.json`. In development, use `dotnet user-secrets set "JwtSettings:Secret" "your-key" --project src/Api`. In production, use the `JwtSettings__Secret` environment variable form.
+- Sensitive settings in `appsettings.json` are placeholders or empty. Aspire injects connection strings.
+- Startup validation (`ValidateOnStart`) requires a secret of at least 32 bytes, issuer and audience, and positive lifetimes.
+- Keep `ClockSkew = TimeSpan.Zero`; adding a second validation context must retain it.
+- Access lifetime defaults to `JwtSettings:AccessTokenMinutes` = 15 and refresh lifetime to `JwtSettings:RefreshTokenDays` = 7. Pass the configured refresh lifetime to `RefreshToken.Create`; never hardcode it.
+- Permission claims are emitted one per permission. `HasPermission` must use `FindAll("permissions")`, not `FindFirst`.
+
+## Anti-enumeration and lockout
+
+- `ForgotPassword` always returns 204 whether or not the email exists.
+- Login always returns `Invalid credentials`. Its four rejection paths (`user is null`, unconfirmed email, locked account, invalid password) run real or dummy PBKDF2 verification so latency does not reveal account state. Tests: `AuthEndpointsTests.Login_WithUnconfirmedEmail_StillReturnsGenericError`, `Login_WithLockedOutAccount_StillReturnsGenericError`, `Login_WithInvalidPassword_Returns400WithGenericMessage`, and `Login_WithNonExistentEmail_Returns400WithSameGenericMessage`.
+- Reset-password responses for a nonexistent email and an existing email with invalid/expired token are byte-identical `Identity.InvalidToken` responses. Reveal password-policy errors only after a real token validates. Tests: `ResetPassword_WithNonExistentEmail_ReturnsGenericInvalidTokenError`, `ResetPassword_WithExistingEmailAndGarbageToken_ReturnsByteIdenticalBodyToNonExistentEmailCase`, and `ResetPassword_WithValidTokenAndWeakPassword_ReturnsSpecificPasswordPolicyError`.
+- Lockout policy: five failed attempts, 15-minute lockout, enabled for new users, and confirmed email required. The handler checks lockout before password validation.
+- `UserManager.CreateAsync` races with the database uniqueness index. Always check `IdentityResult.Succeeded` before subsequent work.
+
+## Refresh tokens and logout
+
+- Store refresh tokens in the database as `RefreshToken.HashToken(...)` SHA-256 hashes; never persist or query with the raw value.
+- Successful refresh atomically revokes the old row, creates a new row, and issues a new JWT.
+- Keep revoked-token reuse separate from natural expiry. A revoked token is a theft signal and revokes all active user tokens; an expired but unrevoked token rejects only itself. `AuthEndpointsTests.RefreshToken_Reuse_RevokesEntireFamily_SubsequentRefreshFails` and `RefreshToken_NaturalExpiry_DoesNotRevokeOtherActiveSessions` enforce the distinction.
+- Logout revokes the presented refresh token only if `refreshToken.UserId == LogoutCommand.CallerUserId`; ownership mismatch still returns 204 to avoid an oracle. `AuthEndpointsTests.Logout_WithAnotherUsersRefreshToken_DoesNotRevokeIt` covers it.
+- Logout also revokes the authenticated access token `jti`. `ITokenRevocationService.RevokeAsync` writes `revoked-jti:{jti}` through `ICacheService.SetAsync` with positive TTL `expiresAt - now`; skip past or current expiries. `JwtBearerEvents.OnTokenValidated` checks this denylist after normal JWT validation and fails on a hit. Missing `jti` fails open only for that additional check.
+- `LogoutEndpoint` supplies `JwtId` and `JwtExpiresAt`; access-token revocation remains independent from refresh ownership. Tests include `TokenRevocationServiceTests.RevokeAsync_WhenExpiryIsInTheFuture_CallsCacheSetWithPositiveTtl` and `AuthEndpointsTests.AccessToken_IsRejectedAfterLogout`.
+
+## Auditing sensitive inputs
+
+Audit logging is default-on and serializes commands into `shared.audit_logs`. Any command property whose name contains `password`, `token`, `secret`, `apikey`, `passphrase`, `privatekey`, `credential`, `otp`, or `cvv` needs `[property: SensitiveData]`; extend `CredentialNameFragments` for a new credential category.
+
+`SensitiveDataRedactor` does not recurse. A nested credential object leaks even if its inner property has the marker, so command properties must remain redactor-safe scalar values until recursion is implemented. `ISkipAudit` disables audit logging and both guards; it deliberately has no implementations. `AuditSafetyTests` enforces all three rules.
+
+## Headers, HTTPS, and forwarded proxies
+
+`UseProductionSecurityHeaders` runs after `UseProductionForwardedHeaders` and before response compression so errors receive headers too.
+
+| Header / setting | Contract |
+|---|---|
+| `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` | Always `nosniff`, `DENY`, and `no-referrer`. |
+| CSP | Enforced outside Development; report-only in Development. |
+| HSTS | Non-Development only: `max-age=63072000; includeSubDomains; preload`. Do not enable it in Development: a local proxy can make browsers cache HTTPS-only behavior for two years. |
+| `AppSettings.BaseUrl` | In Production, startup requires an absolute `https://` URI because email links depend on it. Development, Staging, Docker, and Testing may use HTTP. |
+
+Header tests: `SecurityHeaderExtensionsTests.BuildPolicy_Production_IncludesHsts`, `BuildPolicy_Production_HstsHeaderValue_ContainsPreloadAndPinnedMaxAge`, `BuildPolicy_Development_ExcludesHsts`, `HstsEmissionTests.*`, and `ProductionEnvironmentSecurityHeaderTests.*`. Base URL tests: `AppSettingsSchemeValidatorTests.IsValidHttpsInProduction_*` and `AppSettingsHttpsStartupValidationTests.ProductionWithHttpBaseUrl_*`.
+
+An empty forwarded-header allowlist trusts every source; it does not trust none. In Production, `UseProductionForwardedHeaders` must fail closed unless `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` has at least one entry. Do not add a silent opt-out.
+
+```json
+{ "ForwardedHeaders": { "KnownProxies": ["10.0.0.1"] } }
+```
+
+Equivalent environment variables are `ForwardedHeaders__KnownProxies__0=10.0.0.1` or `ForwardedHeaders__KnownNetworks__0=10.0.0.0/8`. Tests: `ForwardedHeadersExtensionsTests.DecideAction_*`, `UnconfiguredForwardedHeadersTests`, and `ForwardedHeadersStartupValidationTests`.
+
+## Rate limiting
+
+The global limiter and endpoint policy compose with AND semantics. All values come from configuration and test fixtures may override them.
+
+| Policy | Partition | Default |
+|---|---|---|
+| `GlobalLimiter` | `RemoteIpAddress`, every request | 100 / 60 seconds |
+| `auth-policy` | normalized body email, otherwise IP | 10 / 60 seconds |
+| `admin-policy` | `sub`, then `NameIdentifier`, otherwise IP | 30 / 60 seconds |
+| `export-policy` | `sub`, then `NameIdentifier`, otherwise IP | 5 / hour |
+
+`AuthAccountRateLimitKeyMiddleware` runs after authentication/authorization immediately before `UseRateLimiter()`. It applies only to `POST /api/v*/auth/*`, buffers at most 16 KB, normalizes an email with `AuthAccountKeyExtractor.TryExtractEmail`, and writes `RateLimitAccountKey`. Email partitioning prevents distributed credential stuffing. `auth/refresh` has no email and intentionally falls back to IP; preserve that behavior.
+
+The global IP key reflects the client only when forwarded headers trust a configured proxy. Without it, the limit still caps traffic but loses per-client isolation. Tests: `AuthAccountKeyExtractorTests.TryExtractEmail_*`, `AuthAccountRateLimitTests.*`, `AdminAndExportRateLimitTests.*`, and `RateLimiterPartitioningTests.*`.

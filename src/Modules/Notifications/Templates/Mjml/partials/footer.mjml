@@ -1,0 +1,6 @@
+<mj-section padding="20px 24px">
+  <mj-column>
+    <mj-divider border-color="#dce3e9" border-width="1px" />
+    <mj-text font-size="12px" color="#637286" align="center">This is an automated account notification. Please do not reply.</mj-text>
+  </mj-column>
+</mj-section>

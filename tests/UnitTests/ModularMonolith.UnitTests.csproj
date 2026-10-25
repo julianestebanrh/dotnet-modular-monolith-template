@@ -42,6 +42,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Api\ModularMonolith.Api.csproj" />
     <ProjectReference Include="..\..\src\Shared\Application\ModularMonolith.Shared.Application.csproj" />
+    <ProjectReference Include="..\..\src\Shared\Infrastructure\ModularMonolith.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Shared\Domain\ModularMonolith.Shared.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\ModularMonolith.Identity.csproj" />
     <!--#if (ExampleModule)-->
