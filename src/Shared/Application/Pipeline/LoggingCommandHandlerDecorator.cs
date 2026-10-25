@@ -21,15 +21,18 @@ internal sealed partial class LoggingCommandHandlerDecorator<TCommand, TResult>(
         sw.Stop();
 
         if (result.IsError)
-            LogCommandFailed(logger, commandName, sw.ElapsedMilliseconds, result.Errors);
+            LogCommandFailed(logger, commandName, sw.ElapsedMilliseconds, ErrorCodes(result.Errors));
         else
             LogCommandSucceeded(logger, commandName, sw.ElapsedMilliseconds);
 
         return result;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "{Command} failed in {ElapsedMs}ms: {Errors}")]
-    private static partial void LogCommandFailed(ILogger logger, string command, long elapsedMs, IReadOnlyList<Error> errors);
+    // Codes only: descriptions are free text and can carry user data.
+    private static string ErrorCodes(IReadOnlyList<Error> errors) => string.Join(",", errors.Select(e => e.Code));
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Command} failed in {ElapsedMs}ms: {ErrorCodes}")]
+    private static partial void LogCommandFailed(ILogger logger, string command, long elapsedMs, string errorCodes);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Command} succeeded in {ElapsedMs}ms")]
     private static partial void LogCommandSucceeded(ILogger logger, string command, long elapsedMs);

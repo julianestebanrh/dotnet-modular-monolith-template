@@ -21,15 +21,18 @@ internal sealed partial class QueryLoggingDecorator<TQuery, TResult>(
         sw.Stop();
 
         if (result.IsError)
-            LogQueryFailed(logger, queryName, sw.ElapsedMilliseconds, result.Errors);
+            LogQueryFailed(logger, queryName, sw.ElapsedMilliseconds, ErrorCodes(result.Errors));
         else
             LogQuerySucceeded(logger, queryName, sw.ElapsedMilliseconds);
 
         return result;
     }
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "{Query} failed in {ElapsedMs}ms: {Errors}")]
-    private static partial void LogQueryFailed(ILogger logger, string query, long elapsedMs, IReadOnlyList<Error> errors);
+    // Codes only: descriptions are free text and can carry user data.
+    private static string ErrorCodes(IReadOnlyList<Error> errors) => string.Join(",", errors.Select(e => e.Code));
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "{Query} failed in {ElapsedMs}ms: {ErrorCodes}")]
+    private static partial void LogQueryFailed(ILogger logger, string query, long elapsedMs, string errorCodes);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "{Query} succeeded in {ElapsedMs}ms")]
     private static partial void LogQuerySucceeded(ILogger logger, string query, long elapsedMs);

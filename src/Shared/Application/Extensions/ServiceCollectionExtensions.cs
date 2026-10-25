@@ -11,7 +11,8 @@ namespace ModularMonolith.Shared.Application.Extensions;
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers a command handler with the full decorator stack.
+    /// Registers a command handler with the full decorator stack. Requires <see cref="IAuditLogService"/>:
+    /// a host without it fails on resolution instead of silently skipping the audit.
     /// Runtime order (outermost first): Audit → Logging → Validation → Handler
     /// </summary>
     public static IServiceCollection AddCommandHandler<TCommand, TResult, THandler>(
@@ -39,7 +40,7 @@ public static class ServiceCollectionExtensions
             // Outermost: Audit
             handler = new AuditCommandHandlerDecorator<TCommand, TResult>(
                 handler,
-                sp.GetService<IAuditLogService>(),
+                sp.GetRequiredService<IAuditLogService>(),
                 sp.GetService<ICurrentUser>(),
                 sp.GetRequiredService<ILogger<AuditCommandHandlerDecorator<TCommand, TResult>>>());
 
