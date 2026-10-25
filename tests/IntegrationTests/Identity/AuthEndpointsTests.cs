@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -715,8 +716,30 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
             new { email, password, userName });
         registerResponse.StatusCode.Should().Be(HttpStatusCode.Created);
 
-        // Step 2 — Trigger the Outbox manually (Hangfire doesn't run in test mode)
-        await TriggerOutboxAsync();
+        // Both explicitly enqueued Contract events must be encrypted in PostgreSQL before dispatch.
+        using var outboxScope = fixture.CreateScope();
+        var db = outboxScope.ServiceProvider.GetRequiredService<
+            ModularMonolith.Modules.Identity.Infrastructure.Persistence.IdentityModuleDbContext>();
+        var storedMessages = await db.OutboxMessages
+            .FromSqlInterpolated($"SELECT * FROM identity.outbox_messages WHERE content ->> 'Email' = {email}")
+            .AsNoTracking().ToListAsync();
+        storedMessages.Should().HaveCount(2);
+        foreach (var message in storedMessages)
+        {
+            using var document = JsonDocument.Parse(message.Content);
+            var field = message.Type == "identity.user-registered" ? "Token" : "ConfirmationToken";
+            document.RootElement.GetProperty(field).GetString().Should().StartWith("enc:v1:");
+            message.ProcessedOnUtc.Should().BeNull();
+        }
+
+        // Step 2 — Drain through the public job, including any earlier tests' pending batches.
+        await PollHelper.WaitUntilAsync(async () =>
+        {
+            await TriggerOutboxAsync();
+            return await db.OutboxMessages.AsNoTracking()
+                .Where(message => storedMessages.Select(stored => stored.Id).Contains(message.Id))
+                .AllAsync(message => message.ProcessedOnUtc != null);
+        }, timeout: TimeSpan.FromSeconds(10), interval: TimeSpan.FromMilliseconds(100));
 
         // Step 3 — Poll until FakeEmailSender captures the confirmation email
         await PollHelper.WaitUntilAsync(
@@ -729,6 +752,18 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
         AssertHtmlLinkMatchesText(sentEmail);
         var token = ExtractConfirmationToken(sentEmail.TextBody);
         token.Should().NotBeNullOrWhiteSpace();
+        storedMessages.Should().OnlyContain(message => !message.Content.Contains(token, StringComparison.Ordinal));
+        var processedMessages = await db.OutboxMessages.AsNoTracking()
+            .Where(message => storedMessages.Select(stored => stored.Id).Contains(message.Id)).ToListAsync();
+        foreach (var message in processedMessages)
+        {
+            using var document = JsonDocument.Parse(message.Content);
+            var field = message.Type == "identity.user-registered" ? "Token" : "ConfirmationToken";
+            document.RootElement.GetProperty(field).GetString().Should().Be("[redacted]");
+            message.Content.Should().NotContain(token).And.NotContain("enc:v1:");
+            message.Error.Should().BeNull();
+            message.RetryCount.Should().Be(0);
+        }
 
         // Step 5 — Confirm email via the real endpoint
         // Build URL manually to avoid double-encoding the token

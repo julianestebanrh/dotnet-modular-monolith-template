@@ -24,7 +24,8 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 /// </summary>
 public sealed partial class ProcessOutboxMessagesJob(
     IServiceScopeFactory scopeFactory,
-    ILogger<ProcessOutboxMessagesJob> logger)
+    ILogger<ProcessOutboxMessagesJob> logger,
+    OutboxPayloadProtector protector)
 {
     private const int BatchSize = 20;
     private const int MaxRetries = 3;
@@ -47,7 +48,7 @@ public sealed partial class ProcessOutboxMessagesJob(
         {
             try
             {
-                var type = ResolveEventType(message.Type);
+                var type = OutboxEventTypeResolver.Resolve(message.Type);
                 if (type is null)
                 {
                     LogTypeNotFound(logger, message.Type, message.Id);
@@ -56,7 +57,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                     continue;
                 }
 
-                var domainEvent = JsonSerializer.Deserialize(message.Content, type);
+                var domainEvent = JsonSerializer.Deserialize(protector.Unprotect(message.Type, message.Content), type);
                 if (domainEvent is null)
                 {
                     LogDeserializationFailed(logger, message.Id);
@@ -89,7 +90,7 @@ public sealed partial class ProcessOutboxMessagesJob(
             catch (Exception ex)
             {
                 message.RetryCount++;
-                message.Error = ex.ToString();
+                message.Error = $"{ex.GetType().Name} (attempt {message.RetryCount}/{MaxRetries})";
 
                 if (message.RetryCount >= MaxRetries)
                 {
@@ -100,6 +101,12 @@ public sealed partial class ProcessOutboxMessagesJob(
                 {
                     LogRetryWarning(logger, ex, message.Id, message.RetryCount, MaxRetries);
                 }
+            }
+            finally
+            {
+                if (message.ProcessedOnUtc is not null)
+                    ((DbContext)db).Entry(message).Property(nameof(OutboxMessage.Content)).CurrentValue =
+                        protector.Redact(message.Type, message.Content);
             }
         }
 
@@ -129,25 +136,6 @@ public sealed partial class ProcessOutboxMessagesJob(
                 """)
             .ToListAsync();
 #pragma warning restore EF1002
-    }
-
-    /// <summary>
-    /// Resolves the CLR type for a stored outbox message type string.
-    /// Resolution order:
-    ///   1. Scan loaded assemblies for [EventTypeName(name)] — handles stable alias format.
-    ///   2. Type.GetType — backward compat for messages stored as AssemblyQualifiedName.
-    /// </summary>
-    private static Type? ResolveEventType(string typeName)
-    {
-        var byAlias = AppDomain.CurrentDomain.GetAssemblies()
-            .SelectMany(a =>
-            {
-                try { return a.GetTypes(); }
-                catch (ReflectionTypeLoadException ex) { return ex.Types.OfType<Type>(); }
-            })
-            .FirstOrDefault(t => t.GetCustomAttribute<EventTypeNameAttribute>()?.Name == typeName);
-
-        return byAlias ?? Type.GetType(typeName);
     }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Inbox hit — skipping outbox message {Id} for handler {HandlerKey}")]

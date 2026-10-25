@@ -50,7 +50,17 @@ Every participating context implements and is registered as `IOutboxContext`; se
 - `IInboxService` is Scoped and backed by `SharedAuditDbContext`.
 - Stable `[InboxHandlerKey]` values avoid a handler rename replaying old messages. The fallback is the handler `FullName`.
 - A crash after handling but before the inbox insert commits still permits one redelivery; handlers must be idempotent.
+- Credential fields of Contracts events carry `[property: OutboxEncrypted]`. The interceptor (`ConvertDomainEventsToOutboxMessagesInterceptor`) rewrites them as `enc:v1:<ciphertext>` for every Added `OutboxMessage`, including rows created with `OutboxMessage.Create(...)`; the JSON envelope stays valid and the `jsonb` column is unchanged. `ProcessOutboxMessagesJob` decrypts before deserializing, and replaces the fields with `[redacted]` once a message is processed, inbox-skipped or dead-lettered (never while it will still be retried). Values without the `enc:v1:` prefix are read as-is, so messages queued before the change keep working. `Outbox:EncryptSensitiveFields=false` disables only the write-time encryption.
+- `OutboxMessage.Error` holds the exception type and attempt; full exception details are in the logs.
 - Cleanup removes Outbox rows only; Inbox cleanup is not automated. Add a dedicated job if growth requires it.
+
+## Data Protection key ring
+
+`SharedAuditDbContext` implements `IDataProtectionKeyContext`; keys are stored in `shared.data_protection_keys` (migration `AddDataProtectionKeys`) under the fixed application name `ModularMonolith`, so every instance and restart reads the same ring. It protects Identity confirmation/reset tokens and the Outbox credential fields (purpose `ModularMonolith.Outbox.EventFields.v1`).
+
+- Production: set `DataProtection:KeyProtection:CertificatePath` (PKCS#12) and `CertificatePassword` from a secret store so keys are encrypted at rest. Without a certificate, Production logs a startup warning. All instances need the same database, application name and certificate private key; keep old certificates.
+- Losing the key ring or the certificate makes existing tokens and unprocessed encrypted Outbox rows unreadable. Tokens are short-lived, but see the runbook before restoring or rotating.
+- Rollout order when enabling `Outbox:EncryptSensitiveFields` on an existing system: deploy readers (this version) everywhere first, then keep the flag on. An older instance cannot decrypt `enc:v1:` rows and would email a ciphertext token.
 
 ## Migrations: module-owned and forward-only
 

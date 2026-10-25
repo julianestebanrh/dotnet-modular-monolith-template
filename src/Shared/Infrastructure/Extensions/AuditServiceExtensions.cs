@@ -19,6 +19,8 @@ public static class AuditServiceExtensions
                        npgsql => npgsql.EnableRetryOnFailure())
                    .UseSnakeCaseNamingConvention());
 
+        services.AddDataProtectionKeyRing(configuration);
+
         services.AddScoped<IAuditLogService, AuditLogService>();
         services.AddScoped<IInboxService, InboxService>();
 

@@ -2,11 +2,14 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Options;
 using ModularMonolith.Shared.Domain;
 
 namespace ModularMonolith.Shared.Infrastructure.Outbox;
 
-public sealed class ConvertDomainEventsToOutboxMessagesInterceptor : SaveChangesInterceptor
+public sealed class ConvertDomainEventsToOutboxMessagesInterceptor(
+    OutboxPayloadProtector protector,
+    IOptions<OutboxOptions> options) : SaveChangesInterceptor
 {
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
@@ -35,6 +38,16 @@ public sealed class ConvertDomainEventsToOutboxMessagesInterceptor : SaveChanges
 
         if (outboxMessages.Count > 0)
             await eventData.Context.Set<OutboxMessage>().AddRangeAsync(outboxMessages, cancellationToken);
+
+        // Include explicitly enqueued Contract events as well as the domain events just converted.
+        // Protect is idempotent, so a save retry never wraps an already encrypted field again.
+        if (options.Value.EncryptSensitiveFields)
+        {
+            foreach (var entry in eventData.Context.ChangeTracker.Entries<OutboxMessage>()
+                         .Where(entry => entry.State == EntityState.Added))
+                entry.Property(nameof(OutboxMessage.Content)).CurrentValue =
+                    protector.Protect(entry.Entity.Type, entry.Entity.Content);
+        }
 
         // Clear domain events AFTER converting — entity state remains clean for the save
         foreach (var entry in eventData.Context.ChangeTracker.Entries<IHasDomainEvents>())

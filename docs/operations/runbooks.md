@@ -124,6 +124,25 @@ Escalate to the security owner if token-revocation behavior may have been affect
 
 Escalate to the application owner for handler failures or persistent dead letters, and to the dependency owner for unavailable downstream services. Only the owning team may authorize replay or data correction because Outbox delivery is at least once. Roll back a release only after identifying it as the cause and checking database compatibility.
 
+## Data Protection key loss or certificate rotation
+
+### Detection
+
+- Confirmation or reset links fail with an invalid-token response for every user after a deployment or restore.
+- Outbox logs show failures to unprotect event fields (`Unable to unprotect outbox event fields.`) and messages dead-lettering.
+- Production logs the warning that keys are persisted without encryption at rest.
+
+### Safe immediate actions
+
+1. Confirm all instances use the same database, the fixed application name, and the same key-protection certificate (`DataProtection:KeyProtection:CertificatePath`).
+2. Do not delete rows from `shared.data_protection_keys`; restore the table and certificate from backup if they were lost.
+3. Existing tokens are short-lived (15 and 60 minutes). If the ring cannot be recovered, users request new links after the key ring is recreated; unprocessed Outbox rows with encrypted fields cannot be decrypted and will dead-letter. Their owning team decides how to re-emit them. Do not edit `outbox_messages.content` by hand.
+
+### Verification
+
+- A new registration produces a working confirmation link.
+- New Outbox rows show `enc:v1:` in the credential field and `[redacted]` after processing.
+
 ## JWT-secret rotation
 
 ### Detection

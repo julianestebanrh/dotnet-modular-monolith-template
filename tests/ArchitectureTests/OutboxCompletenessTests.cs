@@ -43,7 +43,8 @@ public sealed class OutboxCompletenessTests
 
         // Add only the required cross-cutting infrastructure
         services.AddLogging();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
 
         // Register Identity (always an IOutboxContext producer)

@@ -11,6 +11,12 @@ This guide preserves security behavior that can look redundant but protects agai
 - Access lifetime defaults to `JwtSettings:AccessTokenMinutes` = 15 and refresh lifetime to `JwtSettings:RefreshTokenDays` = 7. Pass the configured refresh lifetime to `RefreshToken.Create`; never hardcode it.
 - Permission claims are emitted one per permission. `HasPermission` must use `FindAll("permissions")`, not `FindFirst`.
 
+## Email and password-reset tokens
+
+- Email confirmation and password reset use independent Data Protection token providers. Defaults: confirmation 15 minutes, reset 60 minutes; configure with `IdentityTokens:EmailConfirmationMinutes` and `IdentityTokens:PasswordResetMinutes` (validated at startup, 1-1440).
+- `SignIn.RequireConfirmedEmail` is `true` and Identity has no endpoint to request a new confirmation link. A user who misses the 15-minute window cannot sign in until a resend flow exists; plan that before shortening the window further.
+- Tokens travel in Outbox events as encrypted fields and are redacted after delivery; handlers never log email, user name or tokens (`EmailHandlerLoggingTests`).
+
 ## Anti-enumeration and lockout
 
 - `ForgotPassword` always returns 204 whether or not the email exists.

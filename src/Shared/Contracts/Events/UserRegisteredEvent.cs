@@ -12,5 +12,5 @@ public sealed record UserRegisteredEvent(
     Guid UserId,
     string Email,
     string UserName,
-    string Token,
+    [property: OutboxEncrypted] string Token,
     string BaseUrl);

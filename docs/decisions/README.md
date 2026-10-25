@@ -11,6 +11,7 @@ Do not add an ADR for routine implementation details already covered by a guide 
 ## Decisions
 
 - [Render email from Liquid templates compiled from MJML](0001-email-templates-liquid-mjml.md)
+- [Encrypt credential fields in Outbox payloads and redact them after delivery](0002-outbox-credential-field-encryption.md)
 
 ## Required fields
 
