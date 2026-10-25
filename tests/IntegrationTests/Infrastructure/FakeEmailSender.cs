@@ -9,13 +9,17 @@ namespace ModularMonolith.IntegrationTests.Infrastructure;
 /// </summary>
 public sealed class FakeEmailSender : IEmailSender
 {
-    private readonly ConcurrentBag<SentEmail> _emails = [];
+    private readonly ConcurrentBag<EmailMessage> _emails = [];
 
-    public IReadOnlyList<SentEmail> SentEmails => [.. _emails];
+    public IReadOnlyList<EmailMessage> Messages => [.. _emails];
+
+    public IReadOnlyList<SentEmail> SentEmails => _emails
+        .Select(message => new SentEmail(message.To, message.Subject, message.TextBody, message.HtmlBody))
+        .ToArray();
 
     public Task SendAsync(EmailMessage message, CancellationToken ct = default)
     {
-        _emails.Add(new SentEmail(message.To, message.Subject, message.TextBody, message.HtmlBody));
+        _emails.Add(message);
         return Task.CompletedTask;
     }
 

@@ -1,6 +1,6 @@
 # Email Templates
 
-Notifications is the only module that sends email. Every message is a `multipart/alternative` MIME message: a `text/plain` part first and a `text/html` part second. Both parts are rendered from templates; no handler builds a body by string concatenation.
+Notifications is the only module that sends email. Every message contains `multipart/alternative`: a `text/plain` part first and a `text/html` part second. Messages with attachments wrap that alternative body and the attachment parts in `multipart/mixed`. Both body parts are rendered from templates; no handler builds a body by string concatenation.
 
 ## Flow
 
@@ -9,9 +9,9 @@ flowchart LR
     Event[Contracts event from Outbox] --> Handler[Notifications event handler]
     Handler --> Composer[IEmailComposer]
     Composer --> Renderer[ITemplateRenderer - Fluid]
-    Renderer --> Message[EmailMessage: text + HTML]
+    Renderer --> Message[EmailMessage: text + HTML + optional attachments]
     Message --> Sender[IEmailSender - MimeEmailSender]
-    Sender --> Factory[MimeMessageFactory: multipart/alternative]
+    Sender --> Factory[MimeMessageFactory: alternative body, mixed with attachments]
     Factory --> Transport[IMimeMessageTransport - SMTP via MailKit]
     Transport --> Smtp[(SMTP server / Mailpit in dev)]
 ```
@@ -28,7 +28,7 @@ flowchart LR
 
 ## How a message is built
 
-1. A handler for a Contracts event builds a small typed model (`WelcomeEmailModel`, `EmailConfirmationModel`, `PasswordResetModel`).
+1. A handler for a Contracts event builds a small typed model (`WelcomeEmailModel`, `EmailConfirmationModel`, `PasswordResetModel`, `DocumentDeliveryModel`).
 2. `IEmailComposer` renders `<name>.txt.liquid` (plain text) and `<name>.html.liquid` (HTML) through `ITemplateRenderer` and returns an `EmailMessage`.
 3. `IEmailSender.SendAsync(EmailMessage)` is implemented by `MimeEmailSender`. `MimeMessageFactory` creates one `MimeMessage`; `IMimeMessageTransport` (`SmtpMimeMessageTransport`, MailKit) only transports it.
 
@@ -83,6 +83,26 @@ Amazon SES over SMTP selects a configuration set with a header:
 
 Environment variables work the same way (`SmtpSettings__Headers__X-SES-CONFIGURATION-SET`) where the platform allows `-` in variable names; otherwise use `appsettings` or a secret-backed configuration file.
 
+## Document emails with attachments
+
+An owner module requests document delivery by saving `DocumentEmailRequestedEvent` through **its own Outbox**, in the same transaction as the business change. The event carries `OwnerModule`, recipient details, subject/message, `EmailFileReference(FileId, FileName)` references and `DownloadUrl`; never include file bytes, storage keys or storage URLs. Notifications alone registers `DocumentEmailRequestedEventHandler` and sends through SMTP.
+
+1. The owner authorizes delivery and supplies an absolute HTTP(S) `DownloadUrl` to its **login-protected owner endpoint**. That endpoint must authorize the caller before reading the document. Other URI schemes are rejected. Do not use signed email links or temporary object-storage URLs.
+2. Notifications optionally resolves the read-only `IFileAccess` Shared port. Files is not required: without `--include-pdf` or an `IFileAccess` registration, the email is link-only.
+3. All referenced files must be Ready and fit the **combined** `SmtpSettings:AttachmentMaxBytes` limit. Its default is **5 MB = 5_242_880 bytes**; configuration must be positive. Exactly the limit is allowed. Stream reads are capped independently of metadata.
+4. If any file is missing, not Ready, oversized or unreadable, Notifications discards all attachments and sends the link-only email instead. It never sends a partial attachment set or fails the event merely for a file problem. File contents, filenames, links and provider exception text must not enter logs.
+
+The `document-delivery` template uses `DocumentDeliveryModel` and the same `.txt.liquid` + MJML/compiled `.html.liquid` pipeline as other emails. Both bodies retain the owner link, including when files are attached.
+
+Filenames are sanitized **when the MIME message is built**: `/`, `\\` and control characters are removed, leading dots are trimmed, empty names become `attachment`, and names are limited to 100 characters. `EmailMessage` at the sender boundary still carries the original display name.
+
+Integration coverage inserts the event into a module's Outbox and polls the real `ProcessOutboxMessagesJob` path with an isolated `IFileAccess` fake:
+
+- Ready small PDF: exactly one captured `EmailMessage`, exact attachment bytes and original filename.
+- Metadata above a configured threshold: exactly one link-only email, with the owner URL in the text and no file-stream read.
+
+`MimeMessageFactoryTests` separately covers MIME structure and filename sanitization; `FakeEmailSender` replaces MIME construction and SMTP in integration tests.
+
 ## Previewing and reviewing emails locally
 
 Mailpit is a dev-only mail catcher (`axllent/mailpit`, tag pinned in `docker-compose.yml` and `src/AppHost/Program.cs`). SMTP listens on `localhost:1025` and the inbox UI on <http://localhost:8025>. Under Aspire, `AppHost` starts it and points the API at it. With `docker compose up -d` and `ASPNETCORE_ENVIRONMENT=Docker`, `appsettings.Docker.json` does the same (`EnableSsl` is `false` because Mailpit has no TLS). `docker-compose.full.yml` does not include it; it is a production-like stack.
@@ -103,4 +123,4 @@ Mailpit is never a production dependency; production uses the configured SMTP pr
 ## Tests
 
 - Unit: renderer behavior, MIME structure, header validation, snapshots, link integrity, escaping, and template completeness.
-- Integration: `FakeEmailSender` records `TextBody` and `HtmlBody`; poll for side effects as described in [testing](testing.md).
+- Integration: `FakeEmailSender.Messages` captures complete `EmailMessage` values, including attachments; its existing `SentEmails` view retains recipient, subject and both bodies. Poll for side effects as described in [testing](testing.md).
