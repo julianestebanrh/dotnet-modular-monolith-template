@@ -55,6 +55,7 @@ public interface IOutboxContext
 
 - The interceptor writes domain events to `OutboxMessage` in the same transaction as the aggregate.
 - `ProcessOutboxMessagesJob` runs every 10 seconds (`*/10 * * * * *`), uses `FOR UPDATE SKIP LOCKED`, processes FIFO per context (`OccurredOnUtc`), and retries three times before dead-lettering a message as processed with an error.
+- One Outbox message is dispatched to every registered `IEventHandler<T>`, in ordinal `[InboxHandlerKey]` order; handlers must not depend on that order. Each handler runs in its own DI scope and persists its own work. A failing handler does not stop the others: the message's `RetryCount` rises once per pass, and a retry re-runs only handlers absent from the Inbox. `[InboxHandlerKey]` values must be unique (`OutboxCompletenessTests`); duplicate keys on one message fail the message rather than silently skipping a handler.
 - Credential fields marked `[OutboxEncrypted]` are encrypted when the Outbox row is saved (`Outbox:EncryptSensitiveFields`, default `true`), decrypted before dispatch and redacted after the message is processed or dead-lettered. `OutboxMessage.Error` stores only the exception type and attempt, never `ex.ToString()`. See [persistence and migrations](docs/development/persistence-and-migrations.md).
 - `CleanupOutboxMessagesJob` runs weekly and deletes processed rows older than seven days.
 - Identity registration and password flows raise Contracts events; Notifications consumes them through `IEventHandler<T>` and calls `IEmailSender.SendAsync`.

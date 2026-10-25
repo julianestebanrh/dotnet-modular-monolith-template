@@ -113,6 +113,11 @@ Escalate to the security owner if token-revocation behavior may have been affect
 3. Check PostgreSQL readiness before treating the issue as an application-only background-processing failure.
 4. Do not manually delete Outbox, Inbox, or Hangfire records. Do not replay a message until the owning team confirms handler idempotency and the replay method.
 
+### Reading partial failures
+
+- A message can have several consumers. `outbox_messages.error` reads `N of M handlers failed: <exception types> (attempt r/3)`; the matching `shared.inbox_messages` rows show which handlers already succeeded (`handler_type` = their `[InboxHandlerKey]`). Retries run only the handlers without an Inbox row.
+- An error such as `Duplicate handler keys` means two handlers share an `[InboxHandlerKey]`: fix the keys in code; do not edit Outbox or Inbox rows.
+
 ### Verification
 
 - The recurring Outbox processor is executing again.

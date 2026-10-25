@@ -11,7 +11,9 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 
 /// <summary>
 /// Hangfire recurring job. Registered as Transient — Hangfire creates a new instance per execution.
-/// Uses IServiceScopeFactory to create a scoped DI scope per execution cycle.
+/// Uses IServiceScopeFactory for the job scope and a separate scope per handler execution.
+/// Handlers persist their own work; they do not share the job's contexts or change trackers.
+/// Dispatch is ordered by stable Inbox key (ordinal), but handlers must not depend on that order.
 /// FOR UPDATE SKIP LOCKED ensures multi-instance safety without serializing all processing.
 ///
 /// CRITICAL: resolves contexts via GetServices&lt;IOutboxContext&gt;() — NOT GetServices&lt;BaseModuleDbContext&gt;().
@@ -42,7 +44,6 @@ public sealed partial class ProcessOutboxMessagesJob(
     private async Task ProcessContextAsync(IServiceProvider services, IOutboxContext db)
     {
         var messages = await FetchBatchAsync(db);
-        var inbox = services.GetRequiredService<IInboxService>();
 
         foreach (var message in messages)
         {
@@ -67,40 +68,62 @@ public sealed partial class ProcessOutboxMessagesJob(
                 }
 
                 var handlerType = typeof(IEventHandler<>).MakeGenericType(type);
-                var handler = services.GetService(handlerType);
+                var handlers = services.GetServices(handlerType)
+                    .OfType<IEventHandler>()
+                    .Select(handler => (
+                        Type: handler.GetType(),
+                        Key: handler.GetType().GetCustomAttribute<InboxHandlerKeyAttribute>()?.Key
+                            ?? handler.GetType().FullName!))
+                    .OrderBy(handler => handler.Key, StringComparer.Ordinal)
+                    .ToList();
 
-                if (handler is IEventHandler baseHandler)
+                // Validate the whole set before dispatch: a shared key would silently suppress delivery.
+                if (handlers.Select(handler => handler.Key).Distinct(StringComparer.Ordinal).Count() != handlers.Count)
                 {
-                    var handlerKey = handler.GetType().GetCustomAttribute<InboxHandlerKeyAttribute>()?.Key
-                        ?? handler.GetType().FullName!;
-
-                    if (await inbox.IsProcessedAsync(message.Id, handlerKey))
-                    {
-                        LogInboxHit(logger, message.Id, handlerKey);
-                        message.ProcessedOnUtc = DateTime.UtcNow;
-                        continue;
-                    }
-
-                    await baseHandler.HandleAsync(domainEvent, CancellationToken.None);
-                    await inbox.MarkProcessedAsync(message.Id, handlerKey, DateTime.UtcNow);
+                    LogDuplicateHandlerKeys(logger, message.Id);
+                    RecordFailure(message, "Duplicate handler keys");
+                    continue;
                 }
 
-                message.ProcessedOnUtc = DateTime.UtcNow;
+                var failures = new List<string>();
+                foreach (var handler in handlers)
+                {
+                    try
+                    {
+                        await using var handlerScope = scopeFactory.CreateAsyncScope();
+                        // Inbox uses immediate SQL inserts, so marks survive scope disposal without
+                        // saving a handler's pending EF changes or sharing the job's change tracker.
+                        var inbox = handlerScope.ServiceProvider.GetRequiredService<IInboxService>();
+                        if (await inbox.IsProcessedAsync(message.Id, handler.Key))
+                        {
+                            LogInboxHit(logger, message.Id, handler.Key);
+                            continue;
+                        }
+
+                        // Registrations need not expose concrete types; resolve the same implementation
+                        // from the enumerable in this new scope, never execute the discovery instance.
+                        var scopedHandler = handlerScope.ServiceProvider.GetServices(handlerType)
+                            .OfType<IEventHandler>()
+                            .Single(candidate => candidate.GetType() == handler.Type);
+                        await scopedHandler.HandleAsync(domainEvent, CancellationToken.None);
+                        await inbox.MarkProcessedAsync(message.Id, handler.Key, DateTime.UtcNow);
+                    }
+                    catch (Exception ex)
+                    {
+                        failures.Add(ex.GetType().Name);
+                        LogHandlerFailure(logger, ex, message.Id, handler.Key);
+                    }
+                }
+
+                if (failures.Count == 0)
+                    message.ProcessedOnUtc = DateTime.UtcNow;
+                else
+                    RecordFailure(message,
+                        $"{failures.Count} of {handlers.Count} handlers failed: {string.Join(", ", failures.Distinct(StringComparer.Ordinal))}");
             }
             catch (Exception ex)
             {
-                message.RetryCount++;
-                message.Error = $"{ex.GetType().Name} (attempt {message.RetryCount}/{MaxRetries})";
-
-                if (message.RetryCount >= MaxRetries)
-                {
-                    message.ProcessedOnUtc = DateTime.UtcNow;
-                    LogDeadLettered(logger, ex, message.Id, MaxRetries);
-                }
-                else
-                {
-                    LogRetryWarning(logger, ex, message.Id, message.RetryCount, MaxRetries);
-                }
+                RecordFailure(message, ex.GetType().Name, ex);
             }
             finally
             {
@@ -111,6 +134,22 @@ public sealed partial class ProcessOutboxMessagesJob(
         }
 
         await db.SaveChangesAsync(CancellationToken.None);
+    }
+
+    private void RecordFailure(OutboxMessage message, string error, Exception? exception = null)
+    {
+        message.RetryCount++;
+        message.Error = $"{error} (attempt {message.RetryCount}/{MaxRetries})";
+
+        if (message.RetryCount >= MaxRetries)
+        {
+            message.ProcessedOnUtc = DateTime.UtcNow;
+            LogDeadLettered(logger, exception, message.Id, MaxRetries);
+        }
+        else
+        {
+            LogRetryWarning(logger, exception, message.Id, message.RetryCount, MaxRetries);
+        }
     }
 
     private static async Task<List<OutboxMessage>> FetchBatchAsync(IOutboxContext db)
@@ -147,9 +186,15 @@ public sealed partial class ProcessOutboxMessagesJob(
     [LoggerMessage(Level = LogLevel.Error, Message = "Could not deserialize outbox message {Id}")]
     private static partial void LogDeserializationFailed(ILogger logger, Guid id);
 
+    [LoggerMessage(Level = LogLevel.Error, Message = "Outbox message {Id} failed for handler {HandlerKey}")]
+    private static partial void LogHandlerFailure(ILogger logger, Exception ex, Guid id, string handlerKey);
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Duplicate handler keys for outbox message {Id}")]
+    private static partial void LogDuplicateHandlerKeys(ILogger logger, Guid id);
+
     [LoggerMessage(Level = LogLevel.Error, Message = "Outbox message {Id} dead-lettered after {MaxRetries} retries")]
-    private static partial void LogDeadLettered(ILogger logger, Exception ex, Guid id, int maxRetries);
+    private static partial void LogDeadLettered(ILogger logger, Exception? ex, Guid id, int maxRetries);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox message {Id} failed (attempt {Attempt}/{MaxRetries})")]
-    private static partial void LogRetryWarning(ILogger logger, Exception ex, Guid id, int attempt, int maxRetries);
+    private static partial void LogRetryWarning(ILogger logger, Exception? ex, Guid id, int attempt, int maxRetries);
 }

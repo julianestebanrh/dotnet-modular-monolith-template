@@ -44,6 +44,14 @@ The current Identity registration flow is a specific implementation of the Contr
 2. `ProcessOutboxMessagesJob` later dispatches the event to Notifications. Its `IEventHandler<UserRegisteredEvent>` is marked `[InboxHandlerKey("notifications.user-registered.handler")]`, so Inbox deduplication survives handler renames.
 3. The Notifications handler builds the confirmation link and a typed model. `IEmailComposer` renders the module's `.txt.liquid` and `.html.liquid` templates through `ITemplateRenderer`, and `IEmailSender.SendAsync(EmailMessage)` sends one `multipart/alternative` message through the SMTP transport. It remains idempotent because Outbox delivery is at-least-once. See [email templates](../development/email-templates.md).
 
+**Several consumers of one event.** `ProcessOutboxMessagesJob` delivers each message to every registered `IEventHandler<T>`, so any number of modules can react to the same Contracts event; each registers its own handler with a unique `[InboxHandlerKey]`.
+
+- Handlers run in ordinal key order but must not depend on it.
+- Each handler gets its own DI scope. It must persist its own changes (a handler that modifies a `DbContext` calls `SaveChangesAsync` itself); the job only records Outbox bookkeeping and the Inbox mark.
+- If a handler throws, the others still run. The message is retried (up to three passes); a retry skips handlers already recorded in the Inbox, so a failing handler never causes a successful one to run again. After the third failing pass the message is dead-lettered and `outbox_messages.error` records only exception types and counts.
+- Credential fields are redacted only once the message reaches its terminal state.
+- Delivery remains at-least-once: a crash between a handler finishing and its Inbox mark can still re-run that handler, so every handler stays idempotent.
+
 ---
 
 ### Pattern 2 — Sync via Public Interface (for reads only)

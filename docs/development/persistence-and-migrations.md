@@ -51,7 +51,8 @@ Every participating context implements and is registered as `IOutboxContext`; se
 - Stable `[InboxHandlerKey]` values avoid a handler rename replaying old messages. The fallback is the handler `FullName`.
 - A crash after handling but before the inbox insert commits still permits one redelivery; handlers must be idempotent.
 - Credential fields of Contracts events carry `[property: OutboxEncrypted]`. The interceptor (`ConvertDomainEventsToOutboxMessagesInterceptor`) rewrites them as `enc:v1:<ciphertext>` for every Added `OutboxMessage`, including rows created with `OutboxMessage.Create(...)`; the JSON envelope stays valid and the `jsonb` column is unchanged. `ProcessOutboxMessagesJob` decrypts before deserializing, and replaces the fields with `[redacted]` once a message is processed, inbox-skipped or dead-lettered (never while it will still be retried). Values without the `enc:v1:` prefix are read as-is, so messages queued before the change keep working. `Outbox:EncryptSensitiveFields=false` disables only the write-time encryption.
-- `OutboxMessage.Error` holds the exception type and attempt; full exception details are in the logs.
+- `OutboxMessage.Error` holds exception types, the number of failed handlers and the attempt (for example `1 of 2 handlers failed: InvalidOperationException (attempt 1/3)`); full exception details are in the logs.
+- Dispatch fans out to all handlers of an event, each in its own DI scope, with `RetryCount` increasing once per pass and Inbox rows deciding which handlers still need to run. See [module communication](../architecture/module-communication.md).
 - Cleanup removes Outbox rows only; Inbox cleanup is not automated. Add a dedicated job if growth requires it.
 
 ## Data Protection key ring

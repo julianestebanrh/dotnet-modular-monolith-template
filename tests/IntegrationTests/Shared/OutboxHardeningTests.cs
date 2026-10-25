@@ -38,7 +38,9 @@ public sealed class OutboxHardeningTests(IntegrationTestFixture fixture)
             await job.Execute();
             var stored = await db.OutboxMessages.AsNoTracking().SingleAsync(row => row.Id == message.Id);
             stored.RetryCount.Should().Be(attempt);
-            stored.Error.Should().Be($"{(decryptFailure ? "CryptographicException" : "InvalidOperationException")} (attempt {attempt}/3)");
+            stored.Error.Should().Be(decryptFailure
+                ? $"CryptographicException (attempt {attempt}/3)"
+                : $"1 of 1 handlers failed: InvalidOperationException (attempt {attempt}/3)");
             stored.Error.Should().NotContain(@event.Email).And.NotContain(@event.Token);
             if (attempt < 3)
             {
