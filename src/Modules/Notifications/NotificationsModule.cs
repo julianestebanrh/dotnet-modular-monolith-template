@@ -25,6 +25,7 @@ public static class NotificationsModule
         services.AddTemplateModel<WelcomeEmailModel>();
         services.AddTemplateModel<EmailConfirmationModel>();
         services.AddTemplateModel<PasswordResetModel>();
+        services.AddTemplateModel<DocumentDeliveryModel>();
         services.AddSingleton<IEmailComposer, EmailComposer>();
 
         // Register all IEventHandler<T> implementations in this assembly via Scrutor

@@ -11,6 +11,9 @@ internal sealed partial class SmtpSettingsValidator : IValidateOptions<SmtpSetti
     public ValidateOptionsResult Validate(string? name, SmtpSettings options)
     {
         var failures = new List<string>();
+        if (options.AttachmentMaxBytes <= 0)
+            failures.Add("SmtpSettings:AttachmentMaxBytes must be greater than zero.");
+
         foreach (var (key, value) in options.Headers)
         {
             if (!HeaderNamePattern().IsMatch(key))

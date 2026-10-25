@@ -21,9 +21,39 @@ internal sealed class MimeMessageFactory(IOptions<SmtpSettings> options)
             new TextPart("html") { Text = email.HtmlBody }
         };
 
+        if (email.Attachments is { Count: > 0 })
+        {
+            var mixed = new Multipart("mixed") { message.Body };
+            foreach (var attachment in email.Attachments)
+            {
+                var contentType = ContentType.TryParse(attachment.ContentType, out var parsed)
+                    ? parsed
+                    : new ContentType("application", "octet-stream");
+                mixed.Add(new MimePart(contentType)
+                {
+                    Content = new MimeContent(new MemoryStream(attachment.Content, writable: false)),
+                    ContentDisposition = new ContentDisposition(ContentDisposition.Attachment),
+                    ContentTransferEncoding = ContentEncoding.Base64,
+                    FileName = SanitizeFileName(attachment.FileName)
+                });
+            }
+            message.Body = mixed;
+        }
+
         foreach (var (name, value) in _settings.Headers)
             message.Headers.Add(name, value);
 
         return message;
+    }
+
+    private static string SanitizeFileName(string fileName)
+    {
+        var sanitized = new string(fileName.Where(c => c is not '/' and not '\\' && !char.IsControl(c)).ToArray())
+            .TrimStart('.');
+
+        if (sanitized.Length == 0)
+            return "attachment";
+
+        return sanitized.Length > 100 ? sanitized[..100] : sanitized;
     }
 }

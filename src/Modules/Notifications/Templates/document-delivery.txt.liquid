@@ -1,0 +1,10 @@
+Hello {{ Model.RecipientName }},
+
+{{ Model.Message }}
+
+{% if Model.Attached %}Your documents are attached.{% else %}Download your documents using the link below.{% endif %}
+{% for fileName in Model.FileNames %}
+- {{ fileName }}{% endfor %}
+
+Open your documents (login required):
+{{ Model.DownloadUrl }}
