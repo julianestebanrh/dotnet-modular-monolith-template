@@ -19,6 +19,7 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 | Guide | Purpose |
 |---|---|
 | [Overview](architecture/overview.md) | Module and shared-layer responsibilities, data flow, database layout, and technology stack. |
+| [Architecture diagrams](architecture/diagrams/README.md) | Interactive, code-backed maps with versioned JSON sources and local HTML rendering instructions. |
 | [Module communication](architecture/module-communication.md) | The only permitted synchronous and asynchronous cross-module interaction patterns. |
 | [Outbox vs Hangfire](architecture/outbox-vs-hangfire.md) | Choosing transactional events, scheduled jobs, or both. |
 | [Misuse guide](architecture/misuse-guide.md) | Forbidden shortcuts, why they fail, and the tests that prevent them. |

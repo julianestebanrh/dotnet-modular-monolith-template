@@ -74,7 +74,10 @@
             "tests/UnitTests/Pdf/**",
             "tests/IntegrationTests/Pdf/**",
             "docs/development/files-and-pdf.md",
-            "docs/decisions/0004-files-module-and-pdf-generation.md"
+            "docs/decisions/0004-files-module-and-pdf-generation.md",
+            "docs/architecture/diagrams/files-pdf-generation.sequence.json",
+            "docs/architecture/diagrams/files-pdf-access.sequence.json",
+            "docs/architecture/diagrams/file-record-lifecycle.lifecycle.json"
           ]
         },
         {

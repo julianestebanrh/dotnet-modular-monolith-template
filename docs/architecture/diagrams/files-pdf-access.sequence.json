@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Optional PDF failure and owner-authorized download",
+    "locale": "en",
+    "output": "artifacts/diagrams/files-pdf-access.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1085,
+      590
+    ],
+    "column_fit": "spread",
+    "repository": {
+      "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git",
+      "revision": "67a37433eb5b72d3f585dbbfec898f0ab655eefe"
+    }
+  },
+  "participants": [
+    {
+      "id": "owner",
+      "type": "backend",
+      "label": "Owner module",
+      "sublabel": "extension contract",
+      "sources": [
+        {
+          "path": "src/Shared/Contracts/Events/FileGenerationRequestedEvent.cs"
+        },
+        {
+          "path": "src/Shared/Application/Ports/IFileAccess.cs"
+        },
+        {
+          "path": "src/Shared/Contracts/Events/FileReadyEvent.cs"
+        }
+      ]
+    },
+    {
+      "id": "outbox",
+      "type": "messagebus",
+      "label": "Outbox",
+      "sublabel": "owner / Files rows",
+      "sources": [
+        {
+          "path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs"
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+        },
+        {
+          "path": "src/Shared/Contracts/Events/FileGenerationFailedEvent.cs"
+        }
+      ]
+    },
+    {
+      "id": "job",
+      "type": "backend",
+      "label": "PDF job",
+      "sublabel": "GenerateFileJob",
+      "sources": [
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerationFailure.cs"
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Files DB",
+      "sublabel": "records + Outbox",
+      "sources": [
+        {
+          "path": "src/Modules/Files/Infrastructure/Persistence/Configurations/FileRecordConfiguration.cs"
+        },
+        {
+          "path": "src/Modules/Files/Domain/FileRecord.cs"
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+        }
+      ]
+    },
+    {
+      "id": "access",
+      "type": "backend",
+      "label": "IFileAccess",
+      "sublabel": "read-only port",
+      "sources": [
+        {
+          "path": "src/Shared/Application/Ports/IFileAccess.cs"
+        },
+        {
+          "path": "src/Modules/Files/Infrastructure/FileAccessService.cs"
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "type": "cloud",
+      "label": "IFileStorage",
+      "sublabel": "Local / S3",
+      "sources": [
+        {
+          "path": "src/Shared/Infrastructure/Extensions/FileStorageServiceExtensions.cs"
+        },
+        {
+          "path": "src/Shared/Infrastructure/Storage/LocalFileStorage.cs"
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 145,
+      "to": 296,
+      "label": "Alternative: generation failure"
+    },
+    {
+      "from": 292,
+      "to": 480,
+      "label": "Owner-authorized read path / no public Files endpoint"
+    }
+  ],
+  "messages": [
+    {
+      "id": "failure",
+      "from": "job",
+      "to": "db",
+      "y": 190,
+      "label": "On failure: MarkFailed + save",
+      "variant": "security",
+      "note": "Transient"
+    },
+    {
+      "id": "failure-event",
+      "from": "outbox",
+      "to": "owner",
+      "y": 256,
+      "label": "Terminal FileGenerationFailedEvent",
+      "variant": "dashed",
+      "note": "Owner handler persists its own idempotent business updates"
+    },
+    {
+      "id": "download",
+      "from": "owner",
+      "to": "access",
+      "y": 322,
+      "label": "After authorizing caller: read",
+      "variant": "security",
+      "note": "IFileAccess checks ownerModule, Ready status and configured provider"
+    },
+    {
+      "id": "open",
+      "from": "access",
+      "to": "storage",
+      "y": 388,
+      "label": "Stream / URL"
+    },
+    {
+      "id": "download-result",
+      "from": "access",
+      "to": "owner",
+      "y": 440,
+      "label": "Stream or temporary bearer URL",
+      "variant": "return",
+      "note": "Local URL result is null"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Retry and recovery boundaries",
+      "items": [
+        "GenerateFileJob permits Hangfire AutomaticRetry(Attempts = 3), but GenerationFailure treats RetryCount >= 2 as terminal: initial execution plus retries 1 and 2 for classified generation failures.",
+        "Lease expiry enables a future invocation to reclaim; it does not schedule recovery. Fresh Processing and valid Ready records are skipped.",
+        "Permanent failure returns without retry; transient non-final failure saves Failed and throws only a safe public message. Completion/failure events are transactional with Files metadata, not with object storage."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Step details",
+      "items": [
+        "On failure: MarkFailed + save: Transient: release claim to Failed and throw safe retry exception, no event. Permanent or RetryCount >= 2: persist FileGenerationFailedEvent with whitelisted reason.",
+        "Terminal FileGenerationFailedEvent: Owner handler persists its own idempotent business updates. Shutdown cancellation instead leaves Processing for lease reclaim; no failure event.",
+        "After authorizing caller: read: IFileAccess checks ownerModule, Ready status and configured provider. Owner authorization is mandatory and is not replaced by ownerModule matching.",
+        "Stream or temporary bearer URL: Local URL result is null: owner streams via OpenReadAsync. Never log bearer URLs, HTML, model values or raw exception text."
+      ]
+    }
+  ]
+}
