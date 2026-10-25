@@ -13,7 +13,7 @@
     "column_fit": "spread",
     "repository": {
       "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git",
-      "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3"
+      "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4"
     }
   },
   "participants": [
@@ -30,7 +30,9 @@
           "path": "src/Shared/Application/Ports/IFileAccess.cs"
         },
         {
-          "path": "src/Shared/Contracts/Events/FileReadyEvent.cs"
+          "path": "src/Shared/Infrastructure/Outbox/OutboxContextExtensions.cs",
+          "line": 3,
+          "end_line": 12
         }
       ]
     },
@@ -69,10 +71,30 @@
       "sublabel": "GenerateFileJob",
       "sources": [
         {
-          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 27,
+          "end_line": 193
         },
         {
           "path": "src/Modules/Files/Jobs/GenerationFailure.cs"
+        }
+      ]
+    },
+    {
+      "id": "scheduler",
+      "type": "messagebus",
+      "label": "Hangfire",
+      "sublabel": "delayed recovery",
+      "sources": [
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 83,
+          "end_line": 91
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 168,
+          "end_line": 176
         }
       ]
     },
@@ -83,7 +105,9 @@
       "sublabel": "records + Outbox",
       "sources": [
         {
-          "path": "src/Modules/Files/Infrastructure/Persistence/Configurations/FileRecordConfiguration.cs"
+          "path": "src/Modules/Files/Infrastructure/Persistence/Configurations/FileRecordConfiguration.cs",
+          "line": 12,
+          "end_line": 35
         },
         {
           "path": "src/Modules/Files/Domain/FileRecord.cs"
@@ -145,13 +169,13 @@
   "segments": [
     {
       "from": 140,
-      "to": 327,
+      "to": 307,
       "label": "Enabled only with --include-pdf / request and enqueue"
     },
     {
-      "from": 323,
-      "to": 570,
-      "label": "Generate: persisted claim before heavy work"
+      "from": 309,
+      "to": 584,
+      "label": "Generate or defer: claim before I/O"
     }
   ],
   "messages": [
@@ -167,21 +191,21 @@
       "id": "dispatch-request",
       "from": "outbox",
       "to": "handler",
-      "y": 225,
+      "y": 219,
       "label": "Inbox-guarded HandleAsync"
     },
     {
       "id": "pending",
       "from": "handler",
       "to": "db",
-      "y": 265,
+      "y": 253,
       "label": "Create / reuse Pending record"
     },
     {
       "id": "enqueue",
       "from": "handler",
       "to": "job",
-      "y": 305,
+      "y": 287,
       "label": "Enqueue only file id",
       "variant": "dashed"
     },
@@ -189,43 +213,59 @@
       "id": "claim",
       "from": "job",
       "to": "db",
-      "y": 345,
-      "label": "Claim Processing + SaveChanges"
+      "y": 321,
+      "label": "Claim Processing; save with xmin"
+    },
+    {
+      "id": "live-claim-recovery",
+      "from": "job",
+      "to": "scheduler",
+      "y": 355,
+      "label": "If claim live: schedule at expiry + 5s",
+      "variant": "dashed"
     },
     {
       "id": "model-lookup",
       "from": "job",
       "to": "model",
-      "y": 385,
-      "label": "GetModelAsync(references) → typed model or ErrorOr error"
+      "y": 389,
+      "label": "Claim won: GetModelAsync(references)"
     },
     {
       "id": "render-html",
       "from": "job",
       "to": "render",
-      "y": 425,
+      "y": 423,
       "label": "Fluid HTML → Gotenberg PDF"
     },
     {
       "id": "store",
       "from": "job",
       "to": "storage",
-      "y": 465,
-      "label": "Save PDF by opaque key"
+      "y": 457,
+      "label": "Save PDF under new attempt key"
     },
     {
       "id": "ready",
       "from": "job",
       "to": "db",
-      "y": 505,
-      "label": "MarkReady + FileReadyEvent"
+      "y": 491,
+      "label": "Publish Ready + Enqueue(FileReadyEvent)"
+    },
+    {
+      "id": "delete-unpublished-upload",
+      "from": "job",
+      "to": "storage",
+      "y": 525,
+      "label": "If completion fails: delete own upload",
+      "variant": "security"
     },
     {
       "id": "ready-event",
       "from": "outbox",
       "to": "owner",
-      "y": 545,
-      "label": "Deliver FileReadyEvent",
+      "y": 559,
+      "label": "On commit: deliver FileReadyEvent",
       "variant": "dashed"
     }
   ],
@@ -242,14 +282,16 @@
       "dot": "amber",
       "title": "Step details",
       "items": [
-        "FileGenerationRequestedEvent: Required owner integration: same transaction as its business change; opaque owner/template references and a stable idempotency key, never model or HTML.",
+        "FileGenerationRequestedEvent: Required owner integration: ownerDb.Enqueue(event, utcNow), then save in the business transaction; opaque owner/template references and a stable idempotency key, never model or HTML. Handlers stage Contracts events through Enqueue, not direct OutboxMessage access.",
         "Create / reuse Pending record: Unique (OwnerModule, IdempotencyKey); concurrent insert reloads winner. Persist TemplateKey, defer version until successful generation.",
         "Enqueue only file id: Pending or Failed only. Duplicate enqueues are safe through persisted claims; no heavy rendering in Outbox dispatch.",
-        "Claim Processing + SaveChanges: xmin arbitrates concurrent claims. Reclaim Processing only at lease expiry; active leases skip. Missing record skips. If the record is already Ready, the job first probes the current provider and reuses the object (no render, no event).",
+        "Claim Processing; save with xmin: competing claims are rejected before model lookup, rendering or storage. Missing records skip. Ready objects on the current provider are reused without rendering or another event.",
+        "Live-claim alternative: an early retry or duplicate execution schedules one recovery run for UpdatedAt + lease + five seconds, then returns without model/render/storage I/O or a state change. At or after expiry a later invocation can reclaim Processing. There is no periodic recovery sweep; scheduling is per execution that finds a live claim, not globally deduplicated.",
         "GetModelAsync(references) → typed model or ErrorOr error: Resolve owner IPdfTemplate and IPdfModelProvider<TModel>. Provider must authorize/scope idempotent read-only lookup; model type and template version are checked.",
         "Fluid HTML → Gotenberg PDF: Upload index.html and assets to Chromium conversion; no remote fetch or JavaScript. Internal renderer owns deadline and bounds PDF bytes.",
-        "Save PDF by opaque key: Hash bytes with SHA-256; files/{fileId:N}.pdf. Storage sees bytes, never owner authorization policy.",
-        "MarkReady + FileReadyEvent: Record successful template version, metadata and event together in Files SaveChangesAsync; completion uses xmin, losing claim does not overwrite winner.",
+        "Save PDF under new attempt key: hash bytes with SHA-256; files/{fileId:N}/{attempt:N}.pdf, where attempt is a new Guid. Each attempt uses an immutable key, so a late writer cannot overwrite the winning PDF. Storage sees bytes, never owner authorization policy.",
+        "Publish Ready + Enqueue(FileReadyEvent): record successful template version and attempt key, stage the Contracts event with db.Enqueue(event, utcNow), and commit together in Files SaveChangesAsync. xmin rejects a losing completion; only the winner's key becomes Ready metadata.",
+        "Completion-failure alternative: after a successful upload, any failed publication (lost xmin race, database failure or shutdown) triggers best-effort DeleteAsync of that attempt's key with CancellationToken.None, then rethrows. Cleanup errors are swallowed; the winning object is untouched. Object storage and Files metadata do not share a transaction.",
         "GetModelAsync: Files resolves the owner's IPdfTemplate and IPdfModelProvider<TModel> by template key; the owner authorizes and scopes inside its provider."
       ]
     }

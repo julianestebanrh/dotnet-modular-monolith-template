@@ -74,7 +74,8 @@
             "tests/IntegrationTests/Certificates/**",
             "tests/ArchitectureTests/CertificatesModuleTests.cs",
             "docs/development/samples-certificates.md",
-            "docs/decisions/0005-samples-certificates.md"
+            "docs/decisions/0005-samples-certificates.md",
+            "docs/architecture/diagrams/certificates-end-to-end.sequence.json"
           ]
         },
         {

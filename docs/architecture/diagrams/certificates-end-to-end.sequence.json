@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Certificates: request, generate, email and download",
+    "locale": "en",
+    "output": "artifacts/diagrams/certificates-end-to-end.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "participants": [
+    { "id": "owner", "type": "external", "label": "Owner", "sublabel": "HTTP caller / inbox", "sources": [{ "path": "src/Modules/Certificates/Features/CreateCertificate/CreateCertificateEndpoint.cs" }, { "path": "src/Modules/Certificates/Features/DownloadCertificate/DownloadCertificateEndpoint.cs" }, { "path": "docs/development/samples-certificates.md" }] },
+    { "id": "certificates", "type": "backend", "label": "Certificates", "sublabel": "owner state / Outbox", "sources": [{ "path": "src/Modules/Certificates/Features/CreateCertificate/CreateCertificateCommandHandler.cs" }, { "path": "src/Modules/Certificates/EventHandlers/FileReadyEventHandler.cs" }, { "path": "src/Modules/Certificates/Features/DownloadCertificate/DownloadCertificateQueryHandler.cs" }] },
+    { "id": "delivery", "type": "messagebus", "label": "Outbox / Inbox", "sublabel": "dispatcher / 10 s", "sources": [{ "path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs" }, { "path": "src/Shared/Infrastructure/Outbox/OutboxContextExtensions.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }] },
+    { "id": "files", "type": "backend", "label": "Files", "sublabel": "handler / job", "sources": [{ "path": "src/Modules/Files/EventHandlers/FileGenerationRequestedEventHandler.cs" }, { "path": "src/Modules/Files/Jobs/GenerateFileJob.cs" }, { "path": "src/Modules/Files/Infrastructure/FileAccessService.cs" }] },
+    { "id": "model", "type": "backend", "label": "Owner provider", "sublabel": "Shared PDF ports", "sources": [{ "path": "src/Modules/Certificates/Pdf/CertificatePdfModelProvider.cs" }, { "path": "src/Modules/Certificates/Infrastructure/Persistence/CertificatesModuleDbContext.cs" }, { "path": "src/Modules/Certificates/Infrastructure/Persistence/Configurations/CertificateConfiguration.cs" }] },
+    { "id": "renderer", "type": "cloud", "label": "Gotenberg", "sublabel": "internal renderer", "sources": [{ "path": "src/Shared/Infrastructure/Pdf/GotenbergPdfRenderer.cs" }, { "path": "src/AppHost/Program.cs" }] },
+    { "id": "storage", "type": "database", "label": "Byte storage", "sublabel": "IFileStorage adapter", "sources": [{ "path": "src/Shared/Infrastructure/Extensions/FileStorageServiceExtensions.cs" }, { "path": "src/Modules/Files/Jobs/GenerateFileJob.cs" }, { "path": "src/Modules/Files/Infrastructure/FileAccessService.cs" }] },
+    { "id": "notifications", "type": "backend", "label": "Notifications", "sublabel": "compose / SMTP", "sources": [{ "path": "src/Modules/Notifications/EventHandlers/DocumentEmailRequestedEventHandler.cs" }, { "path": "src/Modules/Notifications/Infrastructure/SmtpSettings.cs" }, { "path": "src/Modules/Notifications/Infrastructure/SmtpMimeMessageTransport.cs" }] }
+  ],
+  "segments": [
+    { "from": 145, "to": 440, "label": "1. Authenticated request: owner state and generation event commit together" },
+    { "from": 470, "to": 1300, "label": "2. Async generation: persisted claim precedes model lookup, render and store" },
+    { "from": 1330, "to": 2050, "label": "3. Completion: owner transaction, then Notifications delivery" },
+    { "from": 2080, "to": 2510, "label": "4. Separate authenticated download: email possession grants no access" }
+  ],
+  "messages": [
+    { "id": "post", "from": "owner", "to": "certificates", "y": 180, "label": "POST /api/v1/certificates", "variant": "security" },
+    { "id": "request-commit", "from": "certificates", "to": "delivery", "y": 250, "label": "FileGenerationRequestedEvent", "variant": "dashed", "note": "Save Requested certificate + Enqueue(event, utcNow) in one transaction; identity and email come from ICurrentUser." },
+    { "id": "created", "from": "certificates", "to": "owner", "y": 400, "label": "201 Created + certificateId", "variant": "return" },
+    { "id": "request-dispatch", "from": "delivery", "to": "files", "y": 510, "label": "Dispatch generation request", "variant": "dashed", "note": "Inbox miss: persist/reuse Pending record; enqueue only file id in Hangfire. Heavy work runs after dispatch." },
+    { "id": "lookup", "from": "files", "to": "model", "y": 660, "label": "IPdfModelProvider.GetModelAsync", "note": "Job first saves Processing claim using xmin. Live claim: schedule one recovery run for lease expiry + 5 seconds." },
+    { "id": "snapshot", "from": "model", "to": "files", "y": 810, "label": "Immutable creation snapshot", "variant": "return", "note": "Validate type, id and certificate:{id}; bypass only UserIsolation for background lookup." },
+    { "id": "render", "from": "files", "to": "renderer", "y": 940, "label": "Render owner template HTML", "note": "Shared ITemplateRenderer + IPdfRenderer; upload HTML/assets to forms/chromium/convert/html. No module assembly reference." },
+    { "id": "pdf", "from": "renderer", "to": "files", "y": 1080, "label": "Validated PDF stream", "variant": "return" },
+    { "id": "store", "from": "files", "to": "storage", "y": 1140, "label": "Save immutable attempt object", "note": "files/{fileId:N}/{attempt:N}.pdf; SHA-256 and size recorded. Losing/uncommitted completion deletes its upload best effort." },
+    { "id": "ready-commit", "from": "files", "to": "delivery", "y": 1270, "label": "Ready + Enqueue(FileReadyEvent)", "variant": "dashed" },
+    { "id": "ready-dispatch", "from": "delivery", "to": "certificates", "y": 1370, "label": "Dispatch FileReadyEvent", "variant": "dashed", "note": "Accept own module/type + Requested only; IgnoreQueryFilters([\"UserIsolation\"]). Mark Ready with file id." },
+    { "id": "email-commit", "from": "certificates", "to": "delivery", "y": 1510, "label": "DocumentEmailRequestedEvent", "variant": "dashed", "note": "Enqueue + Ready commit atomically under Certificate xmin. Losing writer commits nothing; duplicate/foreign completion is a no-op." },
+    { "id": "email-dispatch", "from": "delivery", "to": "notifications", "y": 1650, "label": "Dispatch document email", "variant": "dashed" },
+    { "id": "attachment-metadata", "from": "notifications", "to": "files", "y": 1720, "label": "IFileAccess: Ready metadata" },
+    { "id": "attachment-read", "from": "notifications", "to": "files", "y": 1780, "label": "If within limit: OpenReadAsync" },
+    { "id": "attachment-storage", "from": "files", "to": "storage", "y": 1840, "label": "Read published object" },
+    { "id": "attachment-bytes", "from": "files", "to": "notifications", "y": 1900, "label": "Stream or safe read error", "variant": "return" },
+    { "id": "smtp", "from": "notifications", "to": "owner", "y": 1970, "label": "SMTP: attachment + link OR link only", "variant": "dashed" },
+    { "id": "download", "from": "owner", "to": "certificates", "y": 2120, "label": "GET /api/v1/certificates/{id}/download", "variant": "security" },
+    { "id": "authorize-read", "from": "certificates", "to": "files", "y": 2190, "label": "IFileAccess.OpenReadAsync", "variant": "security", "note": "Caller must own certificate and state must be Ready BEFORE read port access; ownerModule = certificates." },
+    { "id": "download-storage", "from": "files", "to": "storage", "y": 2330, "label": "Read Ready published object" },
+    { "id": "download-stream", "from": "files", "to": "certificates", "y": 2390, "label": "PDF stream", "variant": "return" },
+    { "id": "download-response", "from": "certificates", "to": "owner", "y": 2460, "label": "200 application/pdf; certificate.pdf", "variant": "return" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Reading the trace", "items": ["Optional sample: --include-pdf true AND --include-sample true. ExampleModule is independent. Timeline shows causal order, not elapsed time; download may precede email arrival.", "Outbox / Inbox combines module-owned event rows and the shared dispatcher for readability. Files combines the request handler, later Hangfire execution and read-only IFileAccess adapter.", "Request event carries owner/type/id, template certificate and stable certificate:{id}, never model/HTML. Email event carries file references and owner URL, never bytes, keys or storage URLs."] },
+    { "dot": "amber", "title": "Dispatch and concurrency", "items": ["Every 10 seconds, one UPDATE ... FOR UPDATE SKIP LOCKED ... RETURNING claims up to 20 rows per IOutboxContext with a five-minute locked_until_utc lease; FIFO within each claimed batch.", "Lease is cleared at pass end; if the processor dies it expires. Each handler gets its own scope; Inbox marks after success. A failing pass increments RetryCount once; the third failing pass dead-letters the message.", "Certificates' xmin makes concurrent completions mutually exclusive. This is not exactly-once SMTP: a crash after send but before Inbox marking can redeliver email."] },
+    { "dot": "emerald", "title": "Attachment policy and owner access", "items": ["Ready + readable + matching declared/actual size + combined bytes <= SmtpSettings:AttachmentMaxBytes: attach certificate.pdf AND include owner link. Default limit is 5,242,880 bytes; equality is allowed.", "Missing/not Ready/oversized/unreadable/truncated files or absent IFileAccess: discard all attachments and send link only. Reads are independently bounded; the link requires login as the owner. Empty SMTP Host skips sending.", "Download: anonymous 401; unknown/foreign certificate 404; Requested/Failed 409; read failure generic 500. IFileAccess checks module ownership, Ready state and matching configured storage provider; no public Files download route."] },
+    { "dot": "slate", "title": "Scope and deliberate omissions", "items": ["Happy path plus attachment and claim conditions. Status polling, FileGenerationFailedEvent branches and full generation retry taxonomy are omitted; a 201 response does not mean PDF or email is ready.", "Ready objects are reused when still present in the configured provider; no new completion event for valid reuse. There is no periodic Files recovery sweep. Local and S3-compatible byte stores are alternatives, not simultaneous writes.", "Owner URL uses AppSettings:BaseUrl plus the authenticated download route; it is not a signed bearer download. No rendered content, recipient details or storage credentials are shown."] }
+  ]
+}

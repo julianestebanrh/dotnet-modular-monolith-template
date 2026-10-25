@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Deployment topology: local orchestration and production gates",
+    "locale": "en",
+    "output": "artifacts/diagrams/deployment-topology.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "components": [
+    { "id": "clients", "type": "external", "label": "HTTP clients", "sublabel": "Production: HTTPS", "pos": [40, 40], "size": [210, 72], "sources": [{ "path": "src/Api/Program.cs" }, { "path": "src/Api/Extensions/ForwardedHeadersExtensions.cs" }] },
+    { "id": "proxy", "type": "security", "label": "Trusted reverse proxy", "sublabel": "Production requirement", "tag": "provision separately", "pos": [430, 40], "size": [260, 86], "sources": [{ "path": "src/Api/Extensions/ForwardedHeadersExtensions.cs" }, { "path": "docs/api-and-platform-operations.md" }, { "path": "src/Modules/Identity/Infrastructure/Auth/AppSettingsSchemeValidator.cs" }] },
+    { "id": "aspire", "type": "backend", "label": "Aspire AppHost", "sublabel": "local project orchestration", "tag": "alternative to Compose", "pos": [920, 40], "size": [240, 86], "sources": [{ "path": "src/AppHost/Program.cs" }, { "path": "docker-compose.yml" }, { "path": "docker-compose.full.yml" }] },
+    { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": "appdb / Hangfire storage", "tag": "all three run modes", "pos": [40, 280], "size": [230, 86], "sources": [{ "path": "src/Api/Program.cs" }, { "path": "docker-compose.yml" }, { "path": "docker-compose.full.yml" }] },
+    { "id": "api", "type": "backend", "label": "ASP.NET Core API", "sublabel": "Docker: appuser / :8080", "tag": "modules + Hangfire server", "pos": [430, 280], "size": [260, 86], "sources": [{ "path": "Dockerfile" }, { "path": "src/Api/Program.cs" }, { "path": "src/Api/Extensions/HealthCheckExtensions.cs" }] },
+    { "id": "gotenberg", "type": "cloud", "label": "Gotenberg", "sublabel": "internal HTTP renderer", "tag": "--include-pdf only", "pos": [920, 280], "size": [240, 86], "sources": [{ "path": "src/AppHost/Program.cs" }, { "path": "docker-compose.yml" }, { "path": "src/Shared/Infrastructure/Pdf/GotenbergPdfRenderer.cs" }] },
+    { "id": "redis", "type": "database", "label": "Redis", "sublabel": "distributed cache", "tag": "all three run modes", "pos": [40, 520], "size": [230, 86], "sources": [{ "path": "src/Shared/Infrastructure/Extensions/CacheServiceExtensions.cs" }, { "path": "src/AppHost/Program.cs" }, { "path": "docker-compose.full.yml" }] },
+    { "id": "mailpit", "type": "external", "label": "Mailpit", "sublabel": "SMTP :1025 / inbox :8025", "tag": "development only", "pos": [430, 520], "size": [260, 86], "sources": [{ "path": "src/AppHost/Program.cs" }, { "path": "docker-compose.yml" }, { "path": "src/Modules/Notifications/Infrastructure/SmtpMimeMessageTransport.cs" }] },
+    { "id": "seaweed", "type": "cloud", "label": "SeaweedFS", "sublabel": "S3-compatible API :8333", "tag": "opt-in development storage", "pos": [920, 520], "size": [240, 86], "sources": [{ "path": "src/Modules/Files/FilesModule.cs" }, { "path": "docker-compose.yml" }, { "path": "src/Shared/Infrastructure/Extensions/FileStorageServiceExtensions.cs" }] }
+  ],
+  "connections": [
+    { "id": "https", "from": "clients", "to": "proxy", "label": "HTTPS", "variant": "security" },
+    { "id": "forward", "from": "proxy", "to": "api", "label": "trusted single hop", "variant": "security" },
+    { "id": "launch", "from": "aspire", "to": "api", "label": "local: launch + config" },
+    { "id": "sql", "from": "api", "to": "postgres", "label": "SQL / job storage" },
+    { "id": "cache", "from": "api", "to": "redis", "label": "Redis cache" },
+    { "id": "mail", "from": "api", "to": "mailpit", "label": "local: SMTP" },
+    { "id": "render", "from": "api", "to": "gotenberg", "label": "PDF: HTTP render" },
+    { "id": "objects", "from": "api", "to": "seaweed", "label": "if S3Compatible" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Three alternatives, not one shipped production stack", "items": ["Aspire AppHost: launches API project; provisions Postgres/appdb, Redis, Mailpit, SeaweedFS and optional Gotenberg. Supplies database/cache references, SMTP endpoint and PDF URL; API waits for DB/cache/mail and optional renderer. PgAdmin and RedisCommander are local helpers.", "docker-compose.yml: infrastructure only; run API locally with the Docker launch profile. Publishes Postgres :5432, Redis :6379, Mailpit :1025/:8025 and SeaweedFS :8333; optional Gotenberg binds only 127.0.0.1:3000. Includes PgAdmin :5050 and RedisCommander :8081.", "docker-compose.full.yml: containers for API + Postgres + Redis ONLY. Builds root Dockerfile, maps host :5000 to API :8080, sets Production and waits for healthy DB/cache. No Mailpit, SeaweedFS, Gotenberg or reverse proxy is supplied. The topology overlays alternatives; not every arrow is active in every mode."] },
+    { "dot": "rose", "title": "Production is fail-closed, not plug-and-play", "items": ["Provision the reverse proxy separately and configure ForwardedHeaders:KnownProxies or ForwardedHeaders:KnownNetworks. Production refuses startup without a valid trusted source. X-Forwarded-For and X-Forwarded-Proto accept one hop (ForwardLimit = 1), before rate limiting and request logging.", "Full Compose supplies neither that allowlist nor a proxy. Its JWT secret is required externally; configure a Production HTTPS AppSettings:BaseUrl and real SMTP separately. Do not treat its example database settings as production hardening.", "The Dockerfile uses .NET 10 SDK restore/publish and ASP.NET runtime stages, runs as appuser UID/GID 1001, exposes HTTP :8080 and starts ModularMonolith.Api.dll. Aspire runs a project, not this Docker image."] },
+    { "dot": "emerald", "title": "Persistence, health and background execution", "items": ["API hosts Hangfire server and uses the same appdb PostgreSQL connection for durable job storage. /hangfire exists in every environment and is Admin-only. No separate worker container is declared.", "/health/live: self only, no dependency probes. /health/ready: PostgreSQL failure is Unhealthy (503); Redis or Hangfire failure is Degraded (200). Inspect dependency status, not just HTTP success.", "AppHost and infrastructure Compose persist Postgres, Redis and SeaweedFS data; full Compose persists Postgres and Redis. Local Mailpit is a catcher, never a production mail relay."] },
+    { "dot": "amber", "title": "Optional Files dependencies and scope", "items": ["Files requires Storage:Provider and Pdf:Gotenberg:BaseUrl at startup. SeaweedFS being started does NOT select S3Compatible: configure that provider explicitly, or use Local storage. Absent Storage:Provider registers no shared storage adapter.", "Full Compose omits renderer and Files storage settings; provision them separately before enabling PDFs. Gotenberg is internal only, with Chromium public/private network access and JavaScript disabled; HTML/assets are uploaded, not fetched.", "This is repository topology and configuration, not a validated live deployment. Cloud placement, TLS termination implementation, external SMTP, secret stores, HA/replicas, CI/CD and telemetry collectors are deliberately omitted rather than invented."] }
+  ]
+}

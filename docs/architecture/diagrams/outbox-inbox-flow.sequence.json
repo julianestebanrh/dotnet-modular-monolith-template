@@ -2,34 +2,36 @@
   "schema_version": 1,
   "diagram_type": "sequence",
   "meta": {
-    "title": "Registration → Outbox / Inbox → email",
+    "title": "Registration → leased Outbox / Inbox → email",
     "locale": "en",
     "output": "artifacts/diagrams/outbox-inbox-flow.html",
     "quality_profile": "showcase",
-    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3" }
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
   },
   "participants": [
     { "id": "client", "type": "external", "label": "Client", "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterEndpoint.cs" }] },
-    { "id": "register", "type": "security", "label": "Register handler", "sublabel": "Identity", "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterEndpoint.cs" }, { "path": "src/Modules/Identity/Features/Register/RegisterCommandHandler.cs" }] },
-    { "id": "identity-db", "type": "database", "label": "Identity DB", "sublabel": "users + Outbox", "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/IdentityModuleDbContext.cs" }, { "path": "src/Shared/Infrastructure/Outbox/ConvertDomainEventsToOutboxMessagesInterceptor.cs" }, { "path": "src/Modules/Identity/Features/Register/RegisterCommandHandler.cs" }] },
-    { "id": "worker", "type": "messagebus", "label": "Outbox job", "sublabel": "Hangfire / 10 s", "sources": [{ "path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }, { "path": "src/Shared/Infrastructure/Outbox/OutboxPayloadProtector.cs" }] },
-    { "id": "inbox", "type": "database", "label": "Shared Inbox", "sublabel": "handler_type = key", "sources": [{ "path": "src/Shared/Infrastructure/Inbox/InboxService.cs" }] },
+    { "id": "register", "type": "security", "label": "Register", "sublabel": "Identity", "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterEndpoint.cs" }, { "path": "src/Modules/Identity/Features/Register/RegisterCommandHandler.cs" }, { "path": "src/Shared/Infrastructure/Outbox/OutboxContextExtensions.cs" }] },
+    { "id": "identity-db", "type": "database", "label": "Identity DB", "sublabel": "users + Outbox", "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/IdentityModuleDbContext.cs" }, { "path": "src/Shared/Infrastructure/Outbox/ConvertDomainEventsToOutboxMessagesInterceptor.cs" }, { "path": "src/Shared/Infrastructure/Outbox/OutboxPayloadProtector.cs" }] },
+    { "id": "worker", "type": "messagebus", "label": "Outbox jobs", "sublabel": "10 s / weekly", "sources": [{ "path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs" }, { "path": "src/Shared/Infrastructure/Outbox/CleanupOutboxMessagesJob.cs" }, { "path": "src/Shared/Infrastructure/Inbox/CleanupInboxMessagesJob.cs" }] },
+    { "id": "inbox", "type": "database", "label": "Shared Inbox", "sublabel": "handler_type = key", "sources": [{ "path": "src/Shared/Infrastructure/Inbox/InboxService.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }] },
     { "id": "notifications", "type": "backend", "label": "Notifications", "sublabel": "event handlers", "sources": [{ "path": "src/Modules/Notifications/EventHandlers/UserRegisteredEventHandler.cs" }, { "path": "src/Modules/Notifications/EventHandlers/EmailConfirmationRequestedEventHandler.cs" }, { "path": "src/Modules/Notifications/NotificationsModule.cs" }] },
-    { "id": "compose", "type": "backend", "label": "Compose / MIME", "sublabel": "IEmailComposer", "sources": [{ "path": "src/Modules/Notifications/Infrastructure/EmailComposer.cs" }, { "path": "src/Shared/Infrastructure/Templating/FluidTemplateRenderer.cs" }, { "path": "src/Modules/Notifications/Infrastructure/MimeEmailSender.cs" }] },
+    { "id": "compose", "type": "backend", "label": "Compose/MIME", "sublabel": "IEmailComposer", "sources": [{ "path": "src/Modules/Notifications/Infrastructure/EmailComposer.cs" }, { "path": "src/Shared/Infrastructure/Templating/FluidTemplateRenderer.cs" }, { "path": "src/Modules/Notifications/Infrastructure/MimeEmailSender.cs" }] },
     { "id": "smtp", "type": "external", "label": "SMTP", "sublabel": "Mailpit in dev", "sources": [{ "path": "src/Modules/Notifications/Infrastructure/SmtpMimeMessageTransport.cs" }, { "path": "src/AppHost/Program.cs" }] }
   ],
   "segments": [
-    { "from": 145, "to": 575, "label": "Request: observed save order" },
-    { "from": 600, "to": 1440, "label": "Recurring delivery: repeat for each message and each registered handler" },
-    { "from": 1470, "to": 1860, "label": "Alternative: any handler failure during this pass" }
+    { "from": 145, "to": 575, "label": "Request: one handler transaction" },
+    { "from": 600, "to": 1460, "label": "Recurring delivery: repeat for each message and each registered handler" },
+    { "from": 1480, "to": 1740, "label": "Alternative: any handler failure during this pass" },
+    { "from": 1770, "to": 2030, "label": "End of pass: terminal bookkeeping and lease release" },
+    { "from": 2060, "to": 2340, "label": "Independent weekly retention jobs" }
   ],
   "messages": [
     { "id": "register-request", "from": "client", "to": "register", "y": 180, "label": "POST /api/v1/auth/register", "variant": "emphasis" },
     { "id": "user-manager", "from": "register", "to": "identity-db", "y": 240, "label": "Create user; add role", "note": "One explicit transaction (execution strategy) covers the user, the role and both Outbox rows." },
-    { "id": "enqueue", "from": "register", "to": "identity-db", "y": 360, "label": "Save two Outbox rows", "note": "UserRegisteredEvent + EmailConfirmationRequestedEvent; interceptor protects marked tokens as enc:v1: (default enabled)." },
-    { "id": "save-result", "from": "identity-db", "to": "register", "y": 480, "label": "SaveChangesAsync completes", "variant": "return" },
+    { "id": "enqueue", "from": "register", "to": "identity-db", "y": 360, "label": "dbContext.Enqueue(event, utcNow) × 2", "note": "Stage UserRegisteredEvent + EmailConfirmationRequestedEvent; SaveChangesAsync follows." },
+    { "id": "save-result", "from": "identity-db", "to": "register", "y": 480, "label": "SaveChangesAsync + commit complete", "variant": "return" },
     { "id": "created", "from": "register", "to": "client", "y": 540, "label": "201 Created / user id", "variant": "return" },
-    { "id": "poll", "from": "worker", "to": "identity-db", "y": 650, "label": "Fetch unprocessed batch", "variant": "dashed", "note": "Every 10 s: FIFO OccurredOnUtc, LIMIT 20, FOR UPDATE SKIP LOCKED; enumerate IOutboxContext." },
+    { "id": "poll", "from": "worker", "to": "identity-db", "y": 650, "label": "Claim: UPDATE ... RETURNING", "variant": "dashed", "note": "Set locked_until_utc = utcNow + 5 min; batch 20." },
     { "id": "unprotect", "from": "identity-db", "to": "worker", "y": 770, "label": "Stored event payload", "variant": "return", "note": "Resolve alias, Unprotect, deserialize; discover all handlers, validate unique keys, sort ordinally." },
     { "id": "inbox-check", "from": "worker", "to": "inbox", "y": 890, "label": "IsProcessedAsync", "note": "A fresh DI scope per handler; lookup (MessageId, HandlerKey). An Inbox hit skips that handler." },
     { "id": "inbox-miss", "from": "inbox", "to": "worker", "y": 1010, "label": "Absent: dispatch", "variant": "return" },
@@ -38,12 +40,15 @@
     { "id": "send", "from": "compose", "to": "smtp", "y": 1240, "label": "MailKit SMTP send", "note": "SmtpMimeMessageTransport connects, optionally authenticates, sends and disconnects." },
     { "id": "handler-success", "from": "notifications", "to": "worker", "y": 1360, "label": "Success after awaited send", "variant": "return" },
     { "id": "mark-inbox", "from": "worker", "to": "inbox", "y": 1400, "label": "MarkProcessedAsync" },
-    { "id": "failed-handler", "from": "notifications", "to": "worker", "y": 1510, "label": "If handler throws: collect type", "variant": "security", "note": "Continue other handlers. One failing pass increments RetryCount once, regardless of failed-handler count." },
+    { "id": "failed-handler", "from": "notifications", "to": "worker", "y": 1510, "label": "If handler throws: collect type", "variant": "security", "note": "Continue all other handlers. Increment RetryCount once per failing pass, not per failed handler." },
     { "id": "retry", "from": "worker", "to": "identity-db", "y": 1630, "label": "Failure: persist attempt / 3", "variant": "dashed", "note": "Before attempt 3: leave unprocessed, retry only handlers absent from Inbox. At attempt 3: dead-letter as processed." },
-    { "id": "terminal", "from": "worker", "to": "identity-db", "y": 1750, "label": "Terminal bookkeeping + save", "note": "All handlers succeed OR third failing pass: set ProcessedOnUtc, redact protected fields to [redacted], save context." }
+    { "id": "terminal", "from": "worker", "to": "identity-db", "y": 1820, "label": "Terminal bookkeeping", "note": "All handlers succeed OR third failing pass: set ProcessedOnUtc and redact protected fields to [redacted]." },
+    { "id": "release", "from": "worker", "to": "identity-db", "y": 1940, "label": "Release leases + save context", "note": "Set locked_until_utc = NULL for every claimed row, including failed rows; persist retry / terminal state with SaveChangesAsync." },
+    { "id": "cleanup-outbox", "from": "worker", "to": "identity-db", "y": 2110, "label": "CleanupOutboxMessagesJob", "variant": "dashed", "note": "Weekly: delete rows with processed_on_utc older than 7 days across every IOutboxContext, not only Identity." },
+    { "id": "cleanup-inbox", "from": "worker", "to": "inbox", "y": 2250, "label": "CleanupInboxMessagesJob", "variant": "dashed", "note": "Weekly: delete Shared Inbox markers with processed_at_utc older than 30 days." }
   ],
   "cards": [
     { "dot": "cyan", "title": "Per-message terminal behavior", "items": ["On the success branch, terminal bookkeeping follows Inbox marking directly; the failure segment is an alternative, not a mandatory next step.", "Inbox inserts use ON CONFLICT DO NOTHING. handler_type stores the stable InboxHandlerKey. A crash after SMTP and before the Inbox mark can redeliver email.", "Both registration events are consumed, so the current flow composes a welcome email and a separate confirmation email. SMTP is skipped when Host is empty."] },
-    { "dot": "amber", "title": "Limits and failure handling", "items": ["At-least-once delivery: handlers must be idempotent and persist their own changes. One handler failing never prevents the remaining handlers from running.", "Failures store exception types and attempt counts, not exception text. Unknown type / null deserialization are separately marked processed by the job.", "FOR UPDATE SKIP LOCKED is the issued SQL; the job has no explicit transaction spanning fetch and handler execution. No stronger lock-lifetime guarantee is asserted."] }
+    { "dot": "amber", "title": "Limits and failure handling", "items": ["At-least-once delivery: handlers must be idempotent and persist their own changes. One handler failing never prevents the remaining handlers from running.", "Failures store exception types and attempt counts, not exception text. Unknown type / null deserialization are separately marked processed by the job.", "Every 10 s, enumerate IOutboxContext and claim a batch with one UPDATE ... FOR UPDATE SKIP LOCKED ... RETURNING. Select only unprocessed rows whose lease is NULL or older than utcNow; sort returned rows by OccurredOnUtc for FIFO within the batch.", "The statement's row locks end after the claim; the persisted five-minute locked_until_utc lease keeps rows hidden during dispatch. End-of-pass save clears leases; if the processor dies, leases simply expire and a later pass can reclaim the rows. This is not an exactly-once guarantee.", "Handlers stage Contracts events with dbContext.Enqueue(event, utcNow), never touching OutboxMessage. On SaveChangesAsync, the interceptor encrypts marked tokens as enc:v1: by default. Both terminal paths redact them to [redacted]."] }
   ]
 }

@@ -8,12 +8,12 @@
     "quality_profile": "showcase",
     "viewBox": [
       1085,
-      590
+      700
     ],
     "column_fit": "spread",
     "repository": {
       "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git",
-      "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3"
+      "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4"
     }
   },
   "participants": [
@@ -58,7 +58,9 @@
       "sublabel": "GenerateFileJob",
       "sources": [
         {
-          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 27,
+          "end_line": 193
         },
         {
           "path": "src/Modules/Files/Jobs/GenerationFailure.cs"
@@ -72,7 +74,9 @@
       "sublabel": "records + Outbox",
       "sources": [
         {
-          "path": "src/Modules/Files/Infrastructure/Persistence/Configurations/FileRecordConfiguration.cs"
+          "path": "src/Modules/Files/Infrastructure/Persistence/Configurations/FileRecordConfiguration.cs",
+          "line": 12,
+          "end_line": 35
         },
         {
           "path": "src/Modules/Files/Domain/FileRecord.cs"
@@ -92,7 +96,9 @@
           "path": "src/Shared/Application/Ports/IFileAccess.cs"
         },
         {
-          "path": "src/Modules/Files/Infrastructure/FileAccessService.cs"
+          "path": "src/Modules/Files/Infrastructure/FileAccessService.cs",
+          "line": 39,
+          "end_line": 100
         }
       ]
     },
@@ -117,30 +123,44 @@
   "segments": [
     {
       "from": 145,
-      "to": 296,
-      "label": "Alternative: generation failure"
+      "to": 244,
+      "label": "Alternative: uploaded object never published"
     },
     {
-      "from": 292,
-      "to": 480,
-      "label": "Owner-authorized read path / no public Files endpoint"
+      "from": 248,
+      "to": 376,
+      "label": "Alternative: classified generation failure"
+    },
+    {
+      "from": 378,
+      "to": 560,
+      "label": "Owner-authorized read / no public Files endpoint"
     }
   ],
   "messages": [
     {
+      "id": "delete-unpublished-upload",
+      "from": "job",
+      "to": "storage",
+      "y": 190,
+      "label": "Lost completion: delete own attempt key",
+      "variant": "security",
+      "note": "Best effort; winner's object is untouched"
+    },
+    {
       "id": "failure",
       "from": "job",
       "to": "db",
-      "y": 190,
-      "label": "On failure: MarkFailed + save",
+      "y": 270,
+      "label": "On generation failure: MarkFailed + save",
       "variant": "security",
-      "note": "Transient"
+      "note": "Transient non-final: no event; safe retry exception"
     },
     {
       "id": "failure-event",
       "from": "outbox",
       "to": "owner",
-      "y": 256,
+      "y": 336,
       "label": "Terminal FileGenerationFailedEvent",
       "variant": "dashed",
       "note": "Owner handler persists its own idempotent business updates"
@@ -149,7 +169,7 @@
       "id": "download",
       "from": "owner",
       "to": "access",
-      "y": 322,
+      "y": 402,
       "label": "After authorizing caller: read",
       "variant": "security",
       "note": "IFileAccess checks ownerModule, Ready status and configured provider"
@@ -158,14 +178,14 @@
       "id": "open",
       "from": "access",
       "to": "storage",
-      "y": 388,
-      "label": "Stream / URL"
+      "y": 468,
+      "label": "Read persisted winning key"
     },
     {
       "id": "download-result",
       "from": "access",
       "to": "owner",
-      "y": 440,
+      "y": 520,
       "label": "Stream or temporary bearer URL",
       "variant": "return",
       "note": "Local URL result is null"
@@ -177,15 +197,24 @@
       "title": "Retry and recovery boundaries",
       "items": [
         "GenerateFileJob permits Hangfire AutomaticRetry(Attempts = 3), but GenerationFailure treats RetryCount >= 2 as terminal: initial execution plus retries 1 and 2 for classified generation failures.",
-        "Lease expiry enables a future invocation to reclaim; it does not schedule recovery. Fresh Processing and valid Ready records are skipped.",
-        "Permanent failure returns without retry; transient non-final failure saves Failed and throws only a safe public message. Completion/failure events are transactional with Files metadata, not with object storage."
+        "A live Processing claim makes an early retry or duplicate execution schedule one recovery run at lease expiry plus five seconds, then return without changing state or doing generation I/O. A later invocation can reclaim at or after expiry. This is per blocked execution, not a periodic sweep or globally unique recovery job. Valid Ready objects are reused.",
+        "Permanent failure returns without retry; transient non-final failure saves Failed and throws only a safe public message. Completion/failure Contracts events are staged with db.Enqueue(event, utcNow), then committed with Files metadata, not object storage. Handlers never manipulate OutboxMessage directly."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Immutable uploads and xmin arbitration",
+      "items": [
+        "Each generation attempt writes files/{fileId:N}/{attempt:N}.pdf with a new Guid. xmin arbitrates both the persisted claim before I/O and the completion that publishes the Ready key; a late writer never overwrites the winning PDF.",
+        "If upload succeeds but publication fails (lost xmin race, database failure or shutdown), the job attempts DeleteAsync only for its own uploaded key with CancellationToken.None and rethrows. Cleanup errors are swallowed; deletion is best effort, not an orphan-free guarantee. A losing xmin completion exits without retrying or replacing the winner.",
+        "These are alternative traces, not one continuous failure-to-download transaction. Reads use the key already published by the winning Ready completion; IFileAccess never regenerates or mutates status."
       ]
     },
     {
       "dot": "amber",
       "title": "Step details",
       "items": [
-        "On failure: MarkFailed + save: Transient: release claim to Failed and throw safe retry exception, no event. Permanent or RetryCount >= 2: persist FileGenerationFailedEvent with whitelisted reason.",
+        "On generation failure: MarkFailed + save: transient non-final failures release the claim to Failed and throw a safe retry exception without an event. Permanent or RetryCount >= 2: stage FileGenerationFailedEvent through Enqueue with a whitelisted reason and save.",
         "Terminal FileGenerationFailedEvent: Owner handler persists its own idempotent business updates. Shutdown cancellation instead leaves Processing for lease reclaim; no failure event.",
         "After authorizing caller: read: IFileAccess checks ownerModule, Ready status and configured provider. Owner authorization is mandatory and is not replaced by ownerModule matching.",
         "Stream or temporary bearer URL: Local URL result is null: owner streams via OpenReadAsync. Never log bearer URLs, HTML, model values or raw exception text."

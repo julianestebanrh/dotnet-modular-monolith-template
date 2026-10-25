@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "diagram_type": "tree",
+  "meta": {
+    "title": "Project structure: host, modules and shared layers",
+    "locale": "en",
+    "output": "artifacts/diagrams/project-structure.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "layout": { "direction": "right", "nodeW": 200, "nodeMaxW": 310 },
+  "nodes": [
+    { "id": "root", "label": "Template repository", "sublabel": "ModularMonolith.slnx / one application solution", "sources": [{ "path": "ModularMonolith.slnx" }] },
+    { "id": "src", "parent": "root", "label": "src/", "sublabel": "Application and runtime projects", "sources": [{ "path": "ModularMonolith.slnx" }] },
+    { "id": "api", "parent": "src", "label": "Api/", "sublabel": "Program.cs · Extensions/ · Middleware/", "sources": [{ "path": "src/Api/Program.cs" }, { "path": "src/Api/Extensions/MigrationExtensions.cs" }] },
+    { "id": "modules", "parent": "src", "label": "Modules/", "sublabel": "Assembly per module; no peer references", "sources": [{ "path": "ModularMonolith.slnx" }, { "path": "tests/ArchitectureTests/ModuleBoundaryTests.cs" }] },
+    { "id": "identity", "parent": "modules", "label": "Identity/", "sublabel": "Domain/ · Features/ · Infrastructure/ · Shared/", "sources": [{ "path": "src/Modules/Identity/IdentityModule.cs" }, { "path": "src/Modules/Identity/Shared/IdentityErrors.cs" }] },
+    { "id": "notifications", "parent": "modules", "label": "Notifications/", "sublabel": "Application/ · EventHandlers/ · Infrastructure/ · Templates/", "sources": [{ "path": "src/Modules/Notifications/NotificationsModule.cs" }, { "path": "src/Modules/Notifications/ModularMonolith.Notifications.csproj" }] },
+    { "id": "administration", "parent": "modules", "label": "Administration/", "sublabel": "Features/ · read-only Shared ports", "sources": [{ "path": "src/Modules/Administration/AdministrationModule.cs" }] },
+    { "id": "example", "parent": "modules", "label": "Example/ (optional)", "sublabel": "Domain/ · Features/ · Application/ · EventHandlers/ · Infrastructure/ · Shared/", "sources": [{ "path": "src/Modules/Example/ExampleModule.cs" }, { "path": "src/Modules/Example/Shared/ItemErrors.cs" }, { "path": ".template.config/template.json", "line": 16, "end_line": 22 }] },
+    { "id": "certificates", "parent": "modules", "label": "Certificates/ (sample)", "sublabel": "Domain/ · Features/ · EventHandlers/ · Infrastructure/ · Pdf/ · Shared/", "sources": [{ "path": "src/Modules/Certificates/CertificatesModule.cs" }, { "path": "src/Modules/Certificates/Shared/CertificateErrors.cs" }, { "path": ".template.config/template.json", "line": 23, "end_line": 39 }] },
+    { "id": "files", "parent": "modules", "label": "Files/ (optional PDF)", "sublabel": "Domain/ · EventHandlers/ · Jobs/ · Infrastructure/", "sources": [{ "path": "src/Modules/Files/FilesModule.cs" }, { "path": ".template.config/template.json", "line": 23, "end_line": 29 }] },
+    { "id": "shared", "parent": "src", "label": "Shared/", "sublabel": "Reusable primitives, ports and adapters", "sources": [{ "path": "ModularMonolith.slnx" }] },
+    { "id": "domain", "parent": "shared", "label": "Domain/", "sublabel": "Entity<TId> · domain events · markers", "sources": [{ "path": "src/Shared/Domain/Entity.cs" }, { "path": "docs/architecture/overview.md" }] },
+    { "id": "application", "parent": "shared", "label": "Application/", "sublabel": "Abstractions/ · Ports/ · Pipeline/ · Pagination/", "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }, { "path": "src/Modules/Example/ExampleModule.cs" }] },
+    { "id": "contracts", "parent": "shared", "label": "Contracts/", "sublabel": "Events/ · immutable cross-module records", "sources": [{ "path": "src/Shared/Contracts/Events/UserRegisteredEvent.cs" }] },
+    { "id": "infrastructure", "parent": "shared", "label": "Infrastructure/", "sublabel": "Outbox/ · Inbox/ · Auditing/ · Caching/ · Storage/ · Pdf/ · Templating/", "sources": [{ "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }, { "path": "docs/architecture/overview.md" }] },
+    { "id": "apphost", "parent": "src", "label": "AppHost/", "sublabel": "Aspire: API and development dependencies", "sources": [{ "path": "src/AppHost/Program.cs" }] },
+    { "id": "defaults", "parent": "src", "label": "ServiceDefaults/", "sublabel": "Telemetry · health · discovery · HTTP resilience", "sources": [{ "path": "src/ServiceDefaults/Extensions.cs" }] },
+    { "id": "tests", "parent": "root", "label": "tests/", "sublabel": "Three verification projects", "sources": [{ "path": "ModularMonolith.slnx", "line": 1, "end_line": 12 }] },
+    { "id": "unit", "parent": "tests", "label": "UnitTests/", "sublabel": "Fast isolated behavior checks", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "docs/development/workflow.md" }] },
+    { "id": "integration", "parent": "tests", "label": "IntegrationTests/", "sublabel": "Testcontainers + WebApplicationFactory", "sources": [{ "path": "tests/IntegrationTests/Infrastructure/IntegrationTestFixture.cs" }] },
+    { "id": "architecture", "parent": "tests", "label": "ArchitectureTests/", "sublabel": "Boundaries, registration and safety contracts", "sources": [{ "path": "tests/ArchitectureTests/ModuleBoundaryTests.cs" }, { "path": "tests/ArchitectureTests/OutboxCompletenessTests.cs" }] },
+    { "id": "docs", "parent": "root", "label": "docs/", "sublabel": "Guides · architecture · decisions · operations", "sources": [{ "path": "docs/README.md" }] },
+    { "id": "github", "parent": "root", "label": ".github/", "sublabel": "workflows/ · PR and branch CI references", "sources": [{ "path": ".github/workflows/ci-pr.yml" }, { "path": ".github/workflows/ci-develop.yml" }] },
+    { "id": "husky", "parent": "root", "label": ".husky/", "sublabel": "task-runner.json · scripts/ · Git hooks", "sources": [{ "path": ".husky/task-runner.json" }, { "path": ".husky/scripts/validate-commit-msg.sh" }] }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Read containment, not runtime calls", "items": ["This is a selected repository tree, not an exhaustive file inventory or dependency graph. Module sublabels list their actual folder conventions; modules do not all have the same layers.", "Each module has <Name>Module.cs, AssemblyReference.cs and a project file. Features/<UseCase>/ groups command or query, handler, response, validator and endpoint as applicable; Infrastructure/Persistence/ holds DbContext, Configurations/ and Migrations/ in persistence-owning modules."] },
+    { "dot": "amber", "title": "Module differences matter", "items": ["Identity, Example, Certificates and Files own persistence. Notifications is stateless; Administration has no module DbContext. Do not scaffold empty persistence layers just for symmetry.", "Example is controlled by ExampleModule. Files requires --include-pdf; Certificates requires both --include-sample and --include-pdf (SampleEnabled). The template source contains all six modules.", "Notifications keeps MJML tooling sources under Templates/Mjml/ and embeds compiled .html.liquid / .txt.liquid pairs. Files exposes read-only access through Shared ports and has jobs, not public feature endpoints."] },
+    { "dot": "violet", "title": "Where to work", "items": ["Start with AGENTS.md and docs/README.md. Business changes belong to the owning module; cross-module event data belongs in Shared/Contracts and synchronous read ports in Shared/Application.", "Technical Outbox/Inbox adapters live in Shared/Infrastructure. Handlers stage Contracts events through dbContext.Enqueue(event, utcNow), never direct OutboxMessage access (see the add-new-module workflow).", "Other root files, tools, Docker configuration and individual use-case files are intentionally omitted to keep the map navigable."] }
+  ]
+}

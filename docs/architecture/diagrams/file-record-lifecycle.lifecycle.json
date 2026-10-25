@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git",
-      "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3"
+      "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4"
     }
   },
   "mainPath": [
@@ -36,17 +36,21 @@
       "id": "processing",
       "type": "active",
       "label": "Processing",
-      "sublabel": "claim + lease (reclaimable after expiry)",
+      "sublabel": "live claim defers; expiry permits reclaim",
       "step": "02",
       "sources": [
         {
           "path": "src/Modules/Files/Domain/FileRecord.cs"
         },
         {
-          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 48,
+          "end_line": 176
         },
         {
-          "path": "src/Modules/Files/Infrastructure/Persistence/Configurations/FileRecordConfiguration.cs"
+          "path": "src/Modules/Files/Infrastructure/Persistence/Configurations/FileRecordConfiguration.cs",
+          "line": 30,
+          "end_line": 35
         }
       ]
     },
@@ -54,14 +58,16 @@
       "id": "ready",
       "type": "success",
       "label": "Ready",
-      "sublabel": "stored object + metadata",
+      "sublabel": "winning attempt key + metadata",
       "step": "03",
       "sources": [
         {
           "path": "src/Modules/Files/Domain/FileRecord.cs"
         },
         {
-          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 123,
+          "end_line": 166
         }
       ]
     },
@@ -89,21 +95,21 @@
       "from": "pending",
       "to": "processing",
       "label": "StartProcessing",
-      "note": "Positive lease required."
+      "note": "Positive lease; xmin claim before I/O."
     },
     {
       "id": "complete",
       "from": "processing",
       "to": "ready",
       "label": "MarkReady",
-      "note": "Valid storage metadata."
+      "note": "xmin wins; publish attempt key + event."
     },
     {
       "id": "regenerate",
       "from": "ready",
       "to": "processing",
       "label": "Regenerate",
-      "note": "Missing / changed provider"
+      "note": "Missing object / provider change"
     },
     {
       "id": "release",
@@ -128,9 +134,10 @@
       "title": "Claim before I/O",
       "items": [
         "Optional --include-pdf. All status changes are aggregate methods; SaveChangesAsync uses xmin concurrency arbitration before model lookup, rendering or storage.",
-        "Reclaim (shown here as a note, not an arrow): a Processing record whose lease expired is claimed again by StartProcessing when utcNow − UpdatedAt >= lease, with a positive lease. Fresh Processing cannot be claimed; the exact boundary can. Lease expiry is not an automatic scheduler.",
+        "Live-claim early retry: StartProcessing rejects a fresh Processing claim without changing state. GenerateFileJob schedules one recovery execution for UpdatedAt + lease + five seconds, then returns without model/render/storage I/O. Each execution that finds a live claim schedules a run; no global recovery-job deduplication or periodic sweep is implied.",
+        "Reclaim (annotation, not a fifth state or self-loop): a later invocation can StartProcessing when utcNow − UpdatedAt >= lease, with a positive lease. The exact boundary is eligible. Expiry permits reclaim; the execution that encountered the live claim supplies the delayed Hangfire run.",
         "RecordTemplateVersion changes metadata only while Processing, not status. MarkReady requires provider/key/content type, non-negative size and a 64-character hexadecimal SHA-256 digest.",
-        "StartProcessing clears SafeError and sets UpdatedAt. MarkReady also stores the object metadata and the job commits FileReadyEvent in the same save."
+        "StartProcessing clears SafeError and sets UpdatedAt. MarkReady stores the winning attempt's object metadata; the job stages FileReadyEvent with db.Enqueue(event, utcNow) and commits it in the same Files save, without direct OutboxMessage manipulation."
       ]
     },
     {
@@ -139,7 +146,16 @@
       "items": [
         "If the object exists on the current provider, the job returns without a transition, render or new event.",
         "Regenerate (Ready → Processing) clears storage metadata. The job calls it for missing objects or provider mismatch; an existence-probe exception also claims Processing, then records a classified failure rather than rendering as if the object were absent.",
-        "Shutdown cancellation leaves Processing unchanged and emits no failure event. A losing xmin claim/completion exits without overwriting the winner."
+        "Shutdown cancellation leaves the persisted Processing claim for later lease reclaim and emits no classified failure event. If cancellation interrupts publication after a successful upload, cleanup is still attempted. A losing xmin claim/completion exits without overwriting the winner or retrying the losing completion."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Attempt objects are not lifecycle states",
+      "items": [
+        "Every attempt generates an immutable files/{fileId:N}/{attempt:N}.pdf key, with attempt = new Guid. A late worker can upload only its own object; it cannot overwrite the object a competing attempt publishes.",
+        "xmin arbitration at completion selects the Ready key. If a successful upload cannot be published because of a lost claim, database failure or shutdown, the job attempts DeleteAsync for that attempt's key with CancellationToken.None and rethrows. Cleanup is best effort and cannot mask the original failure; deletion is not guaranteed if storage fails.",
+        "A losing completion neither creates a new status nor replaces the winner's metadata/event. Object storage is not atomic with the Files transaction; the four persisted statuses remain Pending, Processing, Ready and Failed."
       ]
     },
     {
@@ -147,7 +163,7 @@
       "title": "Failed is not an absorbing domain state",
       "items": [
         "Transient non-final failure: MarkFailed + save, no event, safe retry exception; the next invocation can immediately StartProcessing.",
-        "Permanent or RetryCount >= 2: Failed + FileGenerationFailedEvent in the same Files save, no retry exception. This is terminal for that job attempt, not a separate status or a ban on later re-enqueue.",
+        "Permanent or RetryCount >= 2: Failed + db.Enqueue(FileGenerationFailedEvent, utcNow) in the same Files save, no retry exception. This is terminal for that job attempt, not a separate status or a ban on later re-enqueue.",
         "GenerationFailure uses three total classified attempts (0, 1, 2), even though the Hangfire attribute allows three retries. Error text is restricted to FileRecord's public whitelist.",
         "Invalid transitions return Files.InvalidTransition. Nonpositive lease returns Files.InvalidLease; rejected transitions do not change status.",
         "MarkFailed: a transient failure releases the record and throws for retry without an event; a permanent or final-attempt failure also commits FileGenerationFailedEvent."

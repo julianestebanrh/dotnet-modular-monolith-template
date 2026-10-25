@@ -1,0 +1,123 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Outbox message lifecycle: claim, retry and retention",
+    "locale": "en",
+    "output": "artifacts/diagrams/outbox-message-lifecycle.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git",
+      "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4"
+    }
+  },
+  "mainPath": ["pending", "claimed", "processed", "cleaned"],
+  "states": [
+    {
+      "id": "pending", "type": "start", "label": "Pending",
+      "sublabel": "Unprocessed; eligible for claim", "step": "01",
+      "sources": [
+        {"path": "src/Shared/Infrastructure/Outbox/OutboxMessage.cs"},
+        {"path": "src/Shared/Infrastructure/Outbox/OutboxContextExtensions.cs"},
+        {"path": "src/Shared/Infrastructure/Outbox/ConvertDomainEventsToOutboxMessagesInterceptor.cs"}
+      ]
+    },
+    {
+      "id": "claimed", "type": "active", "label": "Claimed (lease)",
+      "sublabel": "LockedUntilUtc = claim time + 5 min", "step": "02",
+      "sources": [
+        {"path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs"},
+        {"path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs"}
+      ]
+    },
+    {
+      "id": "processed", "type": "success", "label": "Processed",
+      "sublabel": "ProcessedOnUtc set; lease cleared", "step": "03",
+      "sources": [
+        {"path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs"}
+      ]
+    },
+    {
+      "id": "cleaned", "type": "neutral", "label": "Cleaned up",
+      "sublabel": "Row deleted by weekly cleanup", "step": "04",
+      "sources": [
+        {"path": "src/Shared/Infrastructure/Outbox/CleanupOutboxMessagesJob.cs"},
+        {"path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs"},
+        {"path": "src/Shared/Infrastructure/Inbox/CleanupInboxMessagesJob.cs"}
+      ]
+    },
+    {
+      "id": "retrying", "type": "waiting", "label": "Retrying",
+      "sublabel": "RetryCount 1–2; lease released",
+      "sources": [
+        {"path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs"}
+      ]
+    },
+    {
+      "id": "dead-lettered", "type": "failure", "label": "Dead-lettered",
+      "sublabel": "Third failure; processed with error",
+      "sources": [
+        {"path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs"},
+        {"path": "src/Shared/Infrastructure/Outbox/CleanupOutboxMessagesJob.cs"}
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "claim", "from": "pending", "to": "claimed", "label": "Poll and claim"
+    },
+    {
+      "id": "complete", "from": "claimed", "to": "processed", "label": "Dispatch complete"
+    },
+    {
+      "id": "retention", "from": "processed", "to": "cleaned", "label": "Weekly; >7 days"
+    },
+    {
+      "id": "retryable-failure", "from": "claimed", "to": "retrying", "label": "Failure 1 or 2",
+      "variant": "security", "note": "Release lease; save."
+    },
+    {
+      "id": "retry-claim", "from": "retrying", "to": "claimed", "label": "Next poll claims",
+      "variant": "dashed", "note": "Skip Inbox hits."
+    },
+    {
+      "id": "dead-letter", "from": "claimed", "to": "dead-lettered", "label": "Third failure",
+      "variant": "security", "note": "Mark processed; save."
+    },
+    {
+      "id": "dead-retention", "from": "dead-lettered", "to": "cleaned", "label": "Weekly; >7 days"
+    },
+    {
+      "id": "lease-expired", "from": "claimed", "to": "pending", "label": "Crash; lease expires",
+      "variant": "dashed", "note": "LockedUntilUtc < now."
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan", "title": "Claim is durable; row locks are short-lived",
+      "items": [
+        "These are derived lifecycle views, not a persisted status enum. Handlers stage Contracts events with dbContext.Enqueue(event, utcNow); domain events are converted by the interceptor. The next save persists the Outbox atomically with local changes.",
+        "ClaimBatchAsync uses one UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED) ... RETURNING *. It selects unprocessed rows with null or strictly expired leases, LIMIT 20, ordered by OccurredOnUtc; returned rows are sorted again for FIFO within the batch.",
+        "The claim writes a five-minute lease before dispatch. End-of-pass SaveChangesAsync clears every claimed lease. A processor crash leaves the lease to expire; it does not schedule a recovery job. Pending after a crash means eligible again, not RetryCount reset."
+      ]
+    },
+    {
+      "dot": "amber", "title": "Retry only unfinished handlers",
+      "items": [
+        "Dispatch complete (Claimed → Processed): all handlers succeeded or were skipped by Inbox; set ProcessedOnUtc, redact content, release the lease and save. Third failure (Claimed → Dead-lettered): RetryCount reaches 3; the same terminal bookkeeping also preserves the failure Error.",
+        "Discover all handlers, validate unique InboxHandlerKey values, sort ordinally, then create a fresh DI scope per handler. Inbox hits skip execution. A failing handler does not stop the remaining handlers.",
+        "RecordFailure increments RetryCount once for a failed pass, not once per failed handler. Attempts 1–2 remain unprocessed; the third failure is marked processed with an error, not moved to a separate dead-letter table.",
+        "Zero registered handlers also completes normally. Unknown event type or deserialization returning null bypass retries: set ProcessedOnUtc and Error immediately, then follow the Processed retention path. This exceptional shortcut is described here rather than drawn as a parallel arrow.",
+        "Processed payloads are redacted before the final save. Exception failures record exception type names and attempt counts, not exception text; duplicate-handler-key and invalid-payload branches have their own safe errors. A later success need not clear an earlier Error value."
+      ]
+    },
+    {
+      "dot": "rose", "title": "Retention is not exactly-once delivery",
+      "items": [
+        "CleanupOutboxMessagesJob runs weekly across IOutboxContext registrations and deletes only rows whose ProcessedOnUtc is strictly older than seven days, including dead-lettered rows. Unprocessed messages are not deleted by that job.",
+        "CleanupInboxMessagesJob independently runs weekly with a 30-day marker retention; it is not another Outbox message state.",
+        "A crash after a handler side effect but before its Inbox mark can redeliver it. Leases expire rather than renew, so handlers must remain idempotent; no lock spanning handler execution or exactly-once guarantee is asserted."
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@
     "locale": "en",
     "output": "artifacts/diagrams/request-pipeline.html",
     "quality_profile": "showcase",
-    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3" }
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
   },
   "lanes": [
     { "id": "outer", "label": "01–06 / outer middleware (top to bottom)" },
@@ -22,7 +22,7 @@
     { "id": "compression", "lane": "outer", "col": 0, "yOffset": -50, "type": "backend", "label": "03 Compression", "sources": [{ "path": "src/Api/Program.cs" }] },
     { "id": "serilog", "lane": "outer", "col": 0, "yOffset": 50, "type": "backend", "label": "04 Serilog logging", "sources": [{ "path": "src/Api/Program.cs" }] },
     { "id": "correlation", "lane": "outer", "col": 0, "yOffset": 150, "type": "backend", "label": "05 Correlation ID", "sources": [{ "path": "src/Api/Program.cs" }] },
-    { "id": "exception", "lane": "outer", "col": 0, "yOffset": 250, "type": "backend", "label": "06 Exception handler", "sources": [{ "path": "src/Api/Program.cs" }] },
+    { "id": "exception", "lane": "outer", "col": 0, "yOffset": 250, "type": "backend", "label": "06 Exception handler", "sublabel": "unhandled → generic 500", "sources": [{ "path": "src/Api/Program.cs" }, { "path": "src/Api/Middleware/GlobalExceptionHandlerMiddleware.cs" }] },
     { "id": "https", "lane": "security", "col": 0, "yOffset": -250, "type": "security", "label": "07 HTTPS redirect", "sources": [{ "path": "src/Api/Program.cs" }] },
     { "id": "cors", "lane": "security", "col": 0, "yOffset": -150, "type": "security", "label": "08 CORS", "sources": [{ "path": "src/Api/Program.cs" }] },
     { "id": "authentication", "lane": "security", "col": 0, "yOffset": -50, "type": "security", "label": "09 Authentication", "sources": [{ "path": "src/Api/Program.cs" }] },
@@ -32,12 +32,12 @@
     { "id": "idempotency", "lane": "dispatch", "col": 0, "yOffset": -100, "type": "backend", "label": "13 Idempotency key", "sources": [{ "path": "src/Api/Program.cs" }] },
     { "id": "endpoints", "lane": "dispatch", "col": 0, "yOffset": 0, "type": "backend", "label": "14 Endpoints", "sublabel": "api/v{version}", "sources": [{ "path": "src/Api/Extensions/EndpointExtensions.cs" }, { "path": "src/Modules/Identity/Features/Register/RegisterEndpoint.cs" }] },
     { "id": "resolve", "lane": "dispatch", "col": 2, "yOffset": 100, "type": "backend", "label": "15 Single handler", "sublabel": "resolve decorated interface", "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterEndpoint.cs" }, { "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }] },
-    { "id": "audit", "lane": "commands", "col": 3, "yOffset": -150, "type": "backend", "label": "Audit", "sublabel": "default-on", "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }] },
-    { "id": "logging", "lane": "commands", "col": 3, "yOffset": -50, "type": "backend", "label": "Logging", "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }] },
+    { "id": "audit", "lane": "commands", "col": 3, "yOffset": -150, "type": "backend", "label": "Audit wrapper", "sublabel": "best effort; includes exceptions", "tag": "inner exception → rethrow", "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }, { "path": "src/Shared/Application/Pipeline/AuditCommandHandlerDecorator.cs" }] },
+    { "id": "logging", "lane": "commands", "col": 3, "yOffset": -50, "type": "backend", "label": "Logging", "sublabel": "error codes only", "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }, { "path": "src/Shared/Application/Pipeline/LoggingCommandHandlerDecorator.cs" }] },
     { "id": "validation", "lane": "commands", "col": 3, "yOffset": 50, "type": "security", "label": "Validation", "sublabel": "FluentValidation", "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }] },
     { "id": "command-handler", "lane": "commands", "col": 3, "yOffset": 150, "type": "backend", "label": "Command handler", "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterCommandHandler.cs" }] },
     { "id": "cache", "lane": "commands", "col": 1, "yOffset": -150, "type": "database", "label": "Cache", "sublabel": "ICacheableQuery only", "sources": [{ "path": "src/Shared/Application/Pipeline/CachingQueryHandlerDecorator.cs" }, { "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }] },
-    { "id": "query-log", "lane": "commands", "col": 1, "yOffset": -50, "type": "backend", "label": "Query logging", "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }] },
+    { "id": "query-log", "lane": "commands", "col": 1, "yOffset": -50, "type": "backend", "label": "Query logging", "sublabel": "error codes only", "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }, { "path": "src/Shared/Application/Pipeline/QueryLoggingDecorator.cs" }] },
     { "id": "query-handler", "lane": "commands", "col": 1, "yOffset": 50, "type": "backend", "label": "Query handler", "sources": [{ "path": "src/Modules/Administration/Features/GetAllUsers/GetAllUsersQueryHandler.cs" }] },
     { "id": "result", "lane": "response", "col": 4, "type": "backend", "label": "ErrorOr result", "sublabel": "success or expected error", "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterEndpoint.cs" }] },
     { "id": "http", "lane": "response", "col": 5, "type": "external", "label": "HTTP response", "sublabel": "TypedResults / ProblemDetails", "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterEndpoint.cs" }] }
@@ -57,7 +57,7 @@
     { "from": "resolve", "to": "query-log", "label": "standard query", "role": "branch" },
     { "from": "cache", "to": "query-log", "label": "miss" },
     { "from": "query-log", "to": "query-handler" },
-    { "from": "command-handler", "to": "result" },
+    { "from": "command-handler", "to": "result", "label": "audit on unwind" },
     { "from": "query-handler", "to": "result" },
     { "from": "cache", "to": "result", "label": "hit: bypass inner", "role": "branch" },
     { "from": "result", "to": "http", "variant": "emphasis" }
@@ -65,6 +65,7 @@
   "cards": [
     { "dot": "cyan", "title": "Names in registration code", "items": ["Commands: AuditCommandHandlerDecorator → LoggingCommandHandlerDecorator → ValidationCommandHandlerDecorator → Handler.", "Cached queries: CachingQueryHandlerDecorator → QueryLoggingDecorator → Handler. Standard queries omit caching."] },
     { "dot": "rose", "title": "Order is executable policy", "items": ["Read numbered middleware top-to-bottom; command and query branches are exclusive. AuthAccountRateLimitKey runs immediately before RateLimiter.", "Forwarded headers and security headers are production-aware extensions. Middleware may short-circuit before endpoints.", "Health endpoints, Development OpenAPI/Scalar and the role-protected Hangfire dashboard are mapped separately in Program.cs."] },
+    { "dot": "emerald", "title": "Best-effort audit on unwind", "items": ["Audit wraps the entire command pipeline. A returned ErrorOr is audited as success or failure; an exception from the inner pipeline is audited as failure, then the original exception is rethrown to the HTTP exception handler.", "Audit uses CancellationToken.None, so request cancellation does not cancel the audit attempt. Redaction and audit-store failures are swallowed; only the command type and exception type are logged, never payloads or exception messages.", "A failed audit write must not turn a committed command into an error response. Command and query logging record error codes, not free-text descriptions. This is best effort, not a durable or guaranteed audit trail."] },
     { "dot": "amber", "title": "Result and cache behavior", "items": ["A cache hit skips query logging and the handler; a successful miss is cached on return.", "Endpoint delegates to exactly one decorated command/query interface. Register maps success to 201 Created and expected errors to ProblemDetails; other endpoints choose their own status.", "Audit opt-out is ISkipAudit; default command registration always wraps Audit first."] }
   ]
 }

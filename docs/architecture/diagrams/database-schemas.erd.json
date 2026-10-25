@@ -6,7 +6,7 @@
     "locale": "en",
     "output": "artifacts/diagrams/database-schemas.html",
     "quality_profile": "standard",
-    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3" }
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
   },
   "layout": { "mode": "grid", "entityW": 370, "gapX": 70, "gapY": 65 },
   "entities": [
@@ -72,6 +72,7 @@
         { "name": "content", "type": "jsonb" },
         { "name": "occurred_on_utc", "type": "timestamp with time zone" },
         { "name": "processed_on_utc", "type": "timestamp with time zone" },
+        { "name": "locked_until_utc", "type": "timestamp with time zone" },
         { "name": "error", "type": "text" },
         { "name": "retry_count", "type": "integer" }
       ]
@@ -130,6 +131,7 @@
         { "name": "content", "type": "jsonb" },
         { "name": "occurred_on_utc", "type": "timestamp with time zone" },
         { "name": "processed_on_utc", "type": "timestamp with time zone" },
+        { "name": "locked_until_utc", "type": "timestamp with time zone" },
         { "name": "error", "type": "text" },
         { "name": "retry_count", "type": "integer" }
       ]
@@ -142,6 +144,6 @@
   ],
   "cards": [
     { "dot": "cyan", "title": "Physical schema, not conceptual joins", "items": ["Identity migrations create quoted AspNetUsers, AspNetRoles and AspNetUserRoles, not snake-case table names. All physical columns of each selected table are shown with SQL types from its pinned model snapshot.", "AspNetUserRoles has composite PK (user_id, role_id). Inbox has composite PK (message_id, handler_type); handler_type stores the stable handler key.", "Only declared foreign keys are drawn. items.user_id, audit.user_id and Inbox message_id have no cross-schema FK. No cross-module joins are implied."] },
-    { "dot": "amber", "title": "Deliberate scope", "items": ["Identity claim/login/token tables are omitted: AspNetRoleClaims, AspNetUserClaims, AspNetUserLogins and AspNetUserTokens. Their creation is present in the Initial migration.", "Example is optional (--ExampleModule). Notifications and Administration have no module DbContext.", "Migration-history and Hangfire-owned tables are outside this EF application-table map. PK/FK/unique-index roles are shown; nullability, nonunique indexes and defaults remain in the cited source.", "refresh_tokens.token is a stored hash, not a raw credential. No rows or sample credentials are included."] }
+    { "dot": "amber", "title": "Deliberate scope", "items": ["Identity claim/login/token tables are omitted: AspNetRoleClaims, AspNetUserClaims, AspNetUserLogins and AspNetUserTokens. Their creation is present in the Initial migration.", "Example is optional (--ExampleModule). Notifications and Administration have no module DbContext.", "Migration-history and Hangfire-owned tables are outside this EF application-table map. PK/FK/unique-index roles are shown; nullability, nonunique indexes and defaults remain in the cited source.", "refresh_tokens.token is a stored hash, not a raw credential. No rows or sample credentials are included.", "PostgreSQL xmin is a system column, not an application-defined physical column. refresh_tokens maps it as an xid concurrency token; it is intentionally noted here rather than listed as a physical attribute row."] }
   ]
 }
