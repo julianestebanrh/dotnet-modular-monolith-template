@@ -6,7 +6,7 @@
     "locale": "en",
     "output": "artifacts/diagrams/module-communication.html",
     "quality_profile": "showcase",
-    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "67a37433eb5b72d3f585dbbfec898f0ab655eefe" }
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3" }
   },
   "components": [
     { "id": "identity", "type": "security", "label": "Identity producers", "sublabel": "register / forgot password", "pos": [40, 40], "size": [220, 72], "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterCommandHandler.cs" }, { "path": "src/Modules/Identity/Features/ForgotPassword/ForgotPasswordCommandHandler.cs" }] },

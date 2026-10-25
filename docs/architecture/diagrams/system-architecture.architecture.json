@@ -6,7 +6,7 @@
     "locale": "en",
     "output": "artifacts/diagrams/system-architecture.html",
     "quality_profile": "showcase",
-    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "67a37433eb5b72d3f585dbbfec898f0ab655eefe" }
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3" }
   },
   "components": [
     { "id": "aspire", "type": "backend", "label": "Aspire AppHost", "sublabel": "local orchestration", "pos": [40, 40], "size": [180, 68], "sources": [{ "path": "src/AppHost/Program.cs" }] },

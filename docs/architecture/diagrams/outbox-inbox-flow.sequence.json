@@ -6,7 +6,7 @@
     "locale": "en",
     "output": "artifacts/diagrams/outbox-inbox-flow.html",
     "quality_profile": "showcase",
-    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "67a37433eb5b72d3f585dbbfec898f0ab655eefe" }
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3" }
   },
   "participants": [
     { "id": "client", "type": "external", "label": "Client", "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterEndpoint.cs" }] },
@@ -25,7 +25,7 @@
   ],
   "messages": [
     { "id": "register-request", "from": "client", "to": "register", "y": 180, "label": "POST /api/v1/auth/register", "variant": "emphasis" },
-    { "id": "user-manager", "from": "register", "to": "identity-db", "y": 240, "label": "Create user; add role", "note": "At the pinned revision: UserManager saves user/role before Outbox SaveChangesAsync; no enclosing transaction is shown." },
+    { "id": "user-manager", "from": "register", "to": "identity-db", "y": 240, "label": "Create user; add role", "note": "One explicit transaction (execution strategy) covers the user, the role and both Outbox rows." },
     { "id": "enqueue", "from": "register", "to": "identity-db", "y": 360, "label": "Save two Outbox rows", "note": "UserRegisteredEvent + EmailConfirmationRequestedEvent; interceptor protects marked tokens as enc:v1: (default enabled)." },
     { "id": "save-result", "from": "identity-db", "to": "register", "y": 480, "label": "SaveChangesAsync completes", "variant": "return" },
     { "id": "created", "from": "register", "to": "client", "y": 540, "label": "201 Created / user id", "variant": "return" },

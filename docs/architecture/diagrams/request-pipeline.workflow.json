@@ -6,7 +6,7 @@
     "locale": "en",
     "output": "artifacts/diagrams/request-pipeline.html",
     "quality_profile": "showcase",
-    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "67a37433eb5b72d3f585dbbfec898f0ab655eefe" }
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "7a396ffbcbe39b873ebf15f98ea80e6eafa366c3" }
   },
   "lanes": [
     { "id": "outer", "label": "01–06 / outer middleware (top to bottom)" },
