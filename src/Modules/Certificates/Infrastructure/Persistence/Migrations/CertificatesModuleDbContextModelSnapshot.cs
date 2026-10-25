@@ -100,6 +100,10 @@ namespace ModularMonolith.Modules.Certificates.Infrastructure.Persistence.Migrat
                         .HasColumnType("text")
                         .HasColumnName("error");
 
+                    b.Property<DateTime?>("LockedUntilUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_until_utc");
+
                     b.Property<DateTime>("OccurredOnUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_on_utc");

@@ -23,7 +23,7 @@ public sealed class FilePersistenceTests(IntegrationTestFixture fixture)
         using var scope = fixture.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<FilesModuleDbContext>();
         var applied = await db.Database.GetAppliedMigrationsAsync();
-        applied.Intersect(db.Database.GetMigrations()).Should().ContainSingle().Which.Should().EndWith("_Initial");
+        applied.Intersect(db.Database.GetMigrations()).Should().Contain(m => m.EndsWith("_Initial", StringComparison.Ordinal));
         (await db.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
         (await db.FileRecords.AsNoTracking().CountAsync()).Should().BeGreaterThanOrEqualTo(0);
     }
@@ -42,11 +42,11 @@ public sealed class FilePersistenceTests(IntegrationTestFixture fixture)
         property.GetColumnType().Should().Be("xid");
         db.Database.HasPendingModelChanges().Should().BeFalse();
 
-        // Compare shipped Initial to the current model. Npgsql suppresses system-column DDL:
-        // the snapshot changes, but no physical column or empty migration should be added.
+        // Compare the latest shipped migration to the current model. Npgsql suppresses system-column DDL:
+        // xmin lives in the snapshot, but no physical column should ever be added for it.
         var migrations = db.GetService<IMigrationsAssembly>();
-        var initial = migrations.Migrations.Single(m => m.Key.EndsWith("_Initial", StringComparison.Ordinal));
-        var migration = migrations.CreateMigration(initial.Value, db.Database.ProviderName!);
+        var latest = migrations.Migrations.OrderBy(m => m.Key, StringComparer.Ordinal).Last();
+        var migration = migrations.CreateMigration(latest.Value, db.Database.ProviderName!);
         var previous = db.GetService<IModelRuntimeInitializer>().Initialize(migration.TargetModel, designTime: true);
         var current = db.GetService<IDesignTimeModel>().Model;
         var operations = db.GetService<IMigrationsModelDiffer>().GetDifferences(previous.GetRelationalModel(), current.GetRelationalModel());

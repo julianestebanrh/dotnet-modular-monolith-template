@@ -200,11 +200,12 @@ ProcessOutboxMessagesJob (Hangfire, every 10s)
   ├─ GetServices<IOutboxContext>()  → [IdentityModuleDbContext, ExampleModuleDbContext]
   │
   ├─ FOR EACH context:
-  │    SELECT * FROM outbox_messages
-  │    WHERE processed_on_utc IS NULL
-  │    ORDER BY occurred_on_utc ASC
-  │    FOR UPDATE SKIP LOCKED
-  │    LIMIT 20
+  │    UPDATE outbox_messages SET locked_until_utc = now + 5 min   ← claim: other processors skip leased rows
+  │    WHERE id IN (SELECT id FROM outbox_messages
+  │                 WHERE processed_on_utc IS NULL AND (locked_until_utc IS NULL OR locked_until_utc < now)
+  │                 ORDER BY occurred_on_utc ASC LIMIT 20
+  │                 FOR UPDATE SKIP LOCKED)
+  │    RETURNING *                                              ← lease cleared at the end of the pass
   │
   └─ FOR EACH message:
        ResolveEventType(message.Type)          ← [EventTypeName] alias first, then Type.GetType fallback

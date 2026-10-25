@@ -234,6 +234,29 @@ public sealed class OutboxMultiConsumerTests(IntegrationTestFixture fixture)
         await AssertInboxAsync(message.Id);
     }
 
+    [Fact]
+    public async Task SecondProcessor_DoesNotDispatchAMessageAnotherProcessorIsStillHandling()
+    {
+        await DrainAsync();
+        var message = await AddMessageAsync();
+        var scenario = new Scenario { Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var first = JobProvider(scenario, typeof(FirstHandler));
+        using var second = JobProvider(scenario, typeof(FirstHandler));
+
+        var running = Task.Run(() => first.GetRequiredService<ProcessOutboxMessagesJob>().Execute());
+        await scenario.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        var secondRun = Task.Run(() => second.GetRequiredService<ProcessOutboxMessagesJob>().Execute());
+        // Without a claim the second processor enters the handler and parks on the gate too; give it a moment to do so.
+        await Task.WhenAny(secondRun, Task.Delay(TimeSpan.FromSeconds(3)));
+        var dispatchedWhileBlocked = scenario.Calls.Count;
+        scenario.Gate.SetResult();
+        await Task.WhenAll(running, secondRun);
+
+        dispatchedWhileBlocked.Should().Be(1, "a claimed message must not be handed to a second processor");
+        scenario.Calls.Should().ContainSingle();
+        (await ReadAsync(message.Id)).ProcessedOnUtc.Should().NotBeNull();
+    }
+
     private async Task<OutboxMessage> AddMessageAsync(Guid? probeId = null, bool processed = false)
     {
         using var scope = fixture.CreateScope();
@@ -310,12 +333,19 @@ public sealed class OutboxMultiConsumerTests(IntegrationTestFixture fixture)
         public List<(string Key, Guid ContextId)> Calls { get; } = [];
         public List<FanoutEvent> Received { get; } = [];
         public string? ObservedProbeError { get; private set; }
+        public TaskCompletionSource? Gate { get; init; }
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public async Task HandleAsync(string key, IdentityModuleDbContext db, FanoutEvent evt, CancellationToken ct)
         {
             ct.Should().Be(CancellationToken.None);
             Calls.Add((key, db.ContextId.InstanceId));
             Received.Add(evt);
+            if (Gate is not null)
+            {
+                Started.TrySetResult();
+                await Gate.Task;
+            }
             if (evt.ProbeId is { } probeId)
             {
                 var probe = await db.OutboxMessages.SingleAsync(row => row.Id == probeId, ct);

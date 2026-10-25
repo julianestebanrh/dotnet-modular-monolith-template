@@ -14,6 +14,12 @@ public sealed class OutboxMessage
     public string? Error { get; set; }
     public int RetryCount { get; set; }
 
+    /// <summary>
+    /// Lease taken by a processor when it claims the message. A live lease hides the message from other
+    /// processors; it is cleared when the pass ends and simply expires if the processor dies mid-pass.
+    /// </summary>
+    public DateTime? LockedUntilUtc { get; set; }
+
     public static OutboxMessage Create<TEvent>(TEvent @event, DateTime utcNow) where TEvent : notnull
     {
         var type = typeof(TEvent);

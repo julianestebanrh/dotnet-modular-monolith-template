@@ -33,6 +33,9 @@ public sealed partial class ProcessOutboxMessagesJob(
     private const int BatchSize = 20;
     private const int MaxRetries = 3;
 
+    // Long enough for a batch of slow handlers (SMTP), short enough that a crashed processor's messages recover.
+    private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
+
     public async Task Execute()
     {
         await using var scope = scopeFactory.CreateAsyncScope();
@@ -44,7 +47,7 @@ public sealed partial class ProcessOutboxMessagesJob(
 
     private async Task ProcessContextAsync(IServiceProvider services, IOutboxContext db)
     {
-        var messages = await FetchBatchAsync(db);
+        var messages = await ClaimBatchAsync(db, timeProvider.GetUtcNow().UtcDateTime);
 
         foreach (var message in messages)
         {
@@ -134,6 +137,15 @@ public sealed partial class ProcessOutboxMessagesJob(
             }
         }
 
+        // End of the pass: processed messages are done and failed ones become eligible for the next retry pass.
+        // The column is marked modified explicitly: when the entity was already tracked, the claim did not
+        // refresh its in-memory lease, so a plain null assignment would not be detected as a change.
+        foreach (var message in messages)
+        {
+            message.LockedUntilUtc = null;
+            ((DbContext)db).Entry(message).Property(nameof(OutboxMessage.LockedUntilUtc)).IsModified = true;
+        }
+
         await db.SaveChangesAsync(CancellationToken.None);
     }
 
@@ -153,7 +165,7 @@ public sealed partial class ProcessOutboxMessagesJob(
         }
     }
 
-    private static async Task<List<OutboxMessage>> FetchBatchAsync(IOutboxContext db)
+    private static async Task<List<OutboxMessage>> ClaimBatchAsync(IOutboxContext db, DateTime utcNow)
     {
         // Cast is safe — all IOutboxContext implementations are DbContext subclasses
         var dbContext = (DbContext)db;
@@ -163,19 +175,28 @@ public sealed partial class ProcessOutboxMessagesJob(
             ? $"\"{schema}\".\"outbox_messages\""
             : "\"outbox_messages\"";
 
-        // FromSql with FormattableString is safe here — qualifiedTable is derived from EF model metadata,
-        // not from user input. BatchSize is a compile-time constant.
+        // One statement claims the batch: FOR UPDATE SKIP LOCKED arbitrates concurrent processors inside the
+        // statement, and the lease it writes keeps the rows hidden after the statement's locks are released.
+        // qualifiedTable comes from EF model metadata, not user input; BatchSize is a compile-time constant.
 #pragma warning disable EF1002 // FromSqlRaw: qualifiedTable comes from EF model metadata, not user input
-        return await db.OutboxMessages
-            .FromSqlRaw($"""
-                SELECT * FROM {qualifiedTable}
-                WHERE processed_on_utc IS NULL
-                ORDER BY occurred_on_utc
-                LIMIT {BatchSize}
-                FOR UPDATE SKIP LOCKED
-                """)
+        var claimed = await db.OutboxMessages
+            .FromSqlRaw($$"""
+                UPDATE {{qualifiedTable}}
+                SET locked_until_utc = {1}
+                WHERE id IN (
+                    SELECT id FROM {{qualifiedTable}}
+                    WHERE processed_on_utc IS NULL
+                      AND (locked_until_utc IS NULL OR locked_until_utc < {0})
+                    ORDER BY occurred_on_utc
+                    LIMIT {{BatchSize}}
+                    FOR UPDATE SKIP LOCKED)
+                RETURNING *
+                """, utcNow, utcNow + ClaimLease)
             .ToListAsync();
 #pragma warning restore EF1002
+
+        // RETURNING does not guarantee order; keep FIFO within the batch.
+        return claimed.OrderBy(message => message.OccurredOnUtc).ToList();
     }
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Inbox hit — skipping outbox message {Id} for handler {HandlerKey}")]
