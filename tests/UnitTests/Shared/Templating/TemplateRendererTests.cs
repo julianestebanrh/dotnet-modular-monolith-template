@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using ModularMonolith.Shared.Application.Ports;
@@ -215,6 +216,24 @@ public sealed class TemplateRendererTests
         var act = () => renderer.Render(TemplateKey, "{% for i in (1..20) %}x{% endfor %}", TemplateFormat.Text, new SampleModel(ModelValue));
 
         AssertSafeFailure(act);
+    }
+
+    [Fact]
+    public void AddTemplateRendering_WithConfiguration_BindsExecutionLimits()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Templating:MaxSteps"] = "5",
+                ["Templating:MaxRecursion"] = "3",
+            })
+            .Build();
+        using var provider = new ServiceCollection().AddTemplateRendering(configuration).BuildServiceProvider();
+
+        var options = provider.GetRequiredService<IOptions<TemplateRendererOptions>>().Value;
+
+        options.MaxSteps.Should().Be(5);
+        options.MaxRecursion.Should().Be(3);
     }
 
     [Theory]

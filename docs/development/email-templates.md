@@ -37,6 +37,7 @@ flowchart LR
 ## Template rules
 
 - Templates are embedded resources with stable names (`templates/<name>.html.liquid`). There is no file provider and no `include`/`render` tag.
+- Execution limits are bounded by default (`MaxSteps` 10000, `MaxRecursion` 10) and can be tuned in the `Templating` section of `appsettings.json`; both must stay positive or startup fails.
 - Models are registered explicitly with `services.AddTemplateModel<T>()`. Templates read them as `{{ Model.UserName }}` (PascalCase). An undefined variable or property throws instead of rendering empty.
 - HTML renders with `HtmlEncoder.Create(UnicodeRanges.All)`, which escapes markup characters but keeps accented and non-Latin letters readable; text renders with no encoding. Never mark a value as safe/raw.
 - Rendering is bounded by `MaxSteps` and `MaxRecursion`.

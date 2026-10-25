@@ -31,7 +31,7 @@ public static class FilesModule
             .Validate(options => options.ProcessingLeaseMinutes is >= 1 and <= 240,
                 "Files:Generation:ProcessingLeaseMinutes must be between 1 and 240.")
             .ValidateOnStart();
-        services.AddTemplateRendering();
+        services.AddTemplateRendering(configuration);
         services.AddTransient<GenerateFileJob>();
         services.Scan(scan => scan
             .FromAssemblies(typeof(FilesModule).Assembly)
