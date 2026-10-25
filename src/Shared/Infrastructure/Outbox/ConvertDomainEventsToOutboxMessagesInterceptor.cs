@@ -9,7 +9,8 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 
 public sealed class ConvertDomainEventsToOutboxMessagesInterceptor(
     OutboxPayloadProtector protector,
-    IOptions<OutboxOptions> options) : SaveChangesInterceptor
+    IOptions<OutboxOptions> options,
+    TimeProvider timeProvider) : SaveChangesInterceptor
 {
     public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
         DbContextEventData eventData,
@@ -24,6 +25,8 @@ public sealed class ConvertDomainEventsToOutboxMessagesInterceptor(
             .SelectMany(e => e.Entity.DomainEvents)
             .ToList();
 
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+
         var outboxMessages = domainEvents
             .Select(domainEvent => new OutboxMessage
             {
@@ -32,7 +35,7 @@ public sealed class ConvertDomainEventsToOutboxMessagesInterceptor(
                     ?? domainEvent.GetType().AssemblyQualifiedName
                     ?? domainEvent.GetType().FullName!,
                 Content = JsonSerializer.Serialize(domainEvent, domainEvent.GetType()),
-                OccurredOnUtc = DateTime.UtcNow
+                OccurredOnUtc = utcNow
             })
             .ToList();
 
