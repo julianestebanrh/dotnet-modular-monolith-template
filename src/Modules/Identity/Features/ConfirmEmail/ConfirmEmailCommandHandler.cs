@@ -18,6 +18,11 @@ internal sealed class ConfirmEmailCommandHandler(
         var result = await userManager.ConfirmEmailAsync(user, command.Token);
         if (!result.Succeeded)
         {
+            // Same anti-enumeration collapse as ResetPassword: a bad token for a real account must be
+            // indistinguishable from an unknown email.
+            if (result.Errors.Any(e => e.Code == "InvalidToken"))
+                return IdentityErrors.InvalidToken;
+
             var errors = result.Errors
                 .Select(e => Error.Validation(e.Code, e.Description))
                 .ToList();

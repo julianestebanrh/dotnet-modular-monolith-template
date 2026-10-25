@@ -1,13 +1,17 @@
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using ModularMonolith.Modules.Identity.Domain;
+using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
 using ModularMonolith.Modules.Identity.Shared;
 using ModularMonolith.Shared.Application.Abstractions;
 
 namespace ModularMonolith.Modules.Identity.Features.ResetPassword;
 
 internal sealed class ResetPasswordCommandHandler(
-    UserManager<ApplicationUser> userManager) : ICommandHandler<ResetPasswordCommand, Success>
+    UserManager<ApplicationUser> userManager,
+    IdentityModuleDbContext dbContext,
+    TimeProvider timeProvider) : ICommandHandler<ResetPasswordCommand, Success>
 {
     public async Task<ErrorOr<Success>> Handle(ResetPasswordCommand command, CancellationToken ct)
     {
@@ -37,6 +41,18 @@ internal sealed class ResetPasswordCommandHandler(
                 .ToList();
             return errors;
         }
+
+        // A reset means the old credentials may be compromised: end every refresh session so a
+        // stolen refresh token cannot outlive the password it was issued under.
+        var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+        var activeTokens = await dbContext.RefreshTokens
+            .Where(t => t.UserId == user.Id && t.RevokedAt == null)
+            .ToListAsync(ct);
+
+        foreach (var token in activeTokens)
+            token.Revoke(utcNow);
+
+        await dbContext.SaveChangesAsync(ct);
 
         return Result.Success;
     }

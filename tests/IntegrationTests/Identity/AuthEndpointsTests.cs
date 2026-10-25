@@ -782,4 +782,37 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
         loginBody!.AccessToken.Should().NotBeNullOrWhiteSpace();
         loginBody.RefreshToken.Should().NotBeNullOrWhiteSpace();
     }
+
+    [Fact]
+    public async Task ConfirmEmail_WithExistingEmailAndGarbageToken_ReturnsByteIdenticalBodyToNonExistentEmailCase()
+    {
+        const string garbageToken = "this-token-is-clearly-not-valid-CfDJ8fake";
+        var (existingEmail, _) = await RegisterWithoutConfirmAsync();
+        var nonexistentEmail = $"nonexistent_{Guid.NewGuid():N}@example.com";
+
+        var existing = await _client.GetAsync(
+            $"api/v1/auth/confirm-email?email={Uri.EscapeDataString(existingEmail)}&token={Uri.EscapeDataString(garbageToken)}");
+        var nonexistent = await _client.GetAsync(
+            $"api/v1/auth/confirm-email?email={Uri.EscapeDataString(nonexistentEmail)}&token={Uri.EscapeDataString(garbageToken)}");
+
+        existing.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        nonexistent.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await existing.Content.ReadAsStringAsync()).Should().Be(await nonexistent.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task ResetPassword_WithValidToken_RevokesExistingRefreshTokens()
+    {
+        var (email, password) = await RegisterAndConfirmAsync();
+        var session = await LoginAsync(email, password);
+        var resetToken = await GeneratePasswordResetTokenAsync(email);
+
+        var reset = await _client.PostAsJsonAsync("api/v1/auth/reset-password",
+            new { email, token = resetToken, newPassword = "NewPassword1!" });
+        reset.IsSuccessStatusCode.Should().BeTrue();
+
+        var refresh = await _client.PostAsJsonAsync("api/v1/auth/refresh",
+            new { refreshToken = session.RefreshToken });
+        refresh.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
 }
