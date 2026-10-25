@@ -204,7 +204,7 @@ Do not turn an architecture-test failure into an exception. Read the linked guid
 - Requests carry references only, never models, HTML or PII. Persist `FileGenerationRequestedEvent` in the owner's Outbox with a stable idempotency key; the Files handler enqueues only the file id. Completion returns through the Files Outbox.
 - Use `IFileAccess` for reads only after owner authorization. There is no public Files download endpoint; Local URL results are `null`, so stream through the owner.
 - Modules never reference Gotenberg or the concrete renderer. Upload assets, never fetch URLs; keep Chromium network/JavaScript restrictions and the host's HTTP resilience opt-out unchanged.
-- Change `FileRecord` state only through aggregate methods. Preserve xmin/lease claims and Ready-object reuse; lease expiry is not an automatic recovery scheduler.
+- Change `FileRecord` state only through aggregate methods. Preserve xmin/lease claims and Ready-object reuse; there is no periodic recovery sweep: an execution that finds a live claim schedules one run for the lease expiry. Each generation attempt writes its own object key; a losing or failed attempt deletes its upload.
 - Never log HTML, model values or exception text. Only whitelisted safe failure messages cross persistence/event/Hangfire boundaries. See [Files and PDF](docs/development/files-and-pdf.md).
 
 <!--#endif-->

@@ -102,7 +102,7 @@ public sealed class GenerationPipelineTests(IntegrationTestFixture fixture)
         var ready = await host.Find(file.IdempotencyKey);
         ready.Status.Should().Be(FileStatus.Ready);
         ready.StorageProvider.Should().Be("Local");
-        ready.StorageKey.Should().Be($"files/{file.Id.Value:N}.pdf");
+        ready.StorageKey.Should().StartWith($"files/{file.Id.Value:N}/").And.EndWith(".pdf");
         ready.ContentType.Should().Be("application/pdf");
         ready.Size.Should().Be(PipelineHost.PdfBytes.Length);
         ready.Sha256.Should().Be(Convert.ToHexStringLower(SHA256.HashData(PipelineHost.PdfBytes)));
@@ -120,6 +120,70 @@ public sealed class GenerationPipelineTests(IntegrationTestFixture fixture)
         await host.Dispatch();
         host.Delivered.Events.Should().ContainSingle(e => e.FileId == file.Id.Value);
         host.AssertSafeLogs(file);
+    }
+
+    [Fact]
+    public async Task Generate_UsesADistinctObjectKeyForEveryAttempt()
+    {
+        using var host = new PipelineHost(fixture);
+        var file = await host.Seed();
+        await host.Execute(file);
+        var first = (await host.Find(file.IdempotencyKey)).StorageKey!;
+        await host.Services.GetRequiredService<IFileStorage>().DeleteAsync(first);
+
+        await host.Execute(file);
+
+        var second = (await host.Find(file.IdempotencyKey)).StorageKey!;
+        second.Should().NotBe(first, "a late writer must never overwrite the object a winning attempt published");
+        second.Should().StartWith($"files/{file.Id.Value:N}/");
+    }
+
+    [Fact]
+    public async Task Generate_WhenCompletionLosesTheClaim_DeletesTheObjectItUploaded()
+    {
+        using var host = new PipelineHost(fixture);
+        var file = await host.Seed();
+        host.Renderer.OnRender = async () =>
+        {
+            // Another worker touches the record while this one renders, so this completion loses on xmin.
+            using var scope = host.Services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<FilesModuleDbContext>().FileRecords
+                .Where(f => f.Id == file.Id)
+                .ExecuteUpdateAsync(set => set.SetProperty(f => f.UpdatedAt, DateTime.UtcNow));
+        };
+
+        await host.Execute(file);
+
+        host.Storage.SaveCalls.Should().Be(1);
+        (await host.Services.GetRequiredService<IFileStorage>().ExistsAsync(host.Storage.LastKey!))
+            .Should().BeFalse("the losing attempt must not leave an unpublished object behind");
+        (await host.Find(file.IdempotencyKey)).Status.Should().Be(FileStatus.Processing);
+        (await host.Events<FileReadyEvent>(file)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Execute_WhenAnotherClaimIsStillLive_SchedulesARecoveryRunAtLeaseExpiry()
+    {
+        using var host = new PipelineHost(fixture);
+        var file = await host.Seed();
+        var claimedAt = TimeProvider.System.GetUtcNow().UtcDateTime;
+        using (var scope = host.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<FilesModuleDbContext>();
+            var tracked = await db.FileRecords.SingleAsync(f => f.Id == file.Id);
+            tracked.StartProcessing(claimedAt, TimeSpan.FromMinutes(10)).IsError.Should().BeFalse();
+            await db.SaveChangesAsync();
+        }
+        var jobsBefore = host.Queue.Jobs.Count;
+
+        await host.Execute(file);
+
+        host.Renderer.Calls.Should().Be(0, "a live claim must not be bypassed");
+        host.Queue.Jobs.Count.Should().Be(jobsBefore + 1, "the early retry must leave a later execution behind");
+        var scheduled = host.Queue.States.Last().Should().BeOfType<ScheduledState>().Subject;
+        scheduled.EnqueueAt.Should().BeCloseTo(claimedAt.AddMinutes(10), TimeSpan.FromMinutes(1));
+        host.Queue.Jobs.Last().Method.Name.Should().Be("ExecuteAsync");
+        host.Queue.Jobs.Last().Args.Should().Equal(file.Id.Value, null);
     }
 
     [Fact]
@@ -542,7 +606,8 @@ internal sealed class PipelineHost : IDisposable
     public sealed class RecordingJobs : IBackgroundJobClient
     {
         public ConcurrentQueue<Job> Jobs { get; } = new();
-        public string Create(Job job, IState state) { Jobs.Enqueue(job); return Guid.NewGuid().ToString(); }
+        public ConcurrentQueue<IState> States { get; } = new();
+        public string Create(Job job, IState state) { Jobs.Enqueue(job); States.Enqueue(state); return Guid.NewGuid().ToString(); }
         public bool ChangeState(string jobId, IState state, string expectedState) => throw new NotSupportedException();
     }
 

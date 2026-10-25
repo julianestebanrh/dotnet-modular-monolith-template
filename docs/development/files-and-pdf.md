@@ -182,7 +182,7 @@ Reads do not regenerate or change status. `IFileStorage` is one configured backe
 |---|---|---|
 | New request | `Request` | Pending; template version is unknown until successful generation. |
 | Pending or Failed | `StartProcessing` | Processing; clear the previous error. |
-| Processing | Another execution before lease expiry | No work; keep the existing claim. |
+| Processing | Another execution before lease expiry | No work; keep the existing claim and schedule one recovery run for when the lease expires. |
 | Processing | `StartProcessing` at or after lease expiry | Processing with a new claim time. |
 | Processing | `RecordTemplateVersion` + `MarkReady` | Ready with provider, opaque key, content type, size and SHA-256; commit `FileReadyEvent` in the same transaction. |
 | Processing | `MarkFailed` | Failed with a safe message; terminal failures commit `FileGenerationFailedEvent` in the same transaction. |
@@ -191,7 +191,7 @@ Reads do not regenerate or change status. `IFileStorage` is one configured backe
 
 - `(OwnerModule, IdempotencyKey)` is unique. Duplicate requests reuse the first record, even if later references differ; use a new stable key for a genuinely different document or revision. The handler enqueues only Pending or Failed records.
 - PostgreSQL `xmin` arbitrates competing claims and completions. Claim persistence happens **before** model lookup, render or storage. A lost concurrency race does not retry the losing completion.
-- The lease defaults to 10 minutes. Set it longer than expected model/render/storage time; it is not renewed during execution. Shutdown cancellation leaves Processing for a later execution to reclaim after expiry. There is no automatic lease-expiry sweep.
+- The lease defaults to 10 minutes. Set it longer than expected model/render/storage time; it is not renewed during execution. Shutdown cancellation leaves Processing for a later execution to reclaim after expiry. There is no periodic lease-expiry sweep: recovery is scheduled by the execution that finds a live claim (it schedules one run for the expiry time), so a Hangfire retry that arrives early is never silently consumed. Every attempt writes its own immutable object key (`files/{fileId}/{attempt}.pdf`); only the attempt that wins the `xmin` completion keeps its object, and a losing or failed attempt deletes the object it uploaded.
 - The job explicitly declares `[AutomaticRetry(Attempts = 3, OnAttemptsExceeded = AttemptsExceededAction.Fail)]`. Classified transient generation failures use **three total attempts**: initial execution (`RetryCount = 0`), retry 1, and terminal retry 2 (`RetryCount >= 2`). Earlier failures release the claim to Failed and throw only a safe retry exception; the final classified failure emits an event and returns. Hangfire's attribute permits three retries for exceptions that escape outside that classified path; do not interpret it as four model/render/storage attempts for an ordinary classified failure.
 - A Failed status alone does not mean retries are exhausted. Permanent failures emit immediately; transient failures emit only on the final classified attempt. Inspect Hangfire and the completion event together. An approved replay can process Failed again; terminal failure is not an immutable tombstone.
 - A failed Ready-object existence probe is classified, not treated as proof of absence; it does not immediately render over an unavailable backend.
@@ -265,6 +265,6 @@ The image is `gotenberg/gotenberg:8.38.1-chromium@sha256:5da4ab7b8fe7326537369e1
 - One `PdfPageOptions` applies to the whole render: A4 (`8.27 × 11.7` inches), half-inch margins, background printing on, portrait by default. This is not a single-page-only renderer; content can span pages. No per-page option sets, header/footer API or advanced Chromium settings are exposed.
 - Template version is resolved at execution and recorded on success, not pinned by the request event. Choose snapshots and stable idempotency keys deliberately.
 - No public Files endpoints, retention workflow, sample business module or email-attachment integration is part of this feature.
-- Inspect stuck jobs in the Admin-only `/hangfire` dashboard; lease expiry alone does not schedule recovery. Follow [Stuck or failed file generation](../operations/runbooks.md#stuck-or-failed-file-generation); never edit state, Outbox or Inbox rows by hand.
+- Inspect stuck jobs in the Admin-only `/hangfire` dashboard; lease expiry alone does not schedule recovery, but an early retry schedules one recovery run for the expiry time. Follow [Stuck or failed file generation](../operations/runbooks.md#stuck-or-failed-file-generation); never edit state, Outbox or Inbox rows by hand.
 
 See [ADR 0004](../decisions/0004-files-module-and-pdf-generation.md) for the architectural choices.

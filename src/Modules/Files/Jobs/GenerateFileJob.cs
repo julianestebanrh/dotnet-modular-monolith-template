@@ -80,7 +80,13 @@ public sealed partial class GenerateFileJob(IServiceScopeFactory scopeFactory, I
             // Regenerate already claims Processing; calling StartProcessing again would reject this claim.
             if (file.Regenerate(clock.GetUtcNow().UtcDateTime).IsError) return;
         }
-        else if (file.StartProcessing(clock.GetUtcNow().UtcDateTime, lease).IsError) return;
+        else if (file.StartProcessing(clock.GetUtcNow().UtcDateTime, lease).IsError)
+        {
+            // Another claim is still live. Consuming this execution silently would leave the file in Processing
+            // forever if that worker died, so schedule one more attempt for when its lease can be reclaimed.
+            ScheduleRecoveryRun(services, file, clock.GetUtcNow().UtcDateTime, lease);
+            return;
+        }
 
         await db.SaveChangesAsync(ct); // xmin arbitration must complete BEFORE model lookup/render/storage.
         LogStatus(logger, fileId, FileStatus.Processing);
@@ -117,7 +123,9 @@ public sealed partial class GenerateFileJob(IServiceScopeFactory scopeFactory, I
             await using var pdf = await services.GetRequiredService<IPdfRenderer>()
                 .RenderAsync(new(html, template.Assets, template.Page), ct);
             var hash = Convert.ToHexStringLower(await SHA256.HashDataAsync(pdf, ct));
-            var key = $"files/{fileId:N}.pdf";
+            // One immutable key per attempt: a late writer whose lease expired can never overwrite the object
+            // that the winning attempt publishes. The winner's key is the one recorded in the Ready metadata.
+            var key = $"files/{fileId:N}/{Guid.NewGuid():N}.pdf";
             pdf.Position = 0;
             await storage.SaveAsync(key, pdf, "application/pdf", ct);
             generated = new(key, pdf.Length, hash, template.Version);
@@ -132,13 +140,39 @@ public sealed partial class GenerateFileJob(IServiceScopeFactory scopeFactory, I
 
         // State and integration event commit atomically. No owner writes or synchronous callbacks.
         var now = clock.GetUtcNow().UtcDateTime;
-        if (file.RecordTemplateVersion(generated.Version).IsError ||
-            file.MarkReady(provider, generated.Key, "application/pdf", generated.Size, generated.Hash, now).IsError)
-            throw new InvalidOperationException("Invalid file completion transition.");
-        db.Enqueue(new FileReadyEvent(fileId, file.OwnerModule, file.OwnerType,
-            file.OwnerId, file.IdempotencyKey, "application/pdf", generated.Size), now);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            if (file.RecordTemplateVersion(generated.Version).IsError ||
+                file.MarkReady(provider, generated.Key, "application/pdf", generated.Size, generated.Hash, now).IsError)
+                throw new InvalidOperationException("Invalid file completion transition.");
+            db.Enqueue(new FileReadyEvent(fileId, file.OwnerModule, file.OwnerType,
+                file.OwnerId, file.IdempotencyKey, "application/pdf", generated.Size), now);
+            await db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            // The object was uploaded but never published (lost the claim, database failure, shutdown):
+            // nothing references it, so remove it instead of leaving an orphan.
+            await TryDeleteAsync(storage, generated.Key);
+            throw;
+        }
         LogStatus(logger, fileId, FileStatus.Ready);
+    }
+
+    private static async Task TryDeleteAsync(IFileStorage storage, string key)
+    {
+        try { await storage.DeleteAsync(key, CancellationToken.None); }
+        catch (Exception) { /* Best effort: a failing cleanup must not mask the original failure. */ }
+    }
+
+    private static void ScheduleRecoveryRun(IServiceProvider services, FileRecord file, DateTime utcNow, TimeSpan lease)
+    {
+        // A small margin makes sure the lease is expired by the time the scheduled run claims the file.
+        var delay = file.UpdatedAt + lease - utcNow;
+        delay = (delay > TimeSpan.Zero ? delay : TimeSpan.Zero) + TimeSpan.FromSeconds(5);
+        var id = file.Id.Value;
+        services.GetRequiredService<IBackgroundJobClient>()
+            .Schedule<GenerateFileJob>(job => job.ExecuteAsync(id, null), delay);
     }
 
     private async Task FailAsync(FilesModuleDbContext db, FileRecord file, GenerationFailure failure,
