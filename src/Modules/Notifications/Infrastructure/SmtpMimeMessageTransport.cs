@@ -15,18 +15,19 @@ internal sealed partial class SmtpMimeMessageTransport(
 {
     private readonly SmtpSettings _settings = options.Value;
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "SmtpSettings.Host is not configured — skipping email send to {To}")]
-    private static partial void LogSkippedSend(ILogger logger, InternetAddressList to);
+    // Addresses and subjects are user data (a document title can be a subject); log only the recipient count.
+    [LoggerMessage(Level = LogLevel.Warning, Message = "SmtpSettings.Host is not configured — skipping email send to {RecipientCount} recipient(s)")]
+    private static partial void LogSkippedSend(ILogger logger, int recipientCount);
 
-    [LoggerMessage(Level = LogLevel.Information, Message = "Email sent to {To} with subject '{Subject}'")]
-    private static partial void LogEmailSent(ILogger logger, InternetAddressList to, string? subject);
+    [LoggerMessage(Level = LogLevel.Information, Message = "Email sent to {RecipientCount} recipient(s)")]
+    private static partial void LogEmailSent(ILogger logger, int recipientCount);
 
     public async Task SendAsync(MimeMessage message, CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(_settings.Host))
         {
             if (logger.IsEnabled(LogLevel.Warning))
-                LogSkippedSend(logger, message.To);
+                LogSkippedSend(logger, message.To.Count);
             return;
         }
 
@@ -45,6 +46,6 @@ internal sealed partial class SmtpMimeMessageTransport(
         await client.DisconnectAsync(quit: true, ct);
 
         if (logger.IsEnabled(LogLevel.Information))
-            LogEmailSent(logger, message.To, message.Subject);
+            LogEmailSent(logger, message.To.Count);
     }
 }

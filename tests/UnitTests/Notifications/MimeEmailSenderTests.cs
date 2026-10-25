@@ -30,7 +30,7 @@ public sealed class MimeEmailSenderTests
     }
 
     [Fact]
-    public async Task SendAsync_WithEmptyHost_SkipsSmtpAndLogsWarningWithoutBodiesOrLinks()
+    public async Task SendAsync_WithEmptyHost_SkipsSmtpAndLogsWarningWithoutAddressesBodiesOrLinks()
     {
         var logger = Substitute.For<ILogger<SmtpMimeMessageTransport>>();
         logger.IsEnabled(LogLevel.Warning).Returns(true);
@@ -49,7 +49,7 @@ public sealed class MimeEmailSenderTests
         var arguments = logs[0].GetArguments();
         arguments[0].Should().Be(LogLevel.Warning);
         var text = arguments[2]!.ToString();
-        text.Should().Be("SmtpSettings.Host is not configured — skipping email send to recipient@example.com");
-        text.Should().NotContain("private-token").And.NotContain("https://");
+        text.Should().Be("SmtpSettings.Host is not configured — skipping email send to 1 recipient(s)");
+        text.Should().NotContain("private-token").And.NotContain("https://").And.NotContain("recipient@example.com");
     }
 }

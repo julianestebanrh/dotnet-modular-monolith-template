@@ -47,6 +47,21 @@ public sealed class DocumentEmailRequestedEventHandlerTests
     }
 
     [Fact]
+    public async Task Handle_WhenAStreamEndsBeforeItsDeclaredSize_SendsOnlyLink()
+    {
+        using var fixture = new Fixture(10);
+        var request = Request();
+        fixture.Metadata(request.Files[0].FileId, 5);
+        fixture.Files.OpenReadAsync(Owner, request.Files[0].FileId, Arg.Any<CancellationToken>())
+            .Returns((Stream)new MemoryStream([1, 2], writable: false));
+        fixture.Ready(request.Files[1].FileId, [3, 4, 5], "text/plain");
+
+        await fixture.Handle(request);
+
+        fixture.AssertLinkOnly();
+    }
+
+    [Fact]
     public async Task Handle_OverTotalLimit_SendsOnlyLinkWithoutOpeningStreams()
     {
         using var fixture = new Fixture(4);

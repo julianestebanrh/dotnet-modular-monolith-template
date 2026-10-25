@@ -94,6 +94,10 @@ public sealed partial class DocumentEmailRequestedEventHandler(
                     actualTotal += read;
                 }
 
+                // A stream that ends before its declared size is a truncated file, never a complete attachment.
+                if (remaining != 0)
+                    return [];
+
                 attachments.Add(new EmailAttachment(reference.FileName, metadata[index].ContentType, content.ToArray()));
             }
 
