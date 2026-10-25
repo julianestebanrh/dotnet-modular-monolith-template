@@ -21,7 +21,7 @@ public static class NotificationsModule
         services.AddScoped<MimeMessageFactory>();
         services.AddScoped<IMimeMessageTransport, SmtpMimeMessageTransport>();
         services.AddScoped<IEmailSender, MimeEmailSender>();
-        services.AddTemplateRendering();
+        services.AddTemplateRendering(configuration);
         services.AddTemplateModel<WelcomeEmailModel>();
         services.AddTemplateModel<EmailConfirmationModel>();
         services.AddTemplateModel<PasswordResetModel>();

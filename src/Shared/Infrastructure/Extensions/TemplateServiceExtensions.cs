@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -9,11 +10,15 @@ namespace ModularMonolith.Shared.Infrastructure.Extensions;
 public static class TemplateServiceExtensions
 {
     /// <summary>
-    /// Adds the standalone singleton renderer. Limits can be configured with TemplateRendererOptions.
+    /// Adds the standalone singleton renderer. Limits can be configured with TemplateRendererOptions and,
+    /// when a configuration is supplied, bound from the Templating section.
     /// </summary>
-    public static IServiceCollection AddTemplateRendering(this IServiceCollection services)
+    public static IServiceCollection AddTemplateRendering(
+        this IServiceCollection services,
+        IConfiguration? configuration = null)
     {
-        services.AddOptions<TemplateRendererOptions>();
+        var options = services.AddOptions<TemplateRendererOptions>();
+        if (configuration is not null) options.Bind(configuration.GetSection("Templating"));
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<TemplateRendererOptions>, TemplateRendererOptionsValidator>());
         services.TryAddSingleton<ITemplateRenderer, FluidTemplateRenderer>();
         return services;
