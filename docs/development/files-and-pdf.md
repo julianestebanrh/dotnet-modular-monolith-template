@@ -106,7 +106,7 @@ using ModularMonolith.Shared.Infrastructure.Outbox;
 // Stable for this document/version; do not generate a new key on each delivery.
 var request = new FileGenerationRequestedEvent(
     "tests.owner", "document", ownerId, "tests.pdf", $"document:{ownerId}:7");
-ownerDb.OutboxMessages.Add(OutboxMessage.Create(request, clock.GetUtcNow().UtcDateTime));
+ownerDb.Enqueue(request, clock.GetUtcNow().UtcDateTime);
 await ownerDb.SaveChangesAsync(ct);
 ```
 

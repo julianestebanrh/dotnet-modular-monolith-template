@@ -32,7 +32,7 @@ internal sealed class ResendConfirmationCommandHandler(
             token,
             appSettings.Value.BaseUrl);
 
-        dbContext.OutboxMessages.Add(OutboxMessage.Create(@event, timeProvider.GetUtcNow().UtcDateTime));
+        dbContext.Enqueue(@event, timeProvider.GetUtcNow().UtcDateTime);
         await dbContext.SaveChangesAsync(ct);
 
         return Result.Success;

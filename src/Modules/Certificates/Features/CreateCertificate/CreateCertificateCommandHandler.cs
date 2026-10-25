@@ -23,7 +23,7 @@ internal sealed class CreateCertificateCommandHandler(
         dbContext.Certificates.Add(certificate);
         var request = new FileGenerationRequestedEvent("certificates", "certificate", certificate.Id.ToString(),
             "certificate", $"certificate:{certificate.Id}");
-        dbContext.OutboxMessages.Add(OutboxMessage.Create(request, utcNow));
+        dbContext.Enqueue(request, utcNow);
         await dbContext.SaveChangesAsync(ct);
 
         return new CreateCertificateResponse(certificate.Id);

@@ -135,8 +135,8 @@ public sealed partial class GenerateFileJob(IServiceScopeFactory scopeFactory, I
         if (file.RecordTemplateVersion(generated.Version).IsError ||
             file.MarkReady(provider, generated.Key, "application/pdf", generated.Size, generated.Hash, now).IsError)
             throw new InvalidOperationException("Invalid file completion transition.");
-        db.OutboxMessages.Add(OutboxMessage.Create(new FileReadyEvent(fileId, file.OwnerModule, file.OwnerType,
-            file.OwnerId, file.IdempotencyKey, "application/pdf", generated.Size), now));
+        db.Enqueue(new FileReadyEvent(fileId, file.OwnerModule, file.OwnerType,
+            file.OwnerId, file.IdempotencyKey, "application/pdf", generated.Size), now);
         await db.SaveChangesAsync(ct);
         LogStatus(logger, fileId, FileStatus.Ready);
     }
@@ -149,8 +149,8 @@ public sealed partial class GenerateFileJob(IServiceScopeFactory scopeFactory, I
         if (file.MarkFailed(failure.SafeMessage, now).IsError)
             throw new InvalidOperationException("Invalid file failure transition.");
         if (failure.IsPermanent || finalAttempt)
-            db.OutboxMessages.Add(OutboxMessage.Create(new FileGenerationFailedEvent(file.Id.Value, file.OwnerModule,
-                file.OwnerType, file.OwnerId, file.IdempotencyKey, failure.SafeMessage), now));
+            db.Enqueue(new FileGenerationFailedEvent(file.Id.Value, file.OwnerModule,
+                file.OwnerType, file.OwnerId, file.IdempotencyKey, failure.SafeMessage), now);
         await db.SaveChangesAsync(ct);
         LogStatus(logger, file.Id.Value, FileStatus.Failed);
         if (!failure.IsPermanent && !finalAttempt)

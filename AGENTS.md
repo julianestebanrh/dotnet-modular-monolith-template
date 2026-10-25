@@ -142,7 +142,7 @@ When adding a cross-module event:
 
 - [ ] Put an immutable record in `Shared/Contracts`, with no business logic.
 - [ ] Add `[EventTypeName]` before events can be queued.
-- [ ] Persist it atomically through the Outbox: domain events via the interceptor; Contract events emitted by a handler via `OutboxMessage.Create(...)` in the same transaction.
+- [ ] Persist it atomically through the Outbox: domain events via the interceptor; Contract events emitted by a handler via `dbContext.Enqueue(event, utcNow)` (`OutboxContextExtensions`) in the same transaction; handlers never reference `OutboxMessage` (`OutboxEnqueueTests`).
 - [ ] Handle it in the receiving module with `[InboxHandlerKey]` and idempotent behavior.
 - [ ] Register the handler in its owning module only.
 

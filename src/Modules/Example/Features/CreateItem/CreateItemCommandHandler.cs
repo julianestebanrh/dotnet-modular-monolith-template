@@ -24,7 +24,7 @@ internal sealed class CreateItemCommandHandler(
         // The ConvertDomainEventsToOutboxMessagesInterceptor handles the internal ItemCreatedDomainEvent.
         // We manually add ExampleItemCreatedEvent because it is a cross-module contract, not a domain event.
         var crossModuleEvent = new ExampleItemCreatedEvent(item.Id.Value, item.Name, item.UserId);
-        dbContext.OutboxMessages.Add(OutboxMessage.Create(crossModuleEvent, utcNow));
+        dbContext.Enqueue(crossModuleEvent, utcNow);
 
         await dbContext.SaveChangesAsync(ct);
 

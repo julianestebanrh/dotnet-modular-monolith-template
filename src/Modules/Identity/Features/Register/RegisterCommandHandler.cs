@@ -77,9 +77,8 @@ internal sealed class RegisterCommandHandler(
                 confirmationToken,
                 baseUrl);
 
-            dbContext.OutboxMessages.AddRange(
-                OutboxMessage.Create(userRegisteredEvent, utcNow),
-                OutboxMessage.Create(emailConfirmationEvent, utcNow));
+            dbContext.Enqueue(userRegisteredEvent, utcNow);
+            dbContext.Enqueue(emailConfirmationEvent, utcNow);
 
             await dbContext.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);

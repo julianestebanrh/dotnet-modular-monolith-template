@@ -34,7 +34,7 @@ public sealed class FileReadyEventHandler(
         var email = new DocumentEmailRequestedEvent("certificates", certificate.RequesterEmail,
             certificate.RecipientName, "Your certificate is ready", "Your certificate is ready to download.",
             [new EmailFileReference(domainEvent.FileId, "certificate.pdf")], downloadUrl);
-        dbContext.OutboxMessages.Add(OutboxMessage.Create(email, now));
+        dbContext.Enqueue(email, now);
         await dbContext.SaveChangesAsync(ct);
     }
 }

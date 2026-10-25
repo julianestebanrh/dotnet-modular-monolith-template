@@ -34,7 +34,7 @@ internal sealed class ForgotPasswordCommandHandler(
             resetToken,
             baseUrl);
 
-        dbContext.OutboxMessages.Add(OutboxMessage.Create(@event, timeProvider.GetUtcNow().UtcDateTime));
+        dbContext.Enqueue(@event, timeProvider.GetUtcNow().UtcDateTime);
 
         await dbContext.SaveChangesAsync(ct);
 
