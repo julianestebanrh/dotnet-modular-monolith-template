@@ -106,6 +106,7 @@ public sealed class OutboxHardeningTests(IntegrationTestFixture fixture)
         collection.AddSingleton(services.GetRequiredService<IInboxService>());
         collection.AddSingleton(new OutboxPayloadProtector(services.GetRequiredService<IDataProtectionProvider>()));
         collection.AddSingleton<IEventHandler<UserRegisteredEvent>>(handler);
+        collection.AddSingleton(TimeProvider.System);
         collection.AddTransient<ProcessOutboxMessagesJob>();
         return collection.BuildServiceProvider();
     }

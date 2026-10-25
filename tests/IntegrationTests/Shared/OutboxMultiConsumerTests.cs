@@ -278,6 +278,7 @@ public sealed class OutboxMultiConsumerTests(IntegrationTestFixture fixture)
         services.AddSingleton(new OutboxPayloadProtector(scope.ServiceProvider.GetRequiredService<IDataProtectionProvider>()));
         foreach (var handler in handlers)
             services.AddScoped(typeof(IEventHandler<FanoutEvent>), handler);
+        services.AddSingleton(TimeProvider.System);
         services.AddTransient<ProcessOutboxMessagesJob>();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
