@@ -73,7 +73,11 @@ public sealed class ResendConfirmationTests(IntegrationTestFixture fixture)
         {
             stored.Should().NotBeNull();
             stored!.EmailConfirmed.Should().Be(user.EmailConfirmed);
-            stored.AnonymizedAt.Should().Be(user.AnonymizedAt);
+            // Postgres keeps microseconds while DateTime keeps 100 ns ticks on Linux.
+            if (user.AnonymizedAt is { } anonymizedAt)
+                stored.AnonymizedAt.Should().BeCloseTo(anonymizedAt, TimeSpan.FromMilliseconds(1));
+            else
+                stored.AnonymizedAt.Should().BeNull();
             stored.AccessFailedCount.Should().Be(user.AccessFailedCount);
             stored.SecurityStamp.Should().Be(user.SecurityStamp);
         }
