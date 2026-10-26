@@ -28,13 +28,60 @@ docker compose up -d
 dotnet run --project src/Api --launch-profile docker
 ```
 
-The Docker profile uses `ASPNETCORE_ENVIRONMENT=Docker` and `appsettings.Docker.json` for localhost database and Redis endpoints. For the complete stack:
+The Docker profile uses `ASPNETCORE_ENVIRONMENT=Docker` and `appsettings.Docker.json` for localhost database and Redis endpoints. This default Compose/Aspire setup is local development infrastructure, not a production security baseline.
+
+### Full-stack reference: required credentials, not production readiness
+
+`docker-compose.full.yml` is a **local-only reference**, even though the API runs with `ASPNETCORE_ENVIRONMENT=Production`. It is not a staging/production deployment recipe and will not necessarily start with credentials alone: Production validation still applies. Docker/Aspire service names and connection-string keys remain unchanged.
+
+1. Inject `POSTGRES_USER`, `POSTGRES_PASSWORD` and `JWT_SECRET` from your operator environment or secret manager. There are no database credential defaults; unset **or empty** values fail Compose interpolation. The JWT signing secret must also satisfy startup validation (at least 32 bytes). Do not paste real values into source, commands saved in shell history, CI output or this guide.
+2. Supply additional API configuration through a private deployment override/runtime secret injection. Review the gates below before starting. Database values interpolated into `ConnectionStrings__appdb` must be valid Npgsql connection-string values; if values require quoting/escaping (for example semicolons), override the complete connection string using your deployment's secret mechanism.
+3. Validate without rendering secrets, then start only the configured local reference:
 
 ```bash
-JWT_SECRET="your-secret" docker compose -f docker-compose.full.yml up --build
+# Assumes credentials and the additional runtime settings have already been supplied.
+docker compose -f docker-compose.full.yml config --quiet
+docker compose -f docker-compose.full.yml up --build
 ```
 
-The Dockerfile uses SDK-to-runtime multi-stage builds, a non-root user, and project-file-first copy order for restore-layer caching.
+`config --quiet` checks interpolation and Compose structure, **not** application startup or dependency security. Plain `docker compose config` renders credentials: do not publish its output. Environment injection avoids checked-in defaults but is not a secret store; Docker inspection can expose container environment variables. Protect operator access and inject/mount runtime secrets with your deployment platform. Do not use build arguments for secrets.
+
+### Database privileges and persistent volumes
+
+The official PostgreSQL image creates `POSTGRES_USER` as a **bootstrap superuser** when initializing a new volume. This reference deliberately reuses that account for the API and its startup migrations; replacing `postgres/postgres` is **not a fully least-privilege role model**. No new provisioning framework or automatic role separation is included.
+
+| Role | Adopter responsibility before production |
+|---|---|
+| Bootstrap/owner | Provision the database and schema ownership with a restricted administrative workflow; keep these credentials out of the running API. |
+| Migration | Review module-owned forward migration SQL and grant deployment-time DDL rights deliberately. The current API runs migrations and Hangfire schema initialization on startup; separating this identity requires an adopter-owned rollout/startup change, not just changing the password. |
+| Runtime | Establish a non-superuser identity with only the required schema/table/sequence and background-job permissions; validate Outbox/Inbox, Identity, audit, Data Protection and Hangfire paths under those grants. |
+
+`POSTGRES_USER`/`POSTGRES_PASSWORD` initialize an **empty** `postgres_data` volume only. Changing environment values does not rotate existing database credentials or recreate roles; coordinate database-side rotation and API connection updates. Preserve existing data, test backups/restores, and never delete volumes as a password-reset procedure. See [persistence and migrations](development/persistence-and-migrations.md).
+
+### Production gates the reference does not supply
+
+- **Ingress and identity:** configure TLS termination, an HTTPS `AppSettings__BaseUrl`, explicit trusted `ForwardedHeaders__KnownProxies__0` or `ForwardedHeaders__KnownNetworks__0`, and valid JWT settings. Do not bypass [identity/security validation](development/identity-and-security.md) to make the example boot. The API's `5000:8080` binding is not a hardened ingress.
+- **Mail and encryption:** supply a reachable production SMTP service with its required credentials/TLS policy; the reference's localhost SMTP default is not a mail service in the API container. Persist and protect the shared Data Protection key ring, mounting the production certificate at runtime and injecting its password outside the image. See [email templates](development/email-templates.md) and [key protection](development/persistence-and-migrations.md#data-protection-key-ring).
+- **Redis:** this reference uses an unauthenticated Redis service on the Compose network with AOF and a named volume. It is not public-facing and must not be exposed as-is. Authentication/ACLs, TLS/network isolation, capacity, persistence/backup/recovery and eviction policy are adopter-owned production gates. Redis also holds access-token revocations, not only disposable query cache entries: losing or evicting a revocation can re-admit a logged-out token until expiry. AOF plus a volume is not proof of failover, zero data loss or safe outage behavior.
+- **Operations:** establish role separation, secret rotation, private dependency networks, resource limits, dependency readiness, monitoring and restore/rollout rehearsals. Passing structural tests or a local Compose check is not live production certification.
+
+### Build context and runtime inputs
+
+The Dockerfile uses SDK-to-runtime multi-stage builds, a non-root user, and project-file-first copy order for restore-layer caching. `.dockerignore` excludes root/nested `.env` and `.env.*`, conventional secret/certificate paths and key formats, local settings/Compose overrides, VCS/IDE/Aspire/agent state, and .NET/npm/test/publish outputs **before** `COPY . .`. Never keep required build assets in those local-only paths; mount private certificates and configuration at runtime instead.
+
+Tracked project/solution/build properties, source, migrations, checked-in non-secret `appsettings*.json`, Liquid templates, compiled email HTML, PDF assets and optional module inputs remain available. These exclusions are a defense against conventional local paths, not a scanner for arbitrary secret names or values. Keep tracked configuration non-secret and review new local storage/output paths before building.
+
+`ContainerHardeningTests` keeps deterministic structural guards in the architecture suite and validates required credentials/service wiring through `docker compose config` when the Compose CLI is available. Compose cases explicitly skip when the CLI is absent; neither ordinary unit nor architecture runs require a Docker daemon.
+
+For public build-context proof, use a separate local functional check: create an isolated **synthetic filesystem directory**, copy only `.dockerignore`, add a `FROM scratch` / `COPY . /` Dockerfile and dummy files at representative excluded and required-input paths, then export to another isolated directory:
+
+```bash
+# Both paths must point to dedicated synthetic test directories, NEVER the repository.
+docker build --pull=false --network=none \
+  --output="type=local,dest=$SYNTHETIC_OUTPUT" "$SYNTHETIC_CONTEXT"
+```
+
+Assert that excluded dummy files are absent and required inputs remain byte-identical. Do not use a stdin-tar build as the ignore oracle: the observed tar-input path did not apply these exclusions. This check needs a local daemon but no base-image pull or running application; never send the actual repository, local secret files or rendered secret configuration as test input.
 
 <!--#if (IncludePdf)-->
 ### Optional Files and PDF runtime
