@@ -66,7 +66,34 @@ Each name must have a `.mjml`, a `.html.liquid`, and a `.txt.liquid`. The build 
 
 ## SMTP settings and custom headers
 
-`SmtpSettings` binds from the `SmtpSettings` section. An empty `Host` skips sending and logs a warning.
+`SmtpSettings` binds from the `SmtpSettings` section. **Production requires a configured SMTP transport**: invalid settings fail application startup (`ValidateOnStart`), before the sender is used. A missing/blank host also throws at send time in Production if options validation was bypassed; it never acknowledges a skipped delivery as success.
+
+### Production transport contract
+
+| Setting | Production requirement |
+|---|---|
+| `Host` | Non-blank DNS hostname or IP address, not a URL or `host:port`. `localhost` is accepted for an operator-managed relay. |
+| `FromEmail` | One bare email address with a valid domain/host part; no display name, address list or control characters. Put the display name in `FromName`. |
+| `Port` | Integer from 1 through 65535 (default 587). |
+| `Username`, `Password` | Both non-blank, or both empty. Empty credentials intentionally support approved unauthenticated relays; the transport skips authentication. Supply credentials through a secret store, never commit them. |
+| `EnableSsl` | `true` (default) requires STARTTLS; `false` uses plaintext SMTP. Implicit TLS/SMTPS is not supported by this setting; choose a STARTTLS endpoint instead. |
+
+The adopting team must provision a real provider or approved relay, authorize the sender/domain, select the provider's port and TLS/authentication policy, supply secrets, and monitor delivery failures and Outbox retries/dead letters. For unauthenticated relays, restrict network access and permitted senders at the relay. Validation checks configuration shape only: it does not connect to SMTP, verify credentials, certify network security or prove inbox delivery. SMTP connection, TLS, authentication and send failures propagate to the caller/Outbox retry path, not a successful no-send.
+
+Startup transport errors are fixed messages that never repeat configured values:
+
+- `SmtpSettings:Host must be a valid SMTP host in Production.`
+- `SmtpSettings:FromEmail must be a single valid email address in Production.`
+- `SmtpSettings:Port must be between 1 and 65535 in Production.`
+- `SmtpSettings:Username and SmtpSettings:Password must both be non-blank or both be empty in Production.`
+
+Multiple invalid fields produce multiple failures. Values that cannot bind to their types (for example a non-integer port or non-boolean `EnableSsl`) fail with `SmtpSettings contains an invalid configuration value; check setting types.` in every environment; raw binder exceptions and their value-bearing inner exceptions are not exposed. Correct the named fields/types in configuration or their `SmtpSettings__...` environment-variable overrides without copying secret values into logs or support tickets.
+
+### Development and local mail catchers
+
+Outside Production, an absent/blank `Host` still skips sending and logs only a warning with the recipient count; it does not log addresses, subjects or bodies. This is a development convenience, not a delivery guarantee. Development and the local Docker profile continue to support Mailpit (`localhost:1025`, `EnableSsl=false`, empty credentials). No TLS or authentication requirement is added for local mail catchers. Header and attachment-limit validation below remains active in **every** environment.
+
+### Custom headers
 
 `SmtpSettings:Headers` (empty by default in `src/Api/appsettings.json`) adds fixed headers to every message. Only names starting with `X-` are accepted (`^X-[A-Za-z0-9-]+$`); values must be non-empty, free of control characters, and at most 998 characters. Invalid settings fail application startup (`ValidateOnStart`) and the error never repeats the value.
 

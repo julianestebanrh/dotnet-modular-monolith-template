@@ -14,9 +14,24 @@ public static class NotificationsModule
         this IServiceCollection services,
         IConfiguration configuration)
     {
+        var smtpSection = configuration.GetSection("SmtpSettings");
         services.AddSingleton<IValidateOptions<SmtpSettings>, SmtpSettingsValidator>();
+        services.AddSingleton<IOptionsChangeTokenSource<SmtpSettings>>(
+            new ConfigurationChangeTokenSource<SmtpSettings>(smtpSection));
         services.AddOptions<SmtpSettings>()
-            .Bind(configuration.GetSection("SmtpSettings"))
+            .Configure(settings =>
+            {
+                try
+                {
+                    smtpSection.Bind(settings);
+                }
+                catch (InvalidOperationException)
+                {
+                    // Binder exceptions (including inner exceptions) can echo configuration secrets.
+                    throw new OptionsValidationException(Options.DefaultName, typeof(SmtpSettings),
+                        ["SmtpSettings contains an invalid configuration value; check setting types."]);
+                }
+            })
             .ValidateOnStart();
         services.AddScoped<MimeMessageFactory>();
         services.AddScoped<IMimeMessageTransport, SmtpMimeMessageTransport>();
