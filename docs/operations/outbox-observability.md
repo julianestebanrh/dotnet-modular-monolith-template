@@ -1,0 +1,39 @@
+# Outbox observability
+
+The Outbox processor publishes metrics through the `ModularMonolith` meter, already exported by `ServiceDefaults` (OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set). Every Outbox instrument carries a `context` tag with the owning module schema (`identity`, `example`, ...), so a stuck module is visible on its own.
+
+## Signals
+
+| Instrument | Type | Meaning |
+|---|---|---|
+| `modular_monolith.outbox.processed` | counter | Messages whose handlers all succeeded. |
+| `modular_monolith.outbox.retried` | counter | Failed delivery attempts that will be retried. |
+| `modular_monolith.outbox.failed` | counter | Messages dead-lettered (retries exhausted, unknown type, or undeserializable). Needs human remediation. |
+| `modular_monolith.outbox.pending` | gauge | Unprocessed messages left after the last pass. |
+| `modular_monolith.outbox.oldest_pending_age` | gauge (s) | Age of the oldest unprocessed message; `0` when the backlog is empty. It keeps growing if the processor stops. |
+| `modular_monolith.outbox.last_pass_timestamp` | gauge (Unix s) | When the last pass over the context completed. |
+| `modular_monolith.outbox.pass.duration` | histogram (s) | Duration of one pass over one context. |
+
+Counters are recorded only after the pass outcomes are saved, so a failed save that redelivers the batch is not counted twice. Counters are per process and reset on restart; use `increase()`/`rate()` style queries, never absolute values. The backlog gauges come from one aggregate query per context per pass (it uses the partial index `ix_outbox_unprocessed`); if that query fails, the pass still succeeds, a warning is logged and the gauges go stale, which `last_pass_timestamp` exposes.
+
+Exporters rename instruments (for example Prometheus replaces dots and appends unit suffixes); check the exact names in your backend.
+
+## Alert candidates
+
+Thresholds depend on your traffic, handler latency and on-call policy, so the template does not ship values. Choose and record them in your deployment.
+
+| Condition | Why it matters |
+|---|---|
+| `now - last_pass_timestamp` above a multiple of the 10-second schedule | The processor is not running or cannot finish a pass (Hangfire down, database unavailable, handler hanging past the five-minute lease). |
+| `oldest_pending_age` above your delivery objective | Work is arriving faster than it drains, or a message keeps failing. |
+| `pending` rising across several passes | Sustained backlog. |
+| Any `failed` increase | A message was dead-lettered; the owning team must decide remediation (see the runbook). |
+| High `retried` rate | A downstream dependency (SMTP, storage) is degraded even though nothing is lost yet. |
+
+With several app instances, aggregate the gauges with `max` per `context` (the processors share one table, so each reports the same backlog) and the counters with `sum`.
+
+## Logs
+
+The processor logs one entry per event, never message content: `Outbox message {Id} failed (attempt n/3)` (warning), `... dead-lettered after 3 retries` (error), `Could not resolve type` and `Could not deserialize` (error), and `Outbox message {Id} failed for handler {HandlerKey}` (error, with the exception type). Collect at least `Error` level for `ModularMonolith.Shared.Infrastructure.Outbox` and correlate by message id with `outbox_messages.error`.
+
+Follow the [runbook](runbooks.md#stuck-or-failed-hangfire-or-outbox-processing) when an alert fires.

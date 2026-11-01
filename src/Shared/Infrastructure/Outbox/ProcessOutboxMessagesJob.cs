@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Domain;
 using ModularMonolith.Shared.Infrastructure.Inbox;
+using ModularMonolith.Shared.Infrastructure.Metrics;
 
 namespace ModularMonolith.Shared.Infrastructure.Outbox;
 
@@ -28,6 +29,7 @@ public sealed partial class ProcessOutboxMessagesJob(
     IServiceScopeFactory scopeFactory,
     ILogger<ProcessOutboxMessagesJob> logger,
     OutboxPayloadProtector protector,
+    ModularMonolithMetrics metrics,
     TimeProvider timeProvider)
 {
     private const int BatchSize = 20;
@@ -47,6 +49,9 @@ public sealed partial class ProcessOutboxMessagesJob(
 
     private async Task ProcessContextAsync(IServiceProvider services, IOutboxContext db)
     {
+        var startedAt = timeProvider.GetTimestamp();
+        var contextName = ContextName((DbContext)db);
+        var tally = new PassTally();
         var messages = await ClaimBatchAsync(db, timeProvider.GetUtcNow().UtcDateTime);
 
         foreach (var message in messages)
@@ -59,6 +64,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                     LogTypeNotFound(logger, message.Type, message.Id);
                     message.Error = $"Type not found: {message.Type}";
                     message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
+                    tally.DeadLettered++;
                     continue;
                 }
 
@@ -68,6 +74,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                     LogDeserializationFailed(logger, message.Id);
                     message.Error = "Deserialization returned null";
                     message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
+                    tally.DeadLettered++;
                     continue;
                 }
 
@@ -85,7 +92,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                 if (handlers.Select(handler => handler.Key).Distinct(StringComparer.Ordinal).Count() != handlers.Count)
                 {
                     LogDuplicateHandlerKeys(logger, message.Id);
-                    RecordFailure(message, "Duplicate handler keys");
+                    RecordFailure(message, "Duplicate handler keys", tally);
                     continue;
                 }
 
@@ -120,14 +127,20 @@ public sealed partial class ProcessOutboxMessagesJob(
                 }
 
                 if (failures.Count == 0)
+                {
                     message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
+                    tally.Processed++;
+                }
                 else
+                {
                     RecordFailure(message,
-                        $"{failures.Count} of {handlers.Count} handlers failed: {string.Join(", ", failures.Distinct(StringComparer.Ordinal))}");
+                        $"{failures.Count} of {handlers.Count} handlers failed: {string.Join(", ", failures.Distinct(StringComparer.Ordinal))}",
+                        tally);
+                }
             }
             catch (Exception ex)
             {
-                RecordFailure(message, ex.GetType().Name, ex);
+                RecordFailure(message, ex.GetType().Name, tally, ex);
             }
             finally
             {
@@ -147,9 +160,49 @@ public sealed partial class ProcessOutboxMessagesJob(
         }
 
         await db.SaveChangesAsync(CancellationToken.None);
+
+        // Counted only once the outcomes are persisted, so a failed save that redelivers the batch is not double counted.
+        for (var i = 0; i < tally.Processed; i++) metrics.RecordOutboxMessageProcessed(contextName);
+        for (var i = 0; i < tally.Retried; i++) metrics.RecordOutboxMessageRetried(contextName);
+        for (var i = 0; i < tally.DeadLettered; i++) metrics.RecordOutboxMessageFailed(contextName);
+        await PublishBacklogAsync(db, contextName, startedAt);
     }
 
-    private void RecordFailure(OutboxMessage message, string error, Exception? exception = null)
+    // Observability must never break delivery: a failed backlog query is logged and the pass still succeeds.
+    private async Task PublishBacklogAsync(IOutboxContext db, string contextName, long startedAt)
+    {
+        try
+        {
+            var backlog = await db.OutboxMessages
+                .AsNoTracking()
+                .Where(message => message.ProcessedOnUtc == null)
+                .GroupBy(_ => 1)
+                .Select(group => new { Count = group.LongCount(), Oldest = group.Min(message => message.OccurredOnUtc) })
+                .SingleOrDefaultAsync();
+
+            metrics.RecordOutboxPass(
+                contextName,
+                timeProvider.GetElapsedTime(startedAt),
+                backlog?.Count ?? 0,
+                backlog?.Oldest);
+        }
+        catch (Exception ex)
+        {
+            LogBacklogUnavailable(logger, ex, contextName);
+        }
+    }
+
+    private static string ContextName(DbContext db) =>
+        db.Model.FindEntityType(typeof(OutboxMessage))?.GetSchema() ?? db.Model.GetDefaultSchema() ?? "default";
+
+    private sealed class PassTally
+    {
+        public int Processed { get; set; }
+        public int Retried { get; set; }
+        public int DeadLettered { get; set; }
+    }
+
+    private void RecordFailure(OutboxMessage message, string error, PassTally tally, Exception? exception = null)
     {
         message.RetryCount++;
         message.Error = $"{error} (attempt {message.RetryCount}/{MaxRetries})";
@@ -157,10 +210,12 @@ public sealed partial class ProcessOutboxMessagesJob(
         if (message.RetryCount >= MaxRetries)
         {
             message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
+            tally.DeadLettered++;
             LogDeadLettered(logger, exception, message.Id, MaxRetries);
         }
         else
         {
+            tally.Retried++;
             LogRetryWarning(logger, exception, message.Id, message.RetryCount, MaxRetries);
         }
     }
@@ -198,6 +253,9 @@ public sealed partial class ProcessOutboxMessagesJob(
         // RETURNING does not guarantee order; keep FIFO within the batch.
         return claimed.OrderBy(message => message.OccurredOnUtc).ToList();
     }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox backlog metrics unavailable for context {Context}")]
+    private static partial void LogBacklogUnavailable(ILogger logger, Exception ex, string context);
 
     [LoggerMessage(Level = LogLevel.Debug, Message = "Inbox hit — skipping outbox message {Id} for handler {HandlerKey}")]
     private static partial void LogInboxHit(ILogger logger, Guid id, string handlerKey);

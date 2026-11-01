@@ -2,6 +2,7 @@ using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ModularMonolith.Shared.Infrastructure.Inbox;
+using ModularMonolith.Shared.Infrastructure.Metrics;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.Shared.Infrastructure.Extensions;
@@ -14,6 +15,8 @@ public static class OutboxServiceExtensions
         services.AddOptions<OutboxOptions>().BindConfiguration("Outbox");
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<OutboxPayloadProtector>();
+        services.AddMetrics();
+        services.TryAddSingleton<ModularMonolithMetrics>();
         services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
         services.AddTransient<ProcessOutboxMessagesJob>();
         services.AddTransient<CleanupOutboxMessagesJob>();

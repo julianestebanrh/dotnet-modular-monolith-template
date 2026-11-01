@@ -8,6 +8,7 @@ using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Domain;
 using ModularMonolith.Shared.Infrastructure.Auditing;
 using ModularMonolith.Shared.Infrastructure.Inbox;
+using ModularMonolith.Shared.Infrastructure.Metrics;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.IntegrationTests.Shared;
@@ -302,6 +303,8 @@ public sealed class OutboxMultiConsumerTests(IntegrationTestFixture fixture)
         foreach (var handler in handlers)
             services.AddScoped(typeof(IEventHandler<FanoutEvent>), handler);
         services.AddSingleton(TimeProvider.System);
+        services.AddMetrics();
+        services.AddSingleton<ModularMonolithMetrics>();
         services.AddTransient<ProcessOutboxMessagesJob>();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }

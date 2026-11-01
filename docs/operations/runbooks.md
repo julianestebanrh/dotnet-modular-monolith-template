@@ -105,6 +105,7 @@ Escalate to the security owner if token-revocation behavior may have been affect
 - An Admin observes failed, queued, or recurring-job problems at `/hangfire`.
 - Expected asynchronous effects are delayed beyond the normal 10-second Outbox processing interval.
 - Logs show Outbox handler failures, retries, or messages processed as dead-lettered with an error.
+- Outbox metrics alert (stale `last_pass_timestamp`, growing `oldest_pending_age`, any `failed` increase); see [Outbox observability](outbox-observability.md).
 
 ### Safe immediate actions
 
