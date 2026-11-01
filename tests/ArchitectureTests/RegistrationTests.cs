@@ -99,25 +99,20 @@ public sealed class RegistrationTests
     }
 
     [Fact]
-    public void TokenRevocation_MustUseStrictUnkeyedCache_NotBestEffortSingleton()
+    public void TokenRevocation_MustBeScoped_AndIdentityMustNotDependOnCache()
     {
         using var provider = BuildMinimalServiceProvider();
-        var strict = provider.GetRequiredService<ICacheService>();
-        var bestEffort = provider.GetRequiredKeyedService<ICacheService>(CacheServiceKeys.BestEffort);
-        Assert.Equal("RedisCacheService", strict.GetType().Name);
-        Assert.Equal("BestEffortCacheService", bestEffort.GetType().Name);
-        Assert.NotSame(strict, bestEffort);
-        using var scope = provider.CreateScope();
-        Assert.Same(bestEffort, scope.ServiceProvider.GetRequiredKeyedService<ICacheService>(CacheServiceKeys.BestEffort));
-        Assert.Same(strict, scope.ServiceProvider.GetRequiredService<ICacheService>());
-
-        var revocation = provider.GetRequiredService<ITokenRevocationService>();
-        var cacheParameter = revocation.GetType().GetConstructors().Single().GetParameters()
-            .Single(p => p.ParameterType == typeof(ICacheService));
-        Assert.DoesNotContain(cacheParameter.GetCustomAttributes(false), a => a is FromKeyedServicesAttribute);
-        var capturedCache = revocation.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-            .Single(f => f.FieldType == typeof(ICacheService)).GetValue(revocation);
-        Assert.Same(strict, capturedCache);
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+        var revocation = first.ServiceProvider.GetRequiredService<ITokenRevocationService>();
+        Assert.Same(revocation, first.ServiceProvider.GetRequiredService<ITokenRevocationService>());
+        Assert.NotSame(revocation, second.ServiceProvider.GetRequiredService<ITokenRevocationService>());
+        var result = NetArchTest.Rules.Types.InAssembly(typeof(IdentityModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny(
+                typeof(ICacheService).FullName!, "StackExchange.Redis", "Microsoft.Extensions.Caching",
+                "ModularMonolith.Shared.Infrastructure.Caching")
+            .GetResult();
+        Assert.True(result.IsSuccessful, "Identity authentication must not depend on Redis or any cache.");
     }
 
     /// <summary>

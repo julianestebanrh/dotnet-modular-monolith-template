@@ -58,7 +58,6 @@ public sealed class LogoutEndpoint : IEndpoint
         .WithName("Logout")
         .Produces(StatusCodes.Status204NoContent)
         .ProducesProblem(StatusCodes.Status401Unauthorized)
-        .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
         .RequireAuthorization();
     }
 }

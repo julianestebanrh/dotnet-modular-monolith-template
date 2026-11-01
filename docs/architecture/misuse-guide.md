@@ -190,9 +190,9 @@ services.AddSingleton<ICacheService, RedisCacheService>();  // Singleton
 
 ### ❌ Best-effort caching for security or write guarantees
 
-The keyed singleton `ICacheService` (`CacheServiceKeys.BestEffort`) deliberately returns misses/no-ops on failures, with a 500 ms deadline and 30-second breaker. It is appropriate for query caching and legacy response replay, **not authorization, revocation, or transactional idempotency/write guarantees**. A false `ExistsAsync` result from this service is not proof that a token is unrevoked. The denylist must use the strict, unkeyed singleton; it fails closed with a bounded `503`. Both policies must remain Singleton.
+The keyed singleton `ICacheService` (`CacheServiceKeys.BestEffort`) deliberately returns misses/no-ops on failures, with a 500 ms deadline and 30-second breaker. It is appropriate for query caching and legacy response replay, **not authorization, revocation, or transactional idempotency/write guarantees**. A false `ExistsAsync` result from this service is not proof that a token is unrevoked. Identity must not depend on any cache: its scoped PostgreSQL denylist is checked per request and written in the logout transaction. Redis failure cannot affect authentication. The unkeyed raw adapter remains Singleton as the best-effort wrapper's backing implementation, not as a security store.
 
-**Test that catches it**: `RegistrationTests.TokenRevocation_MustUseStrictUnkeyedCache_NotBestEffortSingleton`
+**Test that catches it**: `RegistrationTests.TokenRevocation_MustBeScoped_AndIdentityMustNotDependOnCache`
 
 ---
 

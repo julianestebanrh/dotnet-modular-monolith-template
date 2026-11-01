@@ -115,7 +115,7 @@ The query pipeline and legacy HTTP replay resolve the **keyed singleton** `ICach
 
 Misses run the database/handler normally. The breaker is process-local; a fresh instance or a probe after cool-down can pay the deadline once. Timed-out Redis operations may complete later. Invalidation is also best-effort: an entry written before an outage can survive a failed removal and reappear after recovery until its original TTL expires, bounded by `CacheDuration`. Use this only where that staleness is acceptable. There are currently no application callers of `RemoveAsync`; new invalidation callers must explicitly select the appropriate cache policy.
 
-**Never use the keyed best-effort cache for a security decision or transactional idempotency/write guarantee.** The unkeyed `ICacheService` remains strict and propagates failures. The JTI denylist uses only that strict service and retains its separate fail-closed, one-second bounded `503` contract; cache fallback does not bypass bearer-token validation.
+**Never use Redis or the best-effort cache for a security decision or transactional idempotency/write guarantee.** Redis is cache-only. The JTI denylist uses scoped Identity PostgreSQL persistence, independent of Redis; cache fallback never bypasses bearer-token validation. The unkeyed `ICacheService` singleton remains as the raw adapter used internally by the best-effort wrapper and for adopters who explicitly require propagated cache failures; no application/security consumer uses it directly. Retaining this registration avoids changing the existing wrapper/registration contract, not a second security policy.
 
 ```csharp
 public sealed record GetProductsQuery(string? Cursor, int PageSize = 20)

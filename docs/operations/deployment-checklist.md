@@ -36,12 +36,13 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Confirm owners register templates/model providers, authorize scoped model reads/downloads, handle both completion events idempotently, and never log HTML, models or exception text. See [Files and PDF](../development/files-and-pdf.md).
 
 <!--#endif-->
-### Redis denylist contract
+### PostgreSQL revocation and disposable Redis cache
 
-- [ ] Redis uses `maxmemory-policy noeviction`, with capacity monitoring, and is not shared with an evicting cache. Denylist TTL equals remaining token life; any other policy (including `volatile-*`) can silently un-revoke tokens. Separate database numbers do not isolate eviction.
-- [ ] AOF and a persistent data volume are configured and recovery is verified. Accept explicitly that AOF `everysec` can lose about one second of revocations on a crash; restarting without persistence loses all revocations, with exposure bounded by `JwtSettings:AccessTokenMinutes` (15 by default).
-- [ ] Operators and clients understand fail-closed `503 application/problem+json` with `Retry-After: 1`, the one-second denylist deadline, and DB-first logout retry after a write failure. No fail-open mode is supplied; any adopter change requires its own security decision.
-- [ ] Exercise Redis outage and recovery on isolated infrastructure: requests carrying a token return `503`, while requests without a token and the health endpoints remain up, recovered logout succeeds, and a logged-out access token returns `401`. Readiness remains Degraded=`200` to retain other useful traffic, not to certify authentication health.
+- [ ] Apply the additive Identity `AddRevokedAccessTokens` migration before enabling new writers/validators; review its primary key and expiry index. Plan a coordinated transition from Redis revocations: drain old validators and invalidate outstanding tokens, or provide a separately reviewed backfill. Do not mix old/new denylist readers during rollout without that plan.
+- [ ] Confirm PostgreSQL backups/restores preserve `identity.revoked_access_tokens`. Authentication performs one indexed lookup per valid token; include this load in database capacity planning.
+- [ ] Confirm the daily `cleanup-revoked-access-tokens` Hangfire job is registered; it deletes only rows expired more than one hour ago and logs the count.
+- [ ] Redis is cache-only: choose capacity, network security and eviction policy for disposable query/replay entries. `noeviction` is no longer a security requirement.
+- [ ] Exercise startup, outage and recovery with Redis unreachable: login/refresh/authenticated reads/logout still work, logged-out access tokens return `401`, and health endpoints return `200` (Redis readiness Degraded). Expect higher database load and no legacy replay during the outage; owner-ledger guarantees are unaffected.
 
 ### Readiness to operate
 

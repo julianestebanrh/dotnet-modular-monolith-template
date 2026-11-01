@@ -4,27 +4,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModularMonolith.Api.Middleware;
-using ModularMonolith.Shared.Application.Exceptions;
 
 namespace ModularMonolith.UnitTests.Api;
 
 public sealed class TokenRevocationExceptionMappingTests
 {
-    [Fact]
-    public async Task DenylistUnavailable_Returns503ProblemAndRetryAfter()
-    {
-        using var services = new ServiceCollection().AddLogging().AddOptions().BuildServiceProvider();
-        var context = new DefaultHttpContext { RequestServices = services };
-        await using var body = new MemoryStream();
-        context.Response.Body = body;
-        var sut = new GlobalExceptionHandlerMiddleware(_ => throw new TokenRevocationUnavailableException(),
-            NullLogger<GlobalExceptionHandlerMiddleware>.Instance);
-        await sut.InvokeAsync(context);
-        context.Response.StatusCode.Should().Be(503);
-        context.Response.ContentType.Should().StartWith("application/problem+json");
-        context.Response.Headers.RetryAfter.ToString().Should().Be("1");
-    }
-
     [Fact]
     public async Task RequestCancellation_PropagatesWithout503()
     {

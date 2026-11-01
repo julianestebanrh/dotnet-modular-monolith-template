@@ -41,9 +41,13 @@ public abstract class HealthOutageFixtureBase : IAsyncLifetime
 
     public HttpClient Client { get; private set; } = null!;
 
+    protected virtual bool StopRedisBeforeStartup => false;
+
     public virtual async Task InitializeAsync()
     {
         await Task.WhenAll(Postgres.StartAsync(), Redis.StartAsync());
+        var redisConnectionString = Redis.GetConnectionString();
+        if (StopRedisBeforeStartup) await Redis.StopAsync();
 
         Factory = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -54,7 +58,7 @@ public abstract class HealthOutageFixtureBase : IAsyncLifetime
                     {
                         ["ConnectionStrings:appdb"] = Postgres.GetConnectionString(),
                         ["ConnectionStrings:Database"] = Postgres.GetConnectionString(),
-                        ["ConnectionStrings:redis"] = Redis.GetConnectionString(),
+                        ["ConnectionStrings:redis"] = redisConnectionString,
                         ["JwtSettings:Secret"] = "test-secret-key-minimum-32-chars-long!!",
                         ["JwtSettings:Issuer"] = "ModularMonolith",
                         ["JwtSettings:Audience"] = "ModularMonolith",
@@ -137,15 +141,10 @@ public sealed class PostgresOutageFixture : HealthOutageFixtureBase
 /// <summary>
 /// Variant where Redis is unreachable.
 ///
-/// Starts both containers, runs migrations against Postgres, then stops Redis.
-/// Postgres stays up so the host stays healthy and the Postgres readiness check
-/// continues to report Healthy.
+/// Stops Redis BEFORE creating the host, proving startup and requests need only PostgreSQL.
+/// The stopped container's assigned address is retained in configuration.
 /// </summary>
 public sealed class RedisOutageFixture : HealthOutageFixtureBase
 {
-    public override async Task InitializeAsync()
-    {
-        await base.InitializeAsync();
-        await Redis.StopAsync();
-    }
+    protected override bool StopRedisBeforeStartup => true;
 }

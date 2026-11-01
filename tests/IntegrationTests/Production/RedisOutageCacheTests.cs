@@ -15,7 +15,7 @@ namespace ModularMonolith.IntegrationTests.Production;
 public sealed class RedisOutageCacheTests(RedisOutageFixture fixture) : IClassFixture<RedisOutageFixture>
 {
     [Fact]
-    public async Task CachedQuery_RemainsAvailableWhileBearerRequestsStillFailClosed()
+    public async Task CachedQuery_RemainsAvailableOverHttpWithRedisDown()
     {
         var email = $"cache-outage-{Guid.NewGuid():N}@example.test";
         using var registered = await fixture.Client.PostAsJsonAsync("api/v1/auth/register",
@@ -23,8 +23,7 @@ public sealed class RedisOutageCacheTests(RedisOutageFixture fixture) : IClassFi
         registered.StatusCode.Should().Be(HttpStatusCode.Created);
         using var scope = fixture.Factory.Services.CreateScope();
         var services = scope.ServiceProvider;
-        // The only cached endpoint requires a bearer token. Exercise its real registered
-        // pipeline without HTTP authentication, not a weakened denylist or test-only route.
+        // Preserve the registered pipeline checks and exercise its authenticated HTTP route too.
         var handler = services.GetRequiredService<IQueryHandler<GetAllUsersQuery, PagedResult<UserDto>>>();
         await services.GetRequiredService<IUserManagementService>().GetAllUsersAsync(null, 1, CancellationToken.None);
         var first = Stopwatch.StartNew();
@@ -42,12 +41,14 @@ public sealed class RedisOutageCacheTests(RedisOutageFixture fixture) : IClassFi
         subsequent.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(1));
 
         var token = services.GetRequiredService<IJwtService>()
-            .GenerateAccessToken(Guid.NewGuid(), "outage-cache@example.test", []);
-        using var request = new HttpRequestMessage(HttpMethod.Get, "health/live");
+            .GenerateAccessToken(Guid.NewGuid(), "outage-cache@example.test", ["users:manage"]);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "api/v1/admin/users?pageSize=17");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var httpTimer = Stopwatch.StartNew();
         using var response = await fixture.Client.SendAsync(request);
-        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
-        response.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(1));
+        httpTimer.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        response.Headers.RetryAfter.Should().BeNull();
         (await response.Content.ReadAsStringAsync()).Should().NotContain(token).And.NotContain("RedisConnectionException");
     }
 }

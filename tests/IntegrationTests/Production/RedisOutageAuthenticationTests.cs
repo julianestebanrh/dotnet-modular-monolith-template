@@ -1,55 +1,70 @@
 using System.Diagnostics;
-using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text.Json;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.IntegrationTests.Infrastructure;
-using ModularMonolith.Modules.Identity.Infrastructure.Auth;
+using ModularMonolith.Modules.Identity.Domain;
+using ModularMonolith.Modules.Identity.Features.Login;
 
 namespace ModularMonolith.IntegrationTests.Production;
 
 public sealed class RedisOutageAuthenticationTests(RedisOutageFixture fixture) : IClassFixture<RedisOutageFixture>
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task ValidToken_WhenRedisIsDown_ReturnsSafeBounded503(bool logout)
+    [Fact]
+    public async Task AuthenticationAndLogout_WorkWithoutRedis_RevokedTokenIsRejected()
     {
-        using var scope = fixture.Factory.Services.CreateScope();
-        var token = scope.ServiceProvider.GetRequiredService<IJwtService>()
-            .GenerateAccessToken(Guid.NewGuid(), "outage@example.test", []);
-        var jti = new JwtSecurityTokenHandler().ReadJwtToken(token).Id;
-        using var request = new HttpRequestMessage(logout ? HttpMethod.Post : HttpMethod.Get,
-            logout ? "api/v1/auth/logout" : "api/v1/auth/me");
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (logout) request.Content = JsonContent.Create(new { refreshToken = "synthetic-refresh" });
+        var email = $"outage-{Guid.NewGuid():N}@example.test";
+        const string password = "Password1!";
+        using var registered = await SendBoundedAsync(() => fixture.Client.PostAsJsonAsync("api/v1/auth/register",
+            new { email, password, userName = $"outage_{Guid.NewGuid():N}" }));
+        registered.StatusCode.Should().Be(HttpStatusCode.Created);
+        using (var scope = fixture.Factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var user = (await users.FindByEmailAsync(email))!;
+            (await users.ConfirmEmailAsync(user, await users.GenerateEmailConfirmationTokenAsync(user))).Succeeded.Should().BeTrue();
+        }
+        using var login = await SendBoundedAsync(() => fixture.Client.PostAsJsonAsync("api/v1/auth/login", new { email, password }));
+        login.StatusCode.Should().Be(HttpStatusCode.OK);
+        var session = (await login.Content.ReadFromJsonAsync<LoginResponse>())!;
+        using var refreshed = await SendBoundedAsync(() => fixture.Client.PostAsJsonAsync("api/v1/auth/refresh", new { refreshToken = session.RefreshToken }));
+        refreshed.StatusCode.Should().Be(HttpStatusCode.OK);
+        var rotated = (await refreshed.Content.ReadFromJsonAsync<LoginResponse>())!;
 
-        var timer = Stopwatch.StartNew();
-        using var response = await fixture.Client.SendAsync(request);
-        timer.Stop();
-
-        response.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
-        timer.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(4));
-        response.Headers.RetryAfter!.Delta.Should().Be(TimeSpan.FromSeconds(1));
-        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
-        var body = await response.Content.ReadAsStringAsync();
-        using var problem = JsonDocument.Parse(body);
-        problem.RootElement.GetProperty("status").GetInt32().Should().Be(503);
-        body.Should().NotContain(token).And.NotContain(jti).And.NotContain("synthetic-refresh")
-            .And.NotContain("RedisConnectionException").And.NotContain("StackExchange");
+        using var client = fixture.Factory.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", rotated.AccessToken);
+        using var valid = await SendBoundedAsync(() => client.GetAsync("api/v1/auth/me"));
+        valid.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var logout = await SendBoundedAsync(() => client.PostAsJsonAsync("api/v1/auth/logout", new { refreshToken = rotated.RefreshToken }));
+        logout.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await logout.Content.ReadAsStringAsync()).Should().BeEmpty();
+        using var rejected = await SendBoundedAsync(() => client.GetAsync("api/v1/auth/me"));
+        rejected.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        rejected.Headers.RetryAfter.Should().BeNull();
+        using var refreshRejected = await SendBoundedAsync(() => fixture.Client.PostAsJsonAsync("api/v1/auth/refresh", new { refreshToken = rotated.RefreshToken }));
+        refreshRejected.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     [Fact]
     public async Task AnonymousAndHealthRequests_RemainAvailableDuringRedisOutage()
     {
-        using var anonymous = await fixture.Client.GetAsync("api/v1/auth/me");
-        anonymous.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        anonymous.Headers.RetryAfter.Should().BeNull();
-        using var live = await fixture.Client.GetAsync("/health/live");
-        using var ready = await fixture.Client.GetAsync("/health/ready");
+        using var anonymous = await SendBoundedAsync(() => fixture.Client.PostAsJsonAsync("api/v1/auth/forgot-password", new { email = $"unknown-{Guid.NewGuid():N}@example.test" }));
+        anonymous.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        using var protectedRoute = await SendBoundedAsync(() => fixture.Client.GetAsync("api/v1/auth/me"));
+        protectedRoute.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        using var live = await SendBoundedAsync(() => fixture.Client.GetAsync("/health/live"));
+        using var ready = await SendBoundedAsync(() => fixture.Client.GetAsync("/health/ready"));
         live.StatusCode.Should().Be(HttpStatusCode.OK);
         ready.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    private static async Task<HttpResponseMessage> SendBoundedAsync(Func<Task<HttpResponseMessage>> send)
+    {
+        var timer = Stopwatch.StartNew();
+        var response = await send();
+        timer.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(3));
+        return response;
     }
 }

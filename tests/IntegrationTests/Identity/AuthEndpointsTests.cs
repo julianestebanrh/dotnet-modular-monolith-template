@@ -411,8 +411,8 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
     /// A stolen/leaked access token continued to authenticate against every authenticated
     /// endpoint until natural expiry — even after the legitimate user logged out.
     ///
-    /// After the fix: Logout denylists the caller's JTI in Redis (TTL = remaining token
-    /// lifetime), and the JWT bearer pipeline's <c>OnTokenValidated</c> event fails the
+    /// After the fix: Logout persists the caller's JTI in PostgreSQL (until the token's
+    /// natural expiry), and the JWT bearer pipeline's <c>OnTokenValidated</c> event fails the
     /// request when the presented JTI is in the denylist. The exact same access token,
     /// re-presented immediately after logout, must be rejected with 401.
     /// </summary>

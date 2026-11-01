@@ -78,31 +78,29 @@ Database failover, restore, data repair, and credential changes belong to the da
 ### Detection
 
 - Redis errors appear in `<log/telemetry provider>` while `/health/ready` remains successful.
-- Authenticated endpoints return bounded-latency `503 application/problem+json` with `Retry-After: 1` when the denylist cannot be read or written. This is fail-closed, not an invalid-session `401`; clients should retain the session and retry.
-- Requests without a bearer token remain available (protected routes without a token still return `401`); a request that carries a valid, unexpired token gets `503` even on an anonymous endpoint, because the denylist check runs for every token presented. `/health/live` and `/health/ready` remain `200`: Redis reports Degraded, not Unhealthy, so PostgreSQL-backed and anonymous work stays in rotation. Readiness success does not mean authenticated traffic is healthy.
-- Cached reads and legacy Idempotency-Key replay fall back to the database/handler: Redis operations have a 500 ms deadline, then a process-local 30-second breaker skips Redis entirely. Expect higher database load and no replay during the outage; repeated writes may execute again. A warning appears once per breaker opening, containing only the exception type. This fallback does not override the denylist: requests carrying a valid bearer token still get the T5 fail-closed `503` described above.
+- Authentication is unaffected by Redis outages: login, refresh, authenticated traffic and logout use PostgreSQL, including the durable JTI denylist. Logged-out access tokens still return `401` with Redis down.
+- `/health/live` and `/health/ready` remain `200`: Redis reports Degraded, not Unhealthy. PostgreSQL must remain available.
+- Cached reads and legacy Idempotency-Key replay fall back to the database/handler: Redis operations have a 500 ms deadline, then a process-local 30-second breaker skips Redis entirely. Expect higher database load and no replay during the outage; repeated legacy writes may execute again. A warning appears once per breaker opening, containing only the exception type.
 - Cache-related application symptoms correlate with a Redis platform incident, where applicable to the adoption.
 
 ### Safe immediate actions
 
 1. Confirm PostgreSQL readiness separately; Redis degradation does not by itself fail `/health/ready`.
-2. Record the impact on cache, token revocation, and rate limiting without exposing keys, tokens, or connection details. Watch database load/connection saturation, handler latency/error rates, repeated legacy writes, and breaker-opening warnings. Query-cache fallback is not protection against an overloaded database.
+2. Record cache impact without exposing keys, tokens, or connection details. Watch database load/connection saturation, handler latency/error rates, repeated legacy writes, and breaker-opening warnings. Query-cache fallback is not protection against an overloaded database.
 3. Engage `<Redis provider or cache operations team>` according to the adoption procedure.
-4. Do not disable rate limiting or token validation controls as an incident shortcut. The template has no fail-open mode; an adopter must explicitly own any different security decision.
-5. Confirm `maxmemory-policy noeviction` and available capacity. Denylist TTL is the token's remaining life: every other policy, including `volatile-*`, can silently un-revoke tokens. Keep this Redis instance (or policy-isolated logical instance) separate from an evicting cache; database numbers alone do not isolate eviction.
-6. Preserve persistent data. AOF `everysec` can lose about one second of revocations on a crash; restarting without persistence loses all revocations. Escalate this exposure to the security owner: lost entries can re-admit logged-out tokens until natural expiry, bounded by `JwtSettings:AccessTokenMinutes` (15 by default).
+4. Do not disable rate limiting or token validation controls as an incident shortcut.
+5. Check Redis capacity, connectivity and the adopter's cache eviction policy. No security-specific `noeviction` policy is required; revocations are in PostgreSQL, not Redis.
 
 ### Verification
 
 - Redis provider health and application error rates return to the expected baseline defined by `<adoption-specific service objective>`. After the 30-second cool-down, the next operation probes Redis and normal caching/replay resumes if healthy. Confirm database load and request latency recover. Failed best-effort invalidations can leave pre-outage entries readable until their original TTL expires (query entries are bounded by `CacheDuration`, legacy replay by 30 minutes); account for this staleness during recovery.
-- Using approved non-production credentials or the approved production verification method, verify an unrevoked token authenticates again, logout completes, and the logged-out access token is rejected with `401`.
-- If logout returned `503` during a denylist write failure, retry it after Redis recovery. Refresh revocation was committed first; the retry skips that inactive row and completes the denylist write. If Redis could not be read, authentication stopped the original request before the endpoint ran.
-- Confirm persistence recovery and `noeviction` configuration with the Redis owner; record any lost-revocation window and wait for the maximum access-token lifetime or follow the security owner's approved incident procedure.
+- Using approved non-production credentials or the approved production verification method, verify an unrevoked token authenticates, logout completes, and the logged-out access token is rejected with `401`, both during the outage and after recovery.
+- Check the daily Identity `cleanup-revoked-access-tokens` job separately if revocation-table growth is unexpected; it retains a one-hour margin after token expiry. Never delete live revocations as cache recovery.
 - `/health/live` and `/health/ready` remain successful.
 
 ### Escalation and rollback boundary
 
-Escalate to the security owner if token-revocation behavior may have been affected. Redis recovery, topology changes, and data restoration require the provider-specific procedure. Application rollback is appropriate only when a release caused the degradation and schema compatibility is established.
+Unexpected token-revocation failures are an Identity/PostgreSQL incident, not expected Redis degradation; escalate to the security owner. Redis recovery, topology changes, and data restoration require the provider-specific procedure. Application rollback is appropriate only when a release caused the degradation and schema compatibility is established.
 
 ## Stuck or failed Hangfire or Outbox processing
 
