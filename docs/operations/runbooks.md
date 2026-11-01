@@ -78,7 +78,9 @@ Database failover, restore, data repair, and credential changes belong to the da
 ### Detection
 
 - Redis errors appear in `<log/telemetry provider>` while `/health/ready` remains successful.
-- Authentication, token revocation, caching, or rate-limit behavior shows elevated errors or unexpected degradation.
+- Authenticated endpoints return bounded-latency `503 application/problem+json` with `Retry-After: 1` when the denylist cannot be read or written. This is fail-closed, not an invalid-session `401`; clients should retain the session and retry.
+- Requests without a bearer token remain available (protected routes without a token still return `401`); a request that carries a valid, unexpired token gets `503` even on an anonymous endpoint, because the denylist check runs for every token presented. `/health/live` and `/health/ready` remain `200`: Redis reports Degraded, not Unhealthy, so PostgreSQL-backed and anonymous work stays in rotation. Readiness success does not mean authenticated traffic is healthy.
+- Other caching behavior may show elevated errors; generic query-cache and HTTP idempotency outage behavior is a separate contract.
 - Cache-related application symptoms correlate with a Redis platform incident, where applicable to the adoption.
 
 ### Safe immediate actions
@@ -86,12 +88,16 @@ Database failover, restore, data repair, and credential changes belong to the da
 1. Confirm PostgreSQL readiness separately; Redis degradation does not by itself fail `/health/ready`.
 2. Record the impact on cache, token revocation, and rate limiting without exposing keys, tokens, or connection details.
 3. Engage `<Redis provider or cache operations team>` according to the adoption procedure.
-4. Do not disable rate limiting or token validation controls as an incident shortcut.
+4. Do not disable rate limiting or token validation controls as an incident shortcut. The template has no fail-open mode; an adopter must explicitly own any different security decision.
+5. Confirm `maxmemory-policy noeviction` and available capacity. Denylist TTL is the token's remaining life: every other policy, including `volatile-*`, can silently un-revoke tokens. Keep this Redis instance (or policy-isolated logical instance) separate from an evicting cache; database numbers alone do not isolate eviction.
+6. Preserve persistent data. AOF `everysec` can lose about one second of revocations on a crash; restarting without persistence loses all revocations. Escalate this exposure to the security owner: lost entries can re-admit logged-out tokens until natural expiry, bounded by `JwtSettings:AccessTokenMinutes` (15 by default).
 
 ### Verification
 
 - Redis provider health and application error rates return to the expected baseline defined by `<adoption-specific service objective>`.
-- Authentication and logout behavior are validated using approved non-production credentials or the approved production verification method.
+- Using approved non-production credentials or the approved production verification method, verify an unrevoked token authenticates again, logout completes, and the logged-out access token is rejected with `401`.
+- If logout returned `503` during a denylist write failure, retry it after Redis recovery. Refresh revocation was committed first; the retry skips that inactive row and completes the denylist write. If Redis could not be read, authentication stopped the original request before the endpoint ran.
+- Confirm persistence recovery and `noeviction` configuration with the Redis owner; record any lost-revocation window and wait for the maximum access-token lifetime or follow the security owner's approved incident procedure.
 - `/health/live` and `/health/ready` remain successful.
 
 ### Escalation and rollback boundary

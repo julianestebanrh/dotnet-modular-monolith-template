@@ -36,6 +36,13 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Confirm owners register templates/model providers, authorize scoped model reads/downloads, handle both completion events idempotently, and never log HTML, models or exception text. See [Files and PDF](../development/files-and-pdf.md).
 
 <!--#endif-->
+### Redis denylist contract
+
+- [ ] Redis uses `maxmemory-policy noeviction`, with capacity monitoring, and is not shared with an evicting cache. Denylist TTL equals remaining token life; any other policy (including `volatile-*`) can silently un-revoke tokens. Separate database numbers do not isolate eviction.
+- [ ] AOF and a persistent data volume are configured and recovery is verified. Accept explicitly that AOF `everysec` can lose about one second of revocations on a crash; restarting without persistence loses all revocations, with exposure bounded by `JwtSettings:AccessTokenMinutes` (15 by default).
+- [ ] Operators and clients understand fail-closed `503 application/problem+json` with `Retry-After: 1`, the one-second denylist deadline, and DB-first logout retry after a write failure. No fail-open mode is supplied; any adopter change requires its own security decision.
+- [ ] Exercise Redis outage and recovery on isolated infrastructure: requests carrying a token return `503`, while requests without a token and the health endpoints remain up, recovered logout succeeds, and a logged-out access token returns `401`. Readiness remains Degraded=`200` to retain other useful traffic, not to certify authentication health.
+
 ### Readiness to operate
 
 - [ ] PostgreSQL owner and `<database recovery procedure>` are available for the deployment window.

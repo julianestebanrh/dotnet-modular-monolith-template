@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using ModularMonolith.Shared.Application.Exceptions;
 using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Modules.Identity.Infrastructure.Auth;
@@ -25,9 +27,14 @@ namespace ModularMonolith.Modules.Identity.Infrastructure.Auth;
 /// </summary>
 internal sealed class TokenRevocationService(
     ICacheService cache,
-    TimeProvider timeProvider) : ITokenRevocationService
+    TimeProvider timeProvider,
+    ILogger<TokenRevocationService>? logger = null) : ITokenRevocationService
 {
     private const string KeyPrefix = "revoked-jti:";
+    private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(1);
+    private static readonly Action<ILogger, string, Exception?> LogUnavailable = LoggerMessage.Define<string>(
+        LogLevel.Error, new EventId(1, "TokenRevocationUnavailable"),
+        "Token revocation store unavailable. Exception type: {ExceptionType}");
 
     public async Task RevokeAsync(string jti, DateTimeOffset expiresAtUtc, CancellationToken ct = default)
     {
@@ -41,7 +48,11 @@ internal sealed class TokenRevocationService(
             return;
         }
 
-        await cache.SetAsync($"{KeyPrefix}{jti}", true, ttl, ct);
+        await ExecuteAsync(async () =>
+        {
+            await cache.SetAsync($"{KeyPrefix}{jti}", true, ttl, ct).WaitAsync(OperationTimeout, ct);
+            return true;
+        }, ct);
     }
 
     public async Task<bool> IsRevokedAsync(string jti, CancellationToken ct = default)
@@ -53,6 +64,30 @@ internal sealed class TokenRevocationService(
             return false;
         }
 
-        return await cache.ExistsAsync($"{KeyPrefix}{jti}", ct);
+        return await ExecuteAsync(
+            () => cache.ExistsAsync($"{KeyPrefix}{jti}", ct).WaitAsync(OperationTimeout, ct), ct);
+    }
+
+    private async Task<T> ExecuteAsync<T>(Func<Task<T>> operation, CancellationToken ct)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            // Redis may ignore cancellation once an operation is queued. WaitAsync bounds
+            // the caller independently; a late denylist write is still safe and idempotent.
+            return await operation();
+        }
+        catch (Exception) when (ct.IsCancellationRequested)
+        {
+            ct.ThrowIfCancellationRequested();
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Never attach the original exception: Redis errors may include keys or values.
+            if (logger is not null)
+                LogUnavailable(logger, ex.GetType().Name, null);
+            throw new TokenRevocationUnavailableException();
+        }
     }
 }
