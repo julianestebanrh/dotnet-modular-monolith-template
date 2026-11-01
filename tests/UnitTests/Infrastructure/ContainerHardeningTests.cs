@@ -60,6 +60,23 @@ public sealed class ContainerHardeningTests
         Assert.Contains("redis_data", root.GetProperty("volumes").EnumerateObject().Select(p => p.Name));
     }
 
+    [DockerFact]
+    public async Task Compose_StopGracePeriod_ExceedsHostBudgetWithThirtySecondMargin()
+    {
+        var result = await Compose(ValidEnvironment(), "--format", "json");
+        Assert.Equal(0, result.ExitCode);
+        Assert.Empty(result.Error);
+        using var document = JsonDocument.Parse(result.Output);
+        var grace = document.RootElement.GetProperty("services").GetProperty("api").GetProperty("stop_grace_period").GetString()!;
+        // Compose normalizes durations to minutes/seconds in its public JSON output.
+        var match = System.Text.RegularExpressions.Regex.Match(grace, @"^(?:(\d+)m)?(?:(\d+)s)?$");
+        Assert.True(match.Success, $"Unexpected duration: {grace}");
+        var seconds = (match.Groups[1].Success ? int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * 60 : 0)
+            + (match.Groups[2].Success ? int.Parse(match.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) : 0);
+        var host = new ModularMonolith.Api.Infrastructure.TerminationBudgetOptions().HostShutdownSeconds;
+        Assert.True(seconds >= host + 30);
+    }
+
     private static Dictionary<string, string?> ValidEnvironment() => new()
     {
         ["POSTGRES_USER"] = "fixture-owner",

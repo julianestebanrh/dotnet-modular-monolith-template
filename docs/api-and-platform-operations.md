@@ -46,6 +46,26 @@ docker compose -f docker-compose.full.yml up --build
 
 `config --quiet` checks interpolation and Compose structure, **not** application startup or dependency security. Plain `docker compose config` renders credentials: do not publish its output. Environment injection avoids checked-in defaults but is not a secret store; Docker inspection can expose container environment variables. Protect operator access and inject/mount runtime secrets with your deployment platform. Do not use build arguments for secrets.
 
+### Termination budget: finish one Outbox message, not the batch
+
+On SIGTERM, Outbox observes the Hangfire shutdown token **between messages and module contexts**. It stops taking new messages, finishes all consumers of the current message (including Inbox and the final save), then releases every claimed lease, including the untouched remainder of the batch. Shutdown cancellation is never passed into a handler or the commit and never consumes a retry. A pre-cancelled pass claims nothing. Delivery remains at-least-once; consumers must remain idempotent.
+
+| Budget | Default | Override / platform setting |
+|---|---:|---|
+| Hangfire worker shutdown | 150 s | `TerminationBudget:HangfireShutdownSeconds` / `TerminationBudget__HangfireShutdownSeconds` |
+| .NET host shutdown | 180 s | `TerminationBudget:HostShutdownSeconds` / `TerminationBudget__HostShutdownSeconds` |
+| Full-stack Compose stop grace | 210 s | API `stop_grace_period`; adjust alongside application overrides |
+
+Both application options are bound and validated at startup in every environment: Hangfire must exceed the 120-second SMTP network-timeout baseline, and the host must exceed Hangfire. These are **maximum waits**, not fixed delays: an idle Development `dotnet run` exits promptly on Ctrl+C. The Dockerfile's exec-form `ENTRYPOINT` lets SIGTERM reach `dotnet`; Docker's default 10-second grace would otherwise SIGKILL a still-finishing message.
+
+**Arithmetic and limitation:** the installed MailKit SMTP client defaults to 120,000 ms for network streaming operations; Notifications does not override it. The default reserves `120 + 30 = 150 s` for Hangfire, `150 + 30 = 180 s` for the host, and `180 + 30 = 210 s` for Compose. However, `SmtpSettings` and Notifications handlers have **no end-to-end deadline**: connect, authenticate, send, disconnect, template/file reads, multiple consumers and database retries can cumulatively exceed a socket timeout. The PDF renderer's separate 30-second deadline belongs to generation jobs, not Outbox dispatch. These defaults are a defensible grace window, **not proof that every handler can finish**. Adopters must inventory and bound the complete current-message path (sum of all consumer deadlines plus Inbox/save overhead), then enforce `platform grace > host > Hangfire > longest current-message completion budget`. No finite timeout can guarantee completion of an unbounded handler; handler changes are not part of this shutdown contract.
+
+For Kubernetes, configure `terminationGracePeriodSeconds` explicitly; no manifests are supplied. A reference budget is **240 seconds**: at most 30 seconds for endpoint/load-balancer drain or `preStop`, plus the 180-second host window and 30 seconds of platform margin. Kubernetes counts `preStop` inside the termination grace. Remove the instance from ingress/endpoints and allow load-balancer propagation before SIGTERM; do not assume `/health/ready` automatically becomes a drain signal (it checks dependencies). Adjust the drain allowance and grace to the actual ingress/platform, and rehearse termination under SMTP load. Keep database/downstream connectivity available through the shutdown window.
+
+Hangfire registration now stores `Execute(CancellationToken)` with `CancellationToken.None`; Hangfire 1.8.x substitutes its runtime shutdown token ([cancellation documentation](https://docs.hangfire.io/en/latest/background-methods/using-cancellation-tokens.html)). The parameterless `Execute()` remains resolvable for already queued jobs and uses the host's `ApplicationStopping` token. Startup updates the recurring registration. Integration tests exercise the installed 1.8.24 worker's substitution and round-trip the old signature, rather than assuming serialization behavior.
+
+For crash/redelivery and telemetry interpretation, see the [Outbox runbook](operations/runbooks.md#normal-shutdown-and-abrupt-termination).
+
 ### Database privileges and persistent volumes
 
 The official PostgreSQL image creates `POSTGRES_USER` as a **bootstrap superuser** when initializing a new volume. This reference deliberately reuses that account for the API and its startup migrations; replacing `postgres/postgres` is **not a fully least-privilege role model**. No new provisioning framework or automatic role separation is included.

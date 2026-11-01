@@ -18,6 +18,12 @@ Counters are recorded only after the pass outcomes are saved, so a failed save t
 
 Exporters rename instruments (for example Prometheus replaces dots and appends unit suffixes); check the exact names in your backend.
 
+## During shutdown
+
+A cooperative early stop still saves the current message, releases the unstarted batch leases, and publishes counters/duration/backlog for that partial pass. Cancellation itself does not increment `retried` or `failed`. `pending` still includes the released messages, ready for another instance. The stopping process's `last_pass_timestamp` then stops advancing normally; contexts skipped due to shutdown retain their previous snapshot. `oldest_pending_age` continues to grow for a non-empty last snapshot until the meter/process exits. Gauges are not reset to zero to pretend work disappeared.
+
+Correlate staleness with deployment/termination events and successor instances before alerting; do not globally silence backlog or dead-letter alerts for a rollout. An Information log `Outbox pass stopped for shutdown with N messages left; leases released` confirms an early-stopped batch was saved. Abrupt kills may emit no final snapshot or log, and five-minute leases then expire naturally. See the [shutdown runbook](runbooks.md#normal-shutdown-and-abrupt-termination) and [termination budget](../api-and-platform-operations.md#termination-budget-finish-one-outbox-message-not-the-batch).
+
 ## Alert candidates
 
 Thresholds depend on your traffic, handler latency and on-call policy, so the template does not ship values. Choose and record them in your deployment.

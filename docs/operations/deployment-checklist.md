@@ -44,6 +44,14 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Redis is cache-only: choose capacity, network security and eviction policy for disposable query/replay entries. `noeviction` is no longer a security requirement.
 - [ ] Exercise startup, outage and recovery with Redis unreachable: login/refresh/authenticated reads/logout still work, logged-out access tokens return `401`, and health endpoints return `200` (Redis readiness Degraded). Expect higher database load and no legacy replay during the outage; owner-ledger guarantees are unaffected.
 
+### Termination budget
+
+- [ ] Review `TerminationBudget:HangfireShutdownSeconds` (default 150) and `TerminationBudget:HostShutdownSeconds` (default 180). Startup requires Hangfire > 120 s SMTP network baseline and host > Hangfire; environment overrides use `TerminationBudget__...`.
+- [ ] Inventory every consumer's end-to-end deadline and final Inbox/database overhead; require Hangfire > the longest full current-message completion budget. Notifications has no overall handler deadline, so the 120 s MailKit socket timeout alone is not completion proof. Record the advisory and rehearse slow SMTP shutdown.
+- [ ] Keep platform stop grace above the host timeout with margin: full-stack Compose supplies `stop_grace_period: 210s` (180 + 30). Docker's default 10 s can kill mid-message. Align this setting whenever application budgets change.
+- [ ] For Kubernetes, explicitly set `terminationGracePeriodSeconds`; reference 240 s = up to 30 s load-balancer/preStop drain + 180 s host + 30 s margin. Adapt to the actual ingress, whose endpoint removal must propagate before SIGTERM; preStop consumes the same grace window. Do not assume dependency readiness supplies a shutdown drain signal.
+- [ ] Confirm SIGTERM reaches the exec-form `dotnet` process and dependencies remain available until shutdown finishes. Rehearse an in-flight Outbox stop: current message completes, unstarted leases are released, successor work progresses with no shutdown-induced retries. Consumers remain idempotent for abrupt-kill redelivery; see the [runbook](runbooks.md#normal-shutdown-and-abrupt-termination).
+
 ### Readiness to operate
 
 - [ ] PostgreSQL owner and `<database recovery procedure>` are available for the deployment window.

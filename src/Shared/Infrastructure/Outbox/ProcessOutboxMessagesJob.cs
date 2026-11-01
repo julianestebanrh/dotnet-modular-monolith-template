@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Domain;
@@ -21,16 +22,17 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 /// This allows Identity (which inherits IdentityDbContext, not BaseModuleDbContext) to participate.
 /// See CLAUDE.md Section 1.
 ///
-/// Inbox check makes dispatch effectively-once: (MessageId, HandlerType) composite key prevents
+/// Delivery is at-least-once: the (MessageId, HandlerType) composite key prevents
 /// re-execution when the job retries. Handlers must still be idempotent for the slim window
-/// between handler success and MarkProcessedAsync (a crash there causes a single re-run).
+/// between handler success and MarkProcessedAsync (a crash there permits redelivery).
 /// </summary>
 public sealed partial class ProcessOutboxMessagesJob(
     IServiceScopeFactory scopeFactory,
     ILogger<ProcessOutboxMessagesJob> logger,
     OutboxPayloadProtector protector,
     ModularMonolithMetrics metrics,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    IHostApplicationLifetime? lifetime = null)
 {
     private const int BatchSize = 20;
     private const int MaxRetries = 3;
@@ -38,24 +40,39 @@ public sealed partial class ProcessOutboxMessagesJob(
     // Long enough for a batch of slow handlers (SMTP), short enough that a crashed processor's messages recover.
     private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
 
-    public async Task Execute()
+    // Retain the stored parameterless signature for jobs queued before the recurring registration updates.
+    public Task Execute() => Execute(lifetime?.ApplicationStopping ?? CancellationToken.None);
+
+    // Hangfire replaces this argument with its server/job shutdown token at execution time.
+    public async Task Execute(CancellationToken shutdownToken)
     {
+        if (shutdownToken.IsCancellationRequested) return;
+
         await using var scope = scopeFactory.CreateAsyncScope();
         var contexts = scope.ServiceProvider.GetServices<IOutboxContext>();
 
         foreach (var db in contexts)
-            await ProcessContextAsync(scope.ServiceProvider, db);
+        {
+            if (shutdownToken.IsCancellationRequested) break;
+            await ProcessContextAsync(scope.ServiceProvider, db, shutdownToken);
+        }
     }
 
-    private async Task ProcessContextAsync(IServiceProvider services, IOutboxContext db)
+    private async Task ProcessContextAsync(IServiceProvider services, IOutboxContext db, CancellationToken shutdownToken)
     {
+        if (shutdownToken.IsCancellationRequested) return;
         var startedAt = timeProvider.GetTimestamp();
         var contextName = ContextName((DbContext)db);
         var tally = new PassTally();
         var messages = await ClaimBatchAsync(db, timeProvider.GetUtcNow().UtcDateTime);
 
+        var remaining = messages.Count;
         foreach (var message in messages)
         {
+            // Finish the entire current message (all consumers, Inbox and bookkeeping) before stopping.
+            // Never pass shutdown cancellation to a handler, claim, or save: side effects may have succeeded.
+            if (shutdownToken.IsCancellationRequested) break;
+            remaining--;
             try
             {
                 var type = OutboxEventTypeResolver.Resolve(message.Type);
@@ -105,7 +122,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                         // Inbox uses immediate SQL inserts, so marks survive scope disposal without
                         // saving a handler's pending EF changes or sharing the job's change tracker.
                         var inbox = handlerScope.ServiceProvider.GetRequiredService<IInboxService>();
-                        if (await inbox.IsProcessedAsync(message.Id, handler.Key))
+                        if (await inbox.IsProcessedAsync(message.Id, handler.Key, CancellationToken.None))
                         {
                             LogInboxHit(logger, message.Id, handler.Key);
                             continue;
@@ -117,7 +134,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                             .OfType<IEventHandler>()
                             .Single(candidate => candidate.GetType() == handler.Type);
                         await scopedHandler.HandleAsync(domainEvent, CancellationToken.None);
-                        await inbox.MarkProcessedAsync(message.Id, handler.Key, timeProvider.GetUtcNow().UtcDateTime);
+                        await inbox.MarkProcessedAsync(message.Id, handler.Key, timeProvider.GetUtcNow().UtcDateTime, CancellationToken.None);
                     }
                     catch (Exception ex)
                     {
@@ -160,6 +177,9 @@ public sealed partial class ProcessOutboxMessagesJob(
         }
 
         await db.SaveChangesAsync(CancellationToken.None);
+
+        if (remaining > 0 && shutdownToken.IsCancellationRequested)
+            LogShutdown(logger, remaining);
 
         // Counted only once the outcomes are persisted, so a failed save that redelivers the batch is not double counted.
         for (var i = 0; i < tally.Processed; i++) metrics.RecordOutboxMessageProcessed(contextName);
@@ -253,6 +273,9 @@ public sealed partial class ProcessOutboxMessagesJob(
         // RETURNING does not guarantee order; keep FIFO within the batch.
         return claimed.OrderBy(message => message.OccurredOnUtc).ToList();
     }
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Outbox pass stopped for shutdown with {Remaining} messages left; leases released")]
+    private static partial void LogShutdown(ILogger logger, int remaining);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox backlog metrics unavailable for context {Context}")]
     private static partial void LogBacklogUnavailable(ILogger logger, Exception ex, string context);

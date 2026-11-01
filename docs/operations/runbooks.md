@@ -118,6 +118,14 @@ Unexpected token-revocation failures are an Identity/PostgreSQL incident, not ex
 3. Check PostgreSQL readiness before treating the issue as an application-only background-processing failure.
 4. Do not manually delete Outbox, Inbox, or Hangfire records. Do not replay a message until the owning team confirms handler idempotency and the replay method.
 
+### Normal shutdown and abrupt termination
+
+- On cooperative shutdown, the processor stops before the next message/context, finishes all consumers of the current message without injecting shutdown cancellation, persists its outcome, and clears leases for the entire claimed batch. Unstarted messages keep their retry count, error and processed timestamp unchanged and are immediately eligible on another instance. A cancelled pass returns normally; real handler failures still use the existing three-attempt/dead-letter rules.
+- An early-stopped batch logs one Information entry: `Outbox pass stopped for shutdown with N messages left; leases released`. It contains a count, not message ids or content. Enable Information for the Outbox category to see it. It is emitted after the save; absence does not prove shutdown failed (there may have been no remainder).
+- The completed work still contributes counters, duration and a backlog snapshot after persistence. `pending` includes released/unstarted work. The stopping process's `last_pass_timestamp` then stops advancing; this is normal during termination, not a new retry/dead letter. Correlate with deployment timestamps and healthy successor instances; see [Outbox observability](outbox-observability.md).
+- SIGKILL, power loss, grace exhaustion, or a failed final save can leave five-minute leases; another instance can claim them after expiry. A handler that finished but was not marked in the Inbox may run again; if its Inbox mark committed but the Outbox save did not, redelivery skips that marked consumer. Delivery remains at-least-once, never exactly-once. Keep every consumer idempotent and do not clear leases or Inbox rows by hand.
+- Check the [termination budget](../api-and-platform-operations.md#termination-budget-finish-one-outbox-message-not-the-batch): default Hangfire 150 s, host 180 s, Compose 210 s; Kubernetes also needs load-balancer/preStop drain allowance. SMTP has no overall handler deadline, so budget exhaustion is still possible. Preserve downstream/database availability while draining.
+
 ### Reading partial failures
 
 - A message can have several consumers. `outbox_messages.error` reads `N of M handlers failed: <exception types> (attempt r/3)`; the matching `shared.inbox_messages` rows show which handlers already succeeded (`handler_type` = their `[InboxHandlerKey]`). Retries run only the handlers without an Inbox row.

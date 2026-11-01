@@ -28,7 +28,7 @@ public static class OutboxServiceExtensions
     {
         RecurringJob.AddOrUpdate<ProcessOutboxMessagesJob>(
             recurringJobId: "process-outbox-messages",
-            methodCall: job => job.Execute(),
+            methodCall: job => job.Execute(CancellationToken.None),
             cronExpression: "*/10 * * * * *");
 
         RecurringJob.AddOrUpdate<CleanupOutboxMessagesJob>(

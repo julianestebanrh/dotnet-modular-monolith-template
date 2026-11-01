@@ -50,7 +50,8 @@ builder.Services.AddSharedInfrastructure(builder.Configuration);
 builder.Services.AddHangfire(config =>
     config.UsePostgreSqlStorage(c =>
         c.UseNpgsqlConnection(builder.Configuration.GetConnectionString("appdb"))));
-builder.Services.AddHangfireServer();
+builder.Services.AddTerminationBudget(builder.Configuration);
+builder.Services.AddHangfireServer(TerminationBudgetExtensions.ConfigureHangfireServer);
 
 // 5. Modules (Identity FIRST — provides ICurrentUser for all other modules)
 builder.Services.AddIdentityModule(builder.Configuration);
