@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Api.Middleware;
 using ModularMonolith.Shared.Application.Ports;
@@ -265,6 +266,53 @@ public sealed class IdempotencyKeyMiddlewareTests
         context.Response.StatusCode.Should().Be(422);
         ReadBody(context).Should().Contain("The Idempotency-Key header must be a valid GUID.");
         calls().Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LegacyReplay_CacheReadOrWriteFailure_StillExecutesAndDeliversResponse(bool failWrite)
+    {
+        var cache = MemoryCache();
+        if (failWrite)
+            cache.SetAsync(Arg.Any<string>(), Arg.Any<IdempotencyEntry>(), Arg.Any<TimeSpan?>(), Arg.Any<CancellationToken>())
+                .Returns(_ => Task.FromException(new InvalidOperationException("private-cache-error")));
+        else
+            cache.GetAsync<IdempotencyEntry>(Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(_ => Task.FromException<IdempotencyEntry?>(new InvalidOperationException("private-cache-error")));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton(TimeProvider.System);
+        ModularMonolith.Shared.Infrastructure.Extensions.CacheServiceExtensions.AddCacheInfrastructure(
+            services, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        services.AddSingleton(cache);
+        using var provider = services.BuildServiceProvider();
+        var calls = 0;
+        RequestDelegate next = async context =>
+        {
+            calls++;
+            context.Response.StatusCode = 201;
+            context.Response.ContentType = "text/plain";
+            context.Response.Headers.Location = "/created/1";
+            await context.Response.WriteAsync("normal-response");
+        };
+        // Exercise conventional middleware activation, including keyed constructor injection.
+        var app = new Microsoft.AspNetCore.Builder.ApplicationBuilder(provider);
+        app.UseMiddleware<IdempotencyKeyMiddleware>();
+        app.Run(next);
+        var pipeline = app.Build();
+        var key = Guid.NewGuid().ToString();
+        for (var i = 0; i < 2; i++)
+        {
+            var context = Request("POST", "", "one", "alice", key);
+            await pipeline(context);
+            context.Response.StatusCode.Should().Be(201);
+            ReadBody(context).Should().Be("normal-response");
+            context.Response.ContentType.Should().Be("text/plain");
+            context.Response.Headers.Location.ToString().Should().Be("/created/1");
+            context.Response.Headers.Should().NotContainKey("Idempotent-Replayed");
+        }
+        calls.Should().Be(2);
     }
 
     private static (IdempotencyKeyMiddleware Middleware, Func<int> Calls) CreateMiddleware()

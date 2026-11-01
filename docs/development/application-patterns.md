@@ -57,7 +57,7 @@ The helper requires a clean, operation-owned unit of work: do not stage unrelate
 
 ### Legacy global response replay is weaker
 
-`IdempotencyKeyMiddleware` remains a **best-effort 30-minute cache**, not transactional write protection. Concurrent misses, cache eviction/outages, or a crash between committing a write and caching its response can execute a write again. Different payloads do not conflict in this mode; they have different cache entries.
+`IdempotencyKeyMiddleware` remains a **best-effort 30-minute cache**, not transactional write protection. Concurrent misses, cache eviction/outages, or a crash between committing a write and caching its response can execute a write again. Replay uses the keyed best-effort cache described below: Redis failure or timeout becomes a miss, and a failed response-cache write does not prevent delivery of the captured response. During an outage requests execute normally but are not replayed. Different payloads do not conflict in this mode; they have different cache entries.
 
 - It applies only to authenticated, non-auth POST/PUT/PATCH requests without owner metadata. Authentication routes and anonymous callers bypass it; auth token responses never enter this cache through those routes.
 - Its versioned cache key hashes caller, method, path base/path, raw query, content type, canonical GUID and raw body digest. Old user/path-only cache entries are not reused.
@@ -110,6 +110,12 @@ All list endpoints return `PagedResult<T>(IReadOnlyList<T> Items, string? NextCu
 ## Query caching
 
 Opt in with `ICacheableQuery<TResult>` and `AddCachedQueryHandler`. The pipeline becomes `Cache -> Logging -> Handler`; cache hits skip logging and the handler.
+
+The query pipeline and legacy HTTP replay resolve the **keyed singleton** `ICacheService` using `CacheServiceKeys.BestEffort`. Redis failures and timeouts become cache misses (`GetAsync` returns default, `ExistsAsync` returns false); failed writes and removals are no-ops. Each Redis operation has a private **500 ms deadline**, independently bounded even if the driver ignores cancellation. Genuine caller cancellation still propagates. A failure opens a shared, thread-safe **30-second circuit breaker**: requests during the cool-down skip Redis entirely, then the next operation probes again. Concurrent probes are allowed, each with the same deadline. Only breaker openings emit a warning, with the exception type but no keys, values or exception objects.
+
+Misses run the database/handler normally. The breaker is process-local; a fresh instance or a probe after cool-down can pay the deadline once. Timed-out Redis operations may complete later. Invalidation is also best-effort: an entry written before an outage can survive a failed removal and reappear after recovery until its original TTL expires, bounded by `CacheDuration`. Use this only where that staleness is acceptable. There are currently no application callers of `RemoveAsync`; new invalidation callers must explicitly select the appropriate cache policy.
+
+**Never use the keyed best-effort cache for a security decision or transactional idempotency/write guarantee.** The unkeyed `ICacheService` remains strict and propagates failures. The JTI denylist uses only that strict service and retains its separate fail-closed, one-second bounded `503` contract; cache fallback does not bypass bearer-token validation.
 
 ```csharp
 public sealed record GetProductsQuery(string? Cursor, int PageSize = 20)

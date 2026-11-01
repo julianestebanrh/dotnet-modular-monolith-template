@@ -126,6 +126,7 @@ Read [docs/development/identity-and-security.md](docs/development/identity-and-s
 - Cursor lists sort by `CreatedAt DESC, Id DESC`, take `pageSize + 1`, and return `NextCursor = null` on the final page. Never add a count query merely to detect a next page.
 - Cache with `ICacheableQuery<TResult>` and `AddCachedQueryHandler`; cache keys are globally unique and never shared across users. Invalidate affected entries after writes.
 - Cache hits bypass logging and the handler (`Cache → Logging → Handler`). Use cache only where bounded staleness is safe.
+- Query caching and legacy idempotency replay use the keyed best-effort cache; the denylist is the only strict, unkeyed consumer and must remain fail-closed.
 - Do not inject a DbContext or another handler into an endpoint/handler. This bypasses decorators and creates hidden coupling.
 - Commands never carry caller-controlled `UserId`; get identity from `ICurrentUser`.
 

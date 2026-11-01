@@ -97,7 +97,7 @@ public static class ServiceCollectionExtensions
 
             handler = new CachingQueryHandlerDecorator<TQuery, TResult>(
                 handler,
-                sp.GetRequiredService<ICacheService>(),
+                sp.GetRequiredKeyedService<ICacheService>(CacheServiceKeys.BestEffort),
                 sp.GetRequiredService<ILogger<CachingQueryHandlerDecorator<TQuery, TResult>>>());
 
             return handler;

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
+using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Notifications;
 using ModularMonolith.Modules.Administration;
 #if (SampleEnabled)
@@ -95,6 +96,28 @@ public sealed class RegistrationTests
             "ICacheService must be Singleton. " +
             "IdempotencyKeyMiddleware resolves it from the root scope. " +
             "If Scoped, concurrent requests will share a disposed instance.");
+    }
+
+    [Fact]
+    public void TokenRevocation_MustUseStrictUnkeyedCache_NotBestEffortSingleton()
+    {
+        using var provider = BuildMinimalServiceProvider();
+        var strict = provider.GetRequiredService<ICacheService>();
+        var bestEffort = provider.GetRequiredKeyedService<ICacheService>(CacheServiceKeys.BestEffort);
+        Assert.Equal("RedisCacheService", strict.GetType().Name);
+        Assert.Equal("BestEffortCacheService", bestEffort.GetType().Name);
+        Assert.NotSame(strict, bestEffort);
+        using var scope = provider.CreateScope();
+        Assert.Same(bestEffort, scope.ServiceProvider.GetRequiredKeyedService<ICacheService>(CacheServiceKeys.BestEffort));
+        Assert.Same(strict, scope.ServiceProvider.GetRequiredService<ICacheService>());
+
+        var revocation = provider.GetRequiredService<ITokenRevocationService>();
+        var cacheParameter = revocation.GetType().GetConstructors().Single().GetParameters()
+            .Single(p => p.ParameterType == typeof(ICacheService));
+        Assert.DoesNotContain(cacheParameter.GetCustomAttributes(false), a => a is FromKeyedServicesAttribute);
+        var capturedCache = revocation.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            .Single(f => f.FieldType == typeof(ICacheService)).GetValue(revocation);
+        Assert.Same(strict, capturedCache);
     }
 
     /// <summary>

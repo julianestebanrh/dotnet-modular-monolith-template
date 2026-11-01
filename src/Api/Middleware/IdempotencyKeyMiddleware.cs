@@ -12,7 +12,8 @@ internal sealed record IdempotencyEntry(int StatusCode, byte[] Body, string? Con
 /// Legacy best-effort 30-minute response replay, NOT transactional write idempotency.
 /// Concurrent misses and cache loss can execute a write again. Owner-opted endpoints always bypass it.
 /// </summary>
-internal sealed class IdempotencyKeyMiddleware(RequestDelegate next, ICacheService cache)
+internal sealed class IdempotencyKeyMiddleware(RequestDelegate next,
+    [FromKeyedServices(CacheServiceKeys.BestEffort)] ICacheService cache)
 {
     private const int MaxRequestBytes = 64 * 1024;
     private static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(30);

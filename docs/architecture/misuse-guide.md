@@ -188,6 +188,12 @@ services.AddSingleton<ICacheService, RedisCacheService>();  // Singleton
 
 **Test that catches it**: `RegistrationTests.ICacheService_MustBeRegisteredAsSingleton`
 
+### ❌ Best-effort caching for security or write guarantees
+
+The keyed singleton `ICacheService` (`CacheServiceKeys.BestEffort`) deliberately returns misses/no-ops on failures, with a 500 ms deadline and 30-second breaker. It is appropriate for query caching and legacy response replay, **not authorization, revocation, or transactional idempotency/write guarantees**. A false `ExistsAsync` result from this service is not proof that a token is unrevoked. The denylist must use the strict, unkeyed singleton; it fails closed with a bounded `503`. Both policies must remain Singleton.
+
+**Test that catches it**: `RegistrationTests.TokenRevocation_MustUseStrictUnkeyedCache_NotBestEffortSingleton`
+
 ---
 
 ## 8. ❌ `ICurrentUser` registered as Singleton
