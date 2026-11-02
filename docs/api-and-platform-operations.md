@@ -66,6 +66,10 @@ Hangfire registration now stores `Execute(CancellationToken)` with `Cancellation
 
 For crash/redelivery and telemetry interpretation, see the [Outbox runbook](operations/runbooks.md#normal-shutdown-and-abrupt-termination).
 
+### Scaling, migrations and restore evidence
+
+Before adding API replicas, follow [scaling and recovery](operations/scaling-and-recovery.md): rate limits and cache breakers are process-local, Local files require a shared durable volume (or S3-compatible storage), and all instances need the same key ring/certificate. Every API currently runs migrations and seeding before serving requests; serialize bootstrap/pending upgrades, review expand-contract compatibility, and budget DDL/lock time separately from readiness. Migration-lock presence does not certify concurrent first startup. The guide includes the stored-data/retention inventory and repeatable isolated `pg_dump`/`pg_restore` integration rehearsal, with explicit proof gaps and adopter-owned RPO/RTO/capacity fields.
+
 ### Database privileges and persistent volumes
 
 The official PostgreSQL image creates `POSTGRES_USER` as a **bootstrap superuser** when initializing a new volume. This reference deliberately reuses that account for the API and its startup migrations; replacing `postgres/postgres` is **not a fully least-privilege role model**. No new provisioning framework or automatic role separation is included.

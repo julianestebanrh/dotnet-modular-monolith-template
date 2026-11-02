@@ -47,6 +47,56 @@ Use these runbooks to stabilize the service first, then collect evidence for the
 
 Escalate to the application owner when startup validation, migrations, or application errors persist. Escalate to the database owner when PostgreSQL remains unavailable. Roll back application binaries only through the adoption-approved mechanism and only after schema compatibility is confirmed. Database recovery is forward-only: ship a compensating migration rather than relying on a down migration.
 
+## Failed migration at startup
+
+### Detection
+
+- A new instance never serves readiness and logs a migration exception or DDL lock timeout.
+- Deployment shows mixed schema histories or duplicate-relation errors during simultaneous startup.
+
+### Safe immediate actions
+
+1. Stop promotion and additional migrator starts. Capture release, context, migration identifier, error type and lock timing through `<adoption-specific value>`; never capture connection strings or row contents.
+2. Have the database owner inspect each context's actual migration history/schema and active locks. Every API migrates today; history-table locks do not certify concurrent first migration. Serialize bootstrap/pending upgrades as described in the [rollout contract](scaling-and-recovery.md#migration-rollout-contract).
+3. Identify the transaction boundary: ordinary PostgreSQL migration work rolls back on failure, but earlier committed migrations/contexts remain; transaction-suppressed/manual SQL may leave partial effects. Do not infer a clean schema from a failed process.
+4. Use a reviewed compensating forward migration or an approved serialized retry only after actual state and old/new compatibility are understood. Never edit shipped migration/history rows, delete tables or use a down migration to force startup.
+
+### Verification
+
+- All enabled contexts have the intended applied migrations, and roles/permission claims are complete without duplicates.
+- The designated instance starts and `/health/ready` succeeds within `<adoption-specific value>`; expand replicas only after that check.
+- Old/new compatible request paths and Outbox processing work without sustained DDL blocking/errors; run the approved smoke test.
+
+### Escalation
+
+Escalate to database/application owners for partial effects, lock contention, unsafe SQL or compatibility uncertainty. Binary rollback requires current-schema compatibility and never repairs database state. Recovery from backup is a separate owner-approved data-loss decision, not a routine migration rollback.
+
+## Restore from backup
+
+### Detection
+
+- The database owner confirms unrecoverable loss/corruption or approves recovery to an earlier point.
+- A planned rehearsal requires evidence that backups are readable and compatible.
+
+### Safe immediate actions
+
+1. Obtain database, application and security owner approval through `<adoption-specific value>`. Record approved recovery point, RPO/RTO and expected loss; do not invent objectives during the incident.
+2. Stop/drain writers and workers using the approved platform procedure; isolate the recovery destination from traffic and real SMTP/PDF/downstream side effects. Rehearsals use **new isolated infrastructure only**, never an existing database. Use the [repeatable test](scaling-and-recovery.md#reproduce-the-isolated-rehearsal) for the template's limited local proof.
+3. Restore all module schemas, shared, histories and Hangfire from the same point, plus consistent object bytes/file references. Recover the Data Protection ring and its protecting certificates/private keys and compatible secret-store configuration. A database-only backup cannot restore objects or secret custody.
+4. Reconcile post-snapshot external side effects and lost Inbox/ledger markers with owners before replaying Outbox/Hangfire. Do not delete markers/leases or manually rewrite file state to force progress.
+5. Have the security owner approve JWT-secret rotation and restored refresh-session handling before ingress reopens. Lost post-snapshot revocations can resurrect still-valid tokens up to their remaining configured access lifetime (default at most 15 minutes from original issue); rotating the signing secret does not invalidate restored refresh tokens. See the [security consequences](scaling-and-recovery.md#restore-set-and-security-consequences).
+
+### Verification
+
+- Record exact restore commands, exit codes, selected recovery point, row/key and object checks, elapsed times and missing evidence in `<adoption-specific value>` without secrets.
+- Start compatible binaries in isolation; verify histories, role permissions, health/readiness, pre-existing user login, pre-backup Data Protection unprotect, revocation checks and authorized object downloads.
+- Reconcile pending/dead-lettered work and real external outcomes before staged worker/traffic resumption; watch backlog, duplicates, errors and database load as Redis rebuilds.
+- Compare measured loss/timing to the approved RPO/RTO; the small local rehearsal alone does not prove them.
+
+### Escalation
+
+Only the database/application/security owners approve promotion of a restored system. Missing certificate/object snapshots, unknown external effects, unacceptable session resurrection or failed verification require continued isolation and escalation, not a claim of recovery. Use the [recovery adoption record](scaling-and-recovery.md#adoption-record-required-no-template-objectives) to identify the accountable owner and gaps.
+
 ## PostgreSQL outage
 
 ### Detection

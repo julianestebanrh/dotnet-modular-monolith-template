@@ -12,6 +12,16 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Confirm every previously deployed migration remains unchanged; production schema history is forward-only.
 - [ ] Define the compensating forward migration path for an incorrect migration. Do not plan a down-migration rollback.
 
+### Scaling, migration rollout and recovery
+
+- [ ] Complete the [adoption record](scaling-and-recovery.md#adoption-record-required-no-template-objectives): fleet/workload/connection capacity, alert thresholds, dataset retention, backup schedule/retention and RPO/RTO are approved adopter values, not template defaults.
+- [ ] Verify a coordinated backup of every module/shared schema, migration history and Hangfire, the Data Protection ring/protecting certificates and compatible secrets; align object-storage snapshots with file metadata/owner references.
+- [ ] Repeat the isolated [dump/restore rehearsal](scaling-and-recovery.md#reproduce-the-isolated-rehearsal); record exact commands/results and gaps. Separately rehearse production-sized recovery, certificates, object bytes, permissions and external-effect reconciliation before claiming recovery objectives.
+- [ ] Review additive-first/expand-contract SQL against both old and new readers/writers. Do not drop/rename a column in the release that stops using it; delay contract changes until old binaries/jobs and the rollback window are gone.
+- [ ] Designate one serialized migration/bootstrap authority before scaling the new version. Every API runs migrations today; lock presence is not proof of concurrent empty-database/pending-upgrade safety. Verify histories, role permissions, lock/startup budget and readiness before promotion. A separate migration job requires an explicit adopter-owned startup/credential change.
+- [ ] Confirm all instances share the key ring/certificate and durable objects (shared Local volume or the same S3-compatible provider/bucket/prefix). Test rate-limit budgets across N replicas and database headroom with the cache cold/unavailable; aggregate Outbox gauges with max per context.
+- [ ] Approve restore-time JWT rotation/session reconciliation and at-least-once Outbox replay handling. A snapshot loses subsequent revocations/Inbox/ledger markers; do not resume external side effects without owner approval.
+
 ### Production configuration
 
 - [ ] `AppSettings:BaseUrl` is an absolute HTTPS URL.
