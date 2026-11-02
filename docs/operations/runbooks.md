@@ -52,12 +52,13 @@ Escalate to the application owner when startup validation, migrations, or applic
 ### Detection
 
 - A new instance never serves readiness and logs a migration exception or DDL lock timeout.
-- Deployment shows mixed schema histories or duplicate-relation errors during simultaneous startup.
+- A waiting instance logs `Waiting for the startup migration lock` at Information, then `Acquired startup migration lock after waiting ... ms` on acquisition. A bounded wait expiring raises `Timed out waiting for the startup migration lock. Check the migration holder and StartupMigrations:LockTimeoutSeconds.`
+- Deployment shows mixed schema histories or duplicate-relation errors, especially with old binaries lacking the startup lock.
 
 ### Safe immediate actions
 
 1. Stop promotion and additional migrator starts. Capture release, context, migration identifier, error type and lock timing through `<adoption-specific value>`; never capture connection strings or row contents.
-2. Have the database owner inspect each context's actual migration history/schema and active locks. Every API migrates today; history-table locks do not certify concurrent first migration. Serialize bootstrap/pending upgrades as described in the [rollout contract](scaling-and-recovery.md#migration-rollout-contract).
+2. Have the database owner inspect each context's actual migration history/schema and active locks. Startup now serializes migrations **and seeding** on a session advisory lock; check `StartupMigrations:LockTimeoutSeconds` (default 300, required positive), direct/session-stable connectivity and the [rollout limits](scaling-and-recovery.md#migration-rollout-contract). PgBouncer transaction pooling is not supported. For a stuck holder, inspect `pg_locks` where `locktype = 'advisory'` and `granted`, join `pid` to `pg_stat_activity`, and scope to the target database and bigint key `0x4D4D537461727475` (high 32 bits in `classid`, low bits in `objid`, `objsubid = 1`). Inspect holder state, transaction/query start times and `wait_event_type`/`wait_event`; identify its deployment and any DDL blockers with the owner. The holder may be idle on this dedicated connection while migrations run on other connections. Retrying clients use `pg_try_advisory_lock`, so need not appear as waiting advisory locks. Do not copy query text containing credentials/data into tickets, kill sessions blindly or assume an idle lock holder is abandoned; only the database/application owners may approve a targeted intervention after evaluating partial effects.
 3. Identify the transaction boundary: ordinary PostgreSQL migration work rolls back on failure, but earlier committed migrations/contexts remain; transaction-suppressed/manual SQL may leave partial effects. Do not infer a clean schema from a failed process.
 4. Use a reviewed compensating forward migration or an approved serialized retry only after actual state and old/new compatibility are understood. Never edit shipped migration/history rows, delete tables or use a down migration to force startup.
 

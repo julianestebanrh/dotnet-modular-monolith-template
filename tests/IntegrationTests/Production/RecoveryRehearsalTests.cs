@@ -22,8 +22,7 @@ public sealed class RecoveryRehearsalTests(IntegrationTestFixture fixture)
     public async Task ConcurrentStartup_AfterSerialBootstrap_ReusesHistoryAndSeedsOnce()
     {
         var connection = await fixture.CreateRehearsalDatabaseAsync();
-        // First migration/startup is deliberately serialized. An empty-database contention
-        // probe observed duplicate DDL despite history lock commands; do not promise that safe.
+        // Preserve the already-initialized database path; MigrationRaceTests covers fresh contention.
         await using (var bootstrap = fixture.CreateRehearsalFactory(connection))
         {
             using var client = bootstrap.CreateClient();
@@ -133,23 +132,20 @@ public sealed class RecoveryRehearsalTests(IntegrationTestFixture fixture)
 
     private sealed class MigrationLockObserver : DbCommandInterceptor
     {
-        private readonly TaskCompletionSource _bothAtLock = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _count;
         public int Count => Volatile.Read(ref _count);
-        public override async ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(
             DbCommand command, CommandEventData eventData, InterceptionResult<int> result,
             CancellationToken cancellationToken = default)
         {
             if (command.CommandText.Contains("LOCK TABLE", StringComparison.Ordinal))
             {
                 command.CommandText.Should().Contain("__EFMigrationsHistory").And.Contain("ACCESS EXCLUSIVE MODE");
-                var arrival = Interlocked.Increment(ref _count);
-                if (arrival == 2) _bothAtLock.SetResult();
-                // Force both startups to reach their first history lock before either executes it.
-                // This tests contention, not two accidentally sequential successful starts.
-                if (arrival <= 2) await _bothAtLock.Task.WaitAsync(TimeSpan.FromSeconds(30), cancellationToken);
+                Interlocked.Increment(ref _count);
+                // Startup now serializes whole hosts before their history commands; a two-host
+                // barrier here would deadlock the first holder waiting for the second waiter.
             }
-            return result;
+            return ValueTask.FromResult(result);
         }
     }
 }
