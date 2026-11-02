@@ -26,7 +26,10 @@ namespace ModularMonolith.IntegrationTests.Infrastructure;
 
 public sealed class IntegrationTestFixture : IAsyncLifetime
 {
+    // Several hosts and Hangfire servers share this server; the default max_connections (100) intermittently
+    // produced 53300 "too many clients" once the outage, rehearsal and shutdown tests were added.
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine")
+        .WithCommand("-c", "max_connections=300")
         .Build();
 
     private readonly RedisContainer _redis = new RedisBuilder("redis:7-alpine")
