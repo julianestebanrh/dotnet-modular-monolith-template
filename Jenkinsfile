@@ -136,6 +136,12 @@ pipeline {
             }
         }
 
+        stage('Dependency Security') {
+            steps {
+                sh 'bash scripts/check-vulnerable-packages.sh'
+            }
+        }
+
         // ── Email templates: compiled MJML output must match the sources ─────
         stage('Email Templates') {
             steps {

@@ -1,0 +1,41 @@
+version: 2
+updates:
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      compatible-updates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    # Compatibility holds: Directory.Packages.props comments beside these entries.
+    # Major migrations remain manual; patched releases on the held line remain eligible.
+    ignore:
+      - dependency-name: xunit
+        update-types: ["version-update:semver-major"]
+      - dependency-name: xunit.runner.visualstudio
+        update-types: ["version-update:semver-major"]
+      - dependency-name: MessagePack
+        update-types: ["version-update:semver-major"]
+      - dependency-name: Microsoft.OpenApi
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+  - package-ecosystem: "npm"
+    directory: "/tools/email-templates"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      compatible-updates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5

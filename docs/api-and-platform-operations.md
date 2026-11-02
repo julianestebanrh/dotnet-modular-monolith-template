@@ -133,6 +133,8 @@ Branches release as follows: `develop` produces alpha releases, `staging` releas
 
 CI/CD is owned by the team adopting this template. The repository includes GitHub Actions reference workflows (`ci-pr.yml`, `ci-develop.yml`, `ci-staging.yml`, and `ci-main.yml`) and a reference `Jenkinsfile`; it does not prescribe which provider to use or configure the team's credentials, environments, deployment platform, secret store, approval model, rollback mechanism, or operational integrations.
 
+The PR and main references gate vulnerable NuGet packages through `scripts/check-vulnerable-packages.sh`; the weekly `security-scheduled.yml` checks for advisories published after merge with read-only permissions and no deployment secrets. Jenkins runs the same gate after restore. Dependabot proposes updates but does not auto-merge. See [security automation](operations/security-automation.md) for failure handling, branch coverage, audit defaults and adopter-owned host protections/reporting policy.
+
 Choose and adapt one reference before relying on automated validation, releases, or deployments. A cloned repository does not gain team CI/CD merely because these files are present.
 
 GitVersion maps `feat` to minor, `fix`/`refactor`/`perf` to patch, and `feat!` or `BREAKING CHANGE` to major. `chore: skip ci` and `docs: no bump` avoid a release.

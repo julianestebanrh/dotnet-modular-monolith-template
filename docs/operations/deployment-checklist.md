@@ -12,6 +12,13 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Confirm every previously deployed migration remains unchanged; production schema history is forward-only.
 - [ ] Define the compensating forward migration path for an incorrect migration. Do not plan a down-migration rollback.
 
+### Security automation and reporting
+
+- [ ] Replace every [SECURITY.md](../../SECURITY.md) placeholder before publishing; approve the security contact, supported versions, acknowledgement/triage/disclosure targets and research/safe-harbor terms.
+- [ ] Enable/adapt the chosen provider's [dependency security gate](security-automation.md), require it in branch protection and assign an owner to weekly scan failures. Confirm access to the vulnerability feed; an incomplete scan is not a pass.
+- [ ] Enable host-side secret scanning/push protection and private vulnerability reporting where supported; record the adopter's static-analysis and verified action-SHA pinning decisions. These settings are not provisioned by the template.
+- [ ] Review Dependabot updates/compatibility holds, define severity-specific triage and patch targets, and record any justified advisory exception with an owner and expiry.
+
 ### Scaling, migration rollout and recovery
 
 - [ ] Complete the [adoption record](scaling-and-recovery.md#adoption-record-required-no-template-objectives): fleet/workload/connection capacity, alert thresholds, dataset retention, backup schedule/retention and RPO/RTO are approved adopter values, not template defaults.
