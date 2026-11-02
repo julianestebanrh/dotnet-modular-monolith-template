@@ -12,6 +12,23 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Confirm every previously deployed migration remains unchanged; production schema history is forward-only.
 - [ ] Define the compensating forward migration path for an incorrect migration. Do not plan a down-migration rollback.
 
+### Security automation and reporting
+
+- [ ] Replace every [SECURITY.md](../../SECURITY.md) placeholder before publishing; approve the security contact, supported versions, acknowledgement/triage/disclosure targets and research/safe-harbor terms.
+- [ ] Enable/adapt the chosen provider's [dependency security gate](security-automation.md), require it in branch protection and assign an owner to weekly scan failures. Confirm access to the vulnerability feed; an incomplete scan is not a pass.
+- [ ] Enable host-side secret scanning/push protection and private vulnerability reporting where supported; record the adopter's static-analysis and verified action-SHA pinning decisions. These settings are not provisioned by the template.
+- [ ] Review Dependabot updates/compatibility holds, define severity-specific triage and patch targets, and record any justified advisory exception with an owner and expiry.
+
+### Scaling, migration rollout and recovery
+
+- [ ] Complete the [adoption record](scaling-and-recovery.md#adoption-record-required-no-template-objectives): fleet/workload/connection capacity, alert thresholds, dataset retention, backup schedule/retention and RPO/RTO are approved adopter values, not template defaults.
+- [ ] Verify a coordinated backup of every module/shared schema, migration history and Hangfire, the Data Protection ring/protecting certificates and compatible secrets; align object-storage snapshots with file metadata/owner references.
+- [ ] Repeat the isolated [dump/restore rehearsal](scaling-and-recovery.md#reproduce-the-isolated-rehearsal); record exact commands/results and gaps. Separately rehearse production-sized recovery, certificates, object bytes, permissions and external-effect reconciliation before claiming recovery objectives.
+- [ ] Review additive-first/expand-contract SQL against both old and new readers/writers. Do not drop/rename a column in the release that stops using it; delay contract changes until old binaries/jobs and the rollback window are gone.
+- [ ] Verify startup uses a direct PostgreSQL or session-pooling connection, never PgBouncer transaction pooling. Every API serializes all migrations and seeding with a dedicated session advisory lock. Configure positive `StartupMigrations:LockTimeoutSeconds` (default 300; environment `StartupMigrations__LockTimeoutSeconds`) to cover preceding holders plus slow migration time; timeout aborts startup. Keep advisory keys distinct from other apps sharing the database. For the first rollout, serialize/drain old binaries' starts because they lack the lock; split-context databases need separate coordination. Verify histories, role permissions and readiness before promotion. A separate migration job requires an explicit adopter-owned startup/credential/coordination change.
+- [ ] Confirm all instances share the key ring/certificate and durable objects (shared Local volume or the same S3-compatible provider/bucket/prefix). Test rate-limit budgets across N replicas and database headroom with the cache cold/unavailable; aggregate Outbox gauges with max per context.
+- [ ] Approve restore-time JWT rotation/session reconciliation and at-least-once Outbox replay handling. A snapshot loses subsequent revocations/Inbox/ledger markers; do not resume external side effects without owner approval.
+
 ### Production configuration
 
 - [ ] `AppSettings:BaseUrl` is an absolute HTTPS URL.
@@ -36,6 +53,22 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Confirm owners register templates/model providers, authorize scoped model reads/downloads, handle both completion events idempotently, and never log HTML, models or exception text. See [Files and PDF](../development/files-and-pdf.md).
 
 <!--#endif-->
+### PostgreSQL revocation and disposable Redis cache
+
+- [ ] Apply the additive Identity `AddRevokedAccessTokens` migration before enabling new writers/validators; review its primary key and expiry index. Plan a coordinated transition from Redis revocations: drain old validators and invalidate outstanding tokens, or provide a separately reviewed backfill. Do not mix old/new denylist readers during rollout without that plan.
+- [ ] Confirm PostgreSQL backups/restores preserve `identity.revoked_access_tokens`. Authentication performs one indexed lookup per valid token; include this load in database capacity planning.
+- [ ] Confirm the daily `cleanup-revoked-access-tokens` Hangfire job is registered; it deletes only rows expired more than one hour ago and logs the count.
+- [ ] Redis is cache-only: choose capacity, network security and eviction policy for disposable query/replay entries. `noeviction` is no longer a security requirement.
+- [ ] Exercise startup, outage and recovery with Redis unreachable: login/refresh/authenticated reads/logout still work, logged-out access tokens return `401`, and health endpoints return `200` (Redis readiness Degraded). Expect higher database load and no legacy replay during the outage; owner-ledger guarantees are unaffected.
+
+### Termination budget
+
+- [ ] Review `TerminationBudget:HangfireShutdownSeconds` (default 150) and `TerminationBudget:HostShutdownSeconds` (default 180). Startup requires Hangfire > 120 s SMTP network baseline and host > Hangfire; environment overrides use `TerminationBudget__...`.
+- [ ] Inventory every consumer's end-to-end deadline and final Inbox/database overhead; require Hangfire > the longest full current-message completion budget. Notifications has no overall handler deadline, so the 120 s MailKit socket timeout alone is not completion proof. Record the advisory and rehearse slow SMTP shutdown.
+- [ ] Keep platform stop grace above the host timeout with margin: full-stack Compose supplies `stop_grace_period: 210s` (180 + 30). Docker's default 10 s can kill mid-message. Align this setting whenever application budgets change.
+- [ ] For Kubernetes, explicitly set `terminationGracePeriodSeconds`; reference 240 s = up to 30 s load-balancer/preStop drain + 180 s host + 30 s margin. Adapt to the actual ingress, whose endpoint removal must propagate before SIGTERM; preStop consumes the same grace window. Do not assume dependency readiness supplies a shutdown drain signal.
+- [ ] Confirm SIGTERM reaches the exec-form `dotnet` process and dependencies remain available until shutdown finishes. Rehearse an in-flight Outbox stop: current message completes, unstarted leases are released, successor work progresses with no shutdown-induced retries. Consumers remain idempotent for abrupt-kill redelivery; see the [runbook](runbooks.md#normal-shutdown-and-abrupt-termination).
+
 ### Readiness to operate
 
 - [ ] PostgreSQL owner and `<database recovery procedure>` are available for the deployment window.

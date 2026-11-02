@@ -1,4 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
+using Hangfire;
+using ModularMonolith.Modules.Identity.Infrastructure.Jobs;
 using System.Security.Claims;
 using System.Text;
 using FluentValidation;
@@ -127,11 +129,9 @@ public static class IdentityModule
         services.AddScoped<ICurrentUserService, CurrentUserService>();
         services.AddScoped<ICurrentUser>(sp => sp.GetRequiredService<ICurrentUserService>());
 
-        // ITokenRevocationService — JTI denylist backing for access-token revocation at logout.
-        // Registered as Singleton: depends only on Singleton services (ICacheService is Singleton
-        // per CLAUDE.md §14 "Extra" gotcha; TimeProvider is Singleton), holds no scoped state,
-        // and is safe to resolve from the JwtBearerEvents.OnTokenValidated handler delegate.
-        services.AddSingleton<ITokenRevocationService, TokenRevocationService>();
+        // Shares the request's Identity DbContext with logout, never captured in bearer options.
+        services.AddScoped<ITokenRevocationService, TokenRevocationService>();
+        services.AddTransient<CleanupRevokedAccessTokensJob>();
 
         // Admin port — exposes user list + role data without leaking IdentityModuleDbContext
         services.AddScoped<IUserManagementService, UserManagementService>();
@@ -144,7 +144,7 @@ public static class IdentityModule
             .AddJwtBearer();
 
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
-            .Configure<IOptions<JwtSettings>, ITokenRevocationService>((jwtBearerOptions, jwtSettings, revocationService) =>
+            .Configure<IOptions<JwtSettings>>((jwtBearerOptions, jwtSettings) =>
             {
                 var s = jwtSettings.Value;
                 jwtBearerOptions.TokenValidationParameters = new TokenValidationParameters
@@ -176,6 +176,7 @@ public static class IdentityModule
                         return;
                     }
 
+                    var revocationService = context.HttpContext.RequestServices.GetRequiredService<ITokenRevocationService>();
                     var revoked = await revocationService.IsRevokedAsync(jti, context.HttpContext.RequestAborted);
                     if (revoked)
                         context.Fail("Token has been revoked.");
@@ -222,6 +223,14 @@ public static class IdentityModule
         services.AddScoped<IdentitySeeder>();
 
         return services;
+    }
+
+    public static void RegisterIdentityRecurringJobs(IRecurringJobManager manager)
+    {
+        manager.AddOrUpdate<CleanupRevokedAccessTokensJob>(
+            recurringJobId: "cleanup-revoked-access-tokens",
+            methodCall: job => job.Execute(),
+            cronExpression: Cron.Daily());
     }
 
     public static IEndpointRouteBuilder MapIdentityEndpoints(this IEndpointRouteBuilder app)

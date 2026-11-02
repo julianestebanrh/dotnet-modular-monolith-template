@@ -15,6 +15,10 @@ internal sealed partial class GlobalExceptionHandlerMiddleware(
         {
             await next(context);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             var correlationId = context.Items["CorrelationId"] as string ?? "unknown";

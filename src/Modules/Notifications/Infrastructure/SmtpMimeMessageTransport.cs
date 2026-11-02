@@ -1,5 +1,6 @@
 using MailKit.Net.Smtp;
 using MailKit.Security;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using MimeKit;
@@ -11,7 +12,8 @@ namespace ModularMonolith.Modules.Notifications.Infrastructure;
 /// </summary>
 internal sealed partial class SmtpMimeMessageTransport(
     IOptions<SmtpSettings> options,
-    ILogger<SmtpMimeMessageTransport> logger) : IMimeMessageTransport
+    ILogger<SmtpMimeMessageTransport> logger,
+    IHostEnvironment? environment = null) : IMimeMessageTransport
 {
     private readonly SmtpSettings _settings = options.Value;
 
@@ -24,8 +26,12 @@ internal sealed partial class SmtpMimeMessageTransport(
 
     public async Task SendAsync(MimeMessage message, CancellationToken ct = default)
     {
-        if (string.IsNullOrEmpty(_settings.Host))
+        if (string.IsNullOrWhiteSpace(_settings.Host))
         {
+            // Also fail closed when a caller supplies Options.Create and bypasses startup validation.
+            if (environment?.IsProduction() == true)
+                throw new InvalidOperationException(SmtpSettingsValidator.HostError);
+
             if (logger.IsEnabled(LogLevel.Warning))
                 LogSkippedSend(logger, message.To.Count);
             return;

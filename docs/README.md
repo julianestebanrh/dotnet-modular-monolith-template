@@ -50,6 +50,9 @@ Use this page to navigate the repository documentation. [`../AGENTS.md`](../AGEN
 | [API and platform operations](api-and-platform-operations.md) | Versioning, Aspire, Docker, Hangfire operations, CI/CD, coverage, and releases. |
 | [Production deployment checklist](operations/deployment-checklist.md) | Operator checklist for production configuration, deployment verification, and rollback boundaries. |
 | [Production operations runbooks](operations/runbooks.md) | Incident response procedures for health, dependencies, background processing, JWT rotation, and rate-limit abuse. |
+| [Outbox observability](operations/outbox-observability.md) | Outbox metrics, alert candidates and log signals for background delivery. |
+| [Security automation](operations/security-automation.md) | Dependency update proposals, vulnerability gates, adopter-owned protections and private-report response. |
+| [Scaling and recovery](operations/scaling-and-recovery.md) | Multi-instance boundaries, serialized migration rollout, data/retention inventory and isolated dump/restore rehearsal. |
 | [Working with agents](ai/working-with-agents.md) | Repository-specific, tool-neutral guidance for AI-assisted work. |
 | [Decision log](decisions/README.md) | ADR format and the record of durable project decisions. |
 <!--#if (IncludePdf)-->

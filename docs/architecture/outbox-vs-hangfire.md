@@ -198,6 +198,12 @@ that MUST NOT be lost if the process crashes?
 
 ---
 
+## Outbox processing during host shutdown
+
+The recurring `Execute(CancellationToken)` receives Hangfire's runtime shutdown token. It is observed only between messages and module contexts: all consumers of the in-flight message finish, Inbox and Outbox bookkeeping are saved without shutdown cancellation, and leases for the unstarted remainder are cleared for another processor. A pre-cancelled pass claims nothing. Shutdown is not a delivery failure and does not consume a retry; genuine handler failures keep the existing rules. The five-minute claim lease remains the crash-recovery fallback.
+
+This is still at-least-once delivery: an abrupt kill between a side effect and its Inbox mark can redeliver it. Consumers remain idempotent. Explicit worker/host/platform timeouts must allow the entire current message to finish, not all 20 claimed messages. See the [termination budget and unbounded-SMTP advisory](../api-and-platform-operations.md#termination-budget-finish-one-outbox-message-not-the-batch) and [shutdown runbook](../operations/runbooks.md#normal-shutdown-and-abrupt-termination).
+
 ## Common Mistakes
 
 ### ❌ Using Hangfire for domain events

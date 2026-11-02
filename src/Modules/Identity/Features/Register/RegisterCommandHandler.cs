@@ -9,6 +9,7 @@ using ModularMonolith.Modules.Identity.Shared;
 using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Application.Constants;
 using ModularMonolith.Shared.Contracts.Events;
+using ModularMonolith.Shared.Infrastructure.Metrics;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.Modules.Identity.Features.Register;
@@ -17,6 +18,7 @@ internal sealed class RegisterCommandHandler(
     UserManager<ApplicationUser> userManager,
     IdentityModuleDbContext dbContext,
     IOptions<AppSettings> appSettings,
+    ModularMonolithMetrics metrics,
     TimeProvider timeProvider) : ICommandHandler<RegisterCommand, RegisterResponse>
 {
     public async Task<ErrorOr<RegisterResponse>> Handle(RegisterCommand command, CancellationToken ct)
@@ -30,7 +32,7 @@ internal sealed class RegisterCommandHandler(
         // execution strategy (EnableRetryOnFailure forbids a bare BeginTransaction), makes them atomic.
         // UserManager's store shares this scoped DbContext, so it joins the transaction.
         var strategy = dbContext.Database.CreateExecutionStrategy();
-        return await strategy.ExecuteAsync(async () =>
+        var outcome = await strategy.ExecuteAsync(async () =>
         {
             // The strategy may re-run this delegate after a transient failure: start from a clean tracker.
             dbContext.ChangeTracker.Clear();
@@ -85,5 +87,11 @@ internal sealed class RegisterCommandHandler(
 
             return new RegisterResponse(user.Id);
         });
+
+        // Counted once, after the commit: the strategy may re-run the delegate above on a transient failure.
+        if (!outcome.IsError)
+            metrics.RecordUserRegistered();
+
+        return outcome;
     }
 }

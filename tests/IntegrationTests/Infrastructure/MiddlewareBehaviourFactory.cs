@@ -136,6 +136,8 @@ public class MiddlewareBehaviourFactory : IAsyncLifetime
             ["RateLimiting:ExportWindowSeconds"] = _options.ExportWindowSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["SmtpSettings:Host"] = "localhost",
             ["SmtpSettings:Port"] = "25",
+            // Production still validates transport settings when delivery uses FakeEmailSender.
+            ["SmtpSettings:FromEmail"] = "fixture@example.test",
 #if (IncludePdf)
             ["Pdf:Gotenberg:BaseUrl"] = "http://localhost:1",
             ["Storage:Provider"] = "Local",

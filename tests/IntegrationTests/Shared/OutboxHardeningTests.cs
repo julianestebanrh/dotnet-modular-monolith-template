@@ -8,6 +8,7 @@ using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Contracts.Events;
 using ModularMonolith.Shared.Domain;
 using ModularMonolith.Shared.Infrastructure.Inbox;
+using ModularMonolith.Shared.Infrastructure.Metrics;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.IntegrationTests.Shared;
@@ -107,6 +108,8 @@ public sealed class OutboxHardeningTests(IntegrationTestFixture fixture)
         collection.AddSingleton(new OutboxPayloadProtector(services.GetRequiredService<IDataProtectionProvider>()));
         collection.AddSingleton<IEventHandler<UserRegisteredEvent>>(handler);
         collection.AddSingleton(TimeProvider.System);
+        collection.AddMetrics();
+        collection.AddSingleton<ModularMonolithMetrics>();
         collection.AddTransient<ProcessOutboxMessagesJob>();
         return collection.BuildServiceProvider();
     }

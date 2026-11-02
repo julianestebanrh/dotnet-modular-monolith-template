@@ -411,8 +411,8 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
     /// A stolen/leaked access token continued to authenticate against every authenticated
     /// endpoint until natural expiry — even after the legitimate user logged out.
     ///
-    /// After the fix: Logout denylists the caller's JTI in Redis (TTL = remaining token
-    /// lifetime), and the JWT bearer pipeline's <c>OnTokenValidated</c> event fails the
+    /// After the fix: Logout persists the caller's JTI in PostgreSQL (until the token's
+    /// natural expiry), and the JWT bearer pipeline's <c>OnTokenValidated</c> event fails the
     /// request when the presented JTI is in the denylist. The exact same access token,
     /// re-presented immediately after logout, must be rejected with 401.
     /// </summary>
@@ -644,15 +644,14 @@ public sealed class AuthEndpointsTests(IntegrationTestFixture fixture)
 
         await _client.PostAsJsonAsync("api/v1/auth/register", BuildRegisterRequest(email));
 
-        // Poll until the Outbox processor fires and FakeEmailSender captures the welcome email.
-        // Hangfire may not run in test mode; the Outbox job runs via Hangfire recurring job —
-        // we trigger it manually via a scoped call to ProcessOutboxMessagesJob.
-        await TriggerOutboxAsync();
-
-        await PollHelper.WaitUntilAsync(
-            () => Task.FromResult(fixture.SentEmails.Any(e => e.To == email)),
-            timeout: TimeSpan.FromSeconds(10),
-            interval: TimeSpan.FromMilliseconds(200));
+        // Drain through the public job until FakeEmailSender captures the welcome email. One pass is not enough:
+        // a pass claims at most 20 messages, and earlier tests may have left a larger backlog ahead of this one.
+        // The recurring Hangfire job is not relied on here.
+        await PollHelper.WaitUntilAsync(async () =>
+        {
+            await TriggerOutboxAsync();
+            return fixture.SentEmails.Any(e => e.To == email);
+        }, timeout: TimeSpan.FromSeconds(10), interval: TimeSpan.FromMilliseconds(200));
 
         var sentEmail = fixture.SentEmails.First(e => e.To == email);
         AssertHtmlLinkMatchesText(sentEmail);

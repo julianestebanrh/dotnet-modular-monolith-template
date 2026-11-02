@@ -18,7 +18,7 @@
       "datatype": "bool",
       "defaultValue": "true",
       "displayName": "Include Example module",
-      "description": "Scaffold the demonstration business module (Item entity, CQRS slices, named query filters, fire-and-forget, Mapster)."
+      "description": "Scaffold the demonstration business module (Item entity, CQRS slices, owner-transaction PostgreSQL idempotency, named query filters, fire-and-forget, Mapster)."
     },
     "IncludePdf": {
       "type": "parameter",

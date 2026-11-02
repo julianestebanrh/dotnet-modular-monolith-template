@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
+using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Notifications;
 using ModularMonolith.Modules.Administration;
 #if (SampleEnabled)
@@ -95,6 +96,23 @@ public sealed class RegistrationTests
             "ICacheService must be Singleton. " +
             "IdempotencyKeyMiddleware resolves it from the root scope. " +
             "If Scoped, concurrent requests will share a disposed instance.");
+    }
+
+    [Fact]
+    public void TokenRevocation_MustBeScoped_AndIdentityMustNotDependOnCache()
+    {
+        using var provider = BuildMinimalServiceProvider();
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+        var revocation = first.ServiceProvider.GetRequiredService<ITokenRevocationService>();
+        Assert.Same(revocation, first.ServiceProvider.GetRequiredService<ITokenRevocationService>());
+        Assert.NotSame(revocation, second.ServiceProvider.GetRequiredService<ITokenRevocationService>());
+        var result = NetArchTest.Rules.Types.InAssembly(typeof(IdentityModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny(
+                typeof(ICacheService).FullName!, "StackExchange.Redis", "Microsoft.Extensions.Caching",
+                "ModularMonolith.Shared.Infrastructure.Caching")
+            .GetResult();
+        Assert.True(result.IsSuccessful, "Identity authentication must not depend on Redis or any cache.");
     }
 
     /// <summary>

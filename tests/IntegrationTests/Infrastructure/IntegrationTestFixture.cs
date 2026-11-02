@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Npgsql;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.FeatureManagement;
@@ -24,7 +26,10 @@ namespace ModularMonolith.IntegrationTests.Infrastructure;
 
 public sealed class IntegrationTestFixture : IAsyncLifetime
 {
+    // Several hosts and Hangfire servers share this server; the default max_connections (100) intermittently
+    // produced 53300 "too many clients" once the outage, rehearsal and shutdown tests were added.
     private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine")
+        .WithCommand("-c", "max_connections=300")
         .Build();
 
     private readonly RedisContainer _redis = new RedisBuilder("redis:7-alpine")
@@ -133,6 +138,71 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
         await using var scope = Factory.Services.CreateAsyncScope();
         var seeder = scope.ServiceProvider.GetRequiredService<IdentitySeeder>();
         await seeder.SeedAsync();
+    }
+
+    // These names can only originate in this fixture's throwaway PostgreSQL container.
+    // Retained until container teardown; never connect rehearsal tooling to an operator database.
+    private readonly HashSet<string> _rehearsalDatabases = [];
+
+    public async Task<string> CreateRehearsalDatabaseAsync()
+    {
+        var name = $"rehearsal_{Guid.NewGuid():N}";
+        await using var connection = new NpgsqlConnection(_postgres.GetConnectionString());
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"CREATE DATABASE \"{name}\"";
+        await command.ExecuteNonQueryAsync();
+        _rehearsalDatabases.Add(name);
+        return new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()) { Database = name }.ConnectionString;
+    }
+
+    public WebApplicationFactory<Program> CreateRehearsalFactory(string connection, params IInterceptor[] interceptors)
+    {
+        ValidateRehearsalConnection(connection);
+        return Factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, cfg) => cfg.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:appdb"] = connection,
+                ["ConnectionStrings:Database"] = connection,
+                // Never read local developer admin credentials or seed a real account.
+                ["DevAdmin:Email"] = null,
+                ["DevAdmin:Password"] = null
+            }));
+            builder.ConfigureTestServices(services =>
+            {
+                services.ConfigureDbContext<SharedAuditDbContext>(options => options.AddInterceptors(interceptors));
+                services.ConfigureDbContext<IdentityModuleDbContext>(options => options.AddInterceptors(interceptors));
+            });
+        });
+    }
+
+    public async Task DumpRestoreRehearsalAsync(string source, string target)
+    {
+        var sourceName = ValidateRehearsalConnection(source);
+        var targetName = ValidateRehearsalConnection(target);
+        sourceName.Should().NotBe(targetName);
+        var username = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString()).Username!;
+        var archive = $"/tmp/{sourceName}.dump";
+        // ExecAsync is Docker exec, with argv (no shell interpolation). Archive stays inside
+        // the disposable container and is removed by Testcontainers container teardown.
+        var dump = await _postgres.ExecAsync(["pg_dump", "-U", username, "-d", sourceName, "-Fc", "-f", archive]);
+        dump.ExitCode.Should().Be(0, "pg_dump of the isolated source must succeed");
+        var restore = await _postgres.ExecAsync(["pg_restore", "-U", username, "-d", targetName, "--exit-on-error", archive]);
+        restore.ExitCode.Should().Be(0, "pg_restore into the new isolated target must succeed");
+    }
+
+    private string ValidateRehearsalConnection(string connection)
+    {
+        var candidate = new NpgsqlConnectionStringBuilder(connection);
+        var expected = new NpgsqlConnectionStringBuilder(_postgres.GetConnectionString());
+        var name = candidate.Database!;
+        if (!_rehearsalDatabases.Contains(name))
+            throw new ArgumentException("Only fixture-created rehearsal databases are allowed.", nameof(connection));
+        candidate.Database = expected.Database;
+        if (candidate.ConnectionString != expected.ConnectionString)
+            throw new ArgumentException("Only the fixture container is allowed.", nameof(connection));
+        return name;
     }
 
     /// <summary>Creates a fresh DI scope for direct repository / service access in tests.</summary>

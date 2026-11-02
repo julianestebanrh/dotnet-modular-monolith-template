@@ -16,6 +16,10 @@ To add a package:
 
 For an exceptional per-project version, use `VersionOverride="x.y.z"` on `PackageReference` and document why in a comment. This is a deliberate deviation from CPM, not a shortcut.
 
+## Security checks and update proposals
+
+The [security automation guide](../operations/security-automation.md) documents the actual SDK-inherited audit defaults, warnings-as-errors policy, weekly Dependabot proposals, CI vulnerability gate and failure-response procedure. Keep compatibility holds justified beside their CPM entries. Never suppress an advisory without a recorded applicability reason, owner and expiry/review date. Complete the private-report policy in [SECURITY.md](../../SECURITY.md) before publishing.
+
 ## Non-NuGet tooling
 
 Email template compilation uses npm, isolated in `tools/email-templates/`. `mjml` is pinned to an exact version in `package.json` and resolved only through the committed `package-lock.json`; CI installs with `npm ci`. Upgrade it deliberately and commit the regenerated templates with it. `node_modules/` is never committed, packed into the template, or sent to the Docker build context.

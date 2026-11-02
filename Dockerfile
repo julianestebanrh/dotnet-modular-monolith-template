@@ -28,7 +28,8 @@ COPY src/Modules/Example/ModularMonolith.Example.csproj                         
 
 RUN dotnet restore src/Api/ModularMonolith.Api.csproj
 
-# Copy the full source and publish
+# Copy the filtered source and publish. .dockerignore excludes local secrets and output;
+# supply runtime credentials/certificates at deployment, never via COPY or build args.
 COPY . .
 RUN dotnet publish src/Api/ModularMonolith.Api.csproj \
     --no-restore \

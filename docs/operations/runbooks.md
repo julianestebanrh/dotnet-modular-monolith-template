@@ -15,7 +15,7 @@ Use these runbooks to stabilize the service first, then collect evidence for the
 | Area | Operator contract |
 |---|---|
 | Liveness | `/health/live` reports whether the process is alive. It is not a dependency check. |
-| Readiness | `/health/ready` requires PostgreSQL. Redis and Hangfire may be degraded while readiness remains successful. |
+| Readiness | `/health/ready` requires PostgreSQL. Redis and Hangfire may be degraded while readiness remains successful; their checks time out after 2 seconds and then report Degraded, so a dependency that accepts connections but never answers cannot hold the probe open. |
 | Background work | The Outbox processor runs every 10 seconds and retries a message three times before marking it processed as dead-lettered with an error. Delivery is at least once; do not assume exactly-once execution. |
 | Hangfire access | The dashboard is at `/hangfire` and requires an Admin role. Use an approved Admin account; do not weaken authorization for incident response. |
 | Configuration | Production startup requires an HTTPS `AppSettings:BaseUrl`, a valid JWT secret, and at least one `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` entry. |
@@ -46,6 +46,57 @@ Use these runbooks to stabilize the service first, then collect evidence for the
 ### Escalation and rollback boundary
 
 Escalate to the application owner when startup validation, migrations, or application errors persist. Escalate to the database owner when PostgreSQL remains unavailable. Roll back application binaries only through the adoption-approved mechanism and only after schema compatibility is confirmed. Database recovery is forward-only: ship a compensating migration rather than relying on a down migration.
+
+## Failed migration at startup
+
+### Detection
+
+- A new instance never serves readiness and logs a migration exception or DDL lock timeout.
+- A waiting instance logs `Waiting for the startup migration lock` at Information, then `Acquired startup migration lock after waiting ... ms` on acquisition. A bounded wait expiring raises `Timed out waiting for the startup migration lock. Check the migration holder and StartupMigrations:LockTimeoutSeconds.`
+- Deployment shows mixed schema histories or duplicate-relation errors, especially with old binaries lacking the startup lock.
+
+### Safe immediate actions
+
+1. Stop promotion and additional migrator starts. Capture release, context, migration identifier, error type and lock timing through `<adoption-specific value>`; never capture connection strings or row contents.
+2. Have the database owner inspect each context's actual migration history/schema and active locks. Startup now serializes migrations **and seeding** on a session advisory lock; check `StartupMigrations:LockTimeoutSeconds` (default 300, required positive), direct/session-stable connectivity and the [rollout limits](scaling-and-recovery.md#migration-rollout-contract). PgBouncer transaction pooling is not supported. For a stuck holder, inspect `pg_locks` where `locktype = 'advisory'` and `granted`, join `pid` to `pg_stat_activity`, and scope to the target database and bigint key `0x4D4D537461727475` (high 32 bits in `classid`, low bits in `objid`, `objsubid = 1`). Inspect holder state, transaction/query start times and `wait_event_type`/`wait_event`; identify its deployment and any DDL blockers with the owner. The holder may be idle on this dedicated connection while migrations run on other connections. Retrying clients use `pg_try_advisory_lock`, so need not appear as waiting advisory locks. Do not copy query text containing credentials/data into tickets, kill sessions blindly or assume an idle lock holder is abandoned; only the database/application owners may approve a targeted intervention after evaluating partial effects.
+3. Identify the transaction boundary: ordinary PostgreSQL migration work rolls back on failure, but earlier committed migrations/contexts remain; transaction-suppressed/manual SQL may leave partial effects. Do not infer a clean schema from a failed process.
+4. Use a reviewed compensating forward migration or an approved serialized retry only after actual state and old/new compatibility are understood. Never edit shipped migration/history rows, delete tables or use a down migration to force startup.
+
+### Verification
+
+- All enabled contexts have the intended applied migrations, and roles/permission claims are complete without duplicates.
+- The designated instance starts and `/health/ready` succeeds within `<adoption-specific value>`; expand replicas only after that check.
+- Old/new compatible request paths and Outbox processing work without sustained DDL blocking/errors; run the approved smoke test.
+
+### Escalation
+
+Escalate to database/application owners for partial effects, lock contention, unsafe SQL or compatibility uncertainty. Binary rollback requires current-schema compatibility and never repairs database state. Recovery from backup is a separate owner-approved data-loss decision, not a routine migration rollback.
+
+## Restore from backup
+
+### Detection
+
+- The database owner confirms unrecoverable loss/corruption or approves recovery to an earlier point.
+- A planned rehearsal requires evidence that backups are readable and compatible.
+
+### Safe immediate actions
+
+1. Obtain database, application and security owner approval through `<adoption-specific value>`. Record approved recovery point, RPO/RTO and expected loss; do not invent objectives during the incident.
+2. Stop/drain writers and workers using the approved platform procedure; isolate the recovery destination from traffic and real SMTP/PDF/downstream side effects. Rehearsals use **new isolated infrastructure only**, never an existing database. Use the [repeatable test](scaling-and-recovery.md#reproduce-the-isolated-rehearsal) for the template's limited local proof.
+3. Restore all module schemas, shared, histories and Hangfire from the same point, plus consistent object bytes/file references. Recover the Data Protection ring and its protecting certificates/private keys and compatible secret-store configuration. A database-only backup cannot restore objects or secret custody.
+4. Reconcile post-snapshot external side effects and lost Inbox/ledger markers with owners before replaying Outbox/Hangfire. Do not delete markers/leases or manually rewrite file state to force progress.
+5. Have the security owner approve JWT-secret rotation and restored refresh-session handling before ingress reopens. Lost post-snapshot revocations can resurrect still-valid tokens up to their remaining configured access lifetime (default at most 15 minutes from original issue); rotating the signing secret does not invalidate restored refresh tokens. See the [security consequences](scaling-and-recovery.md#restore-set-and-security-consequences).
+
+### Verification
+
+- Record exact restore commands, exit codes, selected recovery point, row/key and object checks, elapsed times and missing evidence in `<adoption-specific value>` without secrets.
+- Start compatible binaries in isolation; verify histories, role permissions, health/readiness, pre-existing user login, pre-backup Data Protection unprotect, revocation checks and authorized object downloads.
+- Reconcile pending/dead-lettered work and real external outcomes before staged worker/traffic resumption; watch backlog, duplicates, errors and database load as Redis rebuilds.
+- Compare measured loss/timing to the approved RPO/RTO; the small local rehearsal alone does not prove them.
+
+### Escalation
+
+Only the database/application/security owners approve promotion of a restored system. Missing certificate/object snapshots, unknown external effects, unacceptable session resurrection or failed verification require continued isolation and escalation, not a claim of recovery. Use the [recovery adoption record](scaling-and-recovery.md#adoption-record-required-no-template-objectives) to identify the accountable owner and gaps.
 
 ## PostgreSQL outage
 
@@ -78,25 +129,29 @@ Database failover, restore, data repair, and credential changes belong to the da
 ### Detection
 
 - Redis errors appear in `<log/telemetry provider>` while `/health/ready` remains successful.
-- Authentication, token revocation, caching, or rate-limit behavior shows elevated errors or unexpected degradation.
+- Authentication is unaffected by Redis outages: login, refresh, authenticated traffic and logout use PostgreSQL, including the durable JTI denylist. Logged-out access tokens still return `401` with Redis down.
+- `/health/live` and `/health/ready` remain `200`: Redis reports Degraded, not Unhealthy. PostgreSQL must remain available.
+- Cached reads and legacy Idempotency-Key replay fall back to the database/handler: Redis operations have a 500 ms deadline, then a process-local 30-second breaker skips Redis entirely. Expect higher database load and no replay during the outage; repeated legacy writes may execute again. A warning appears once per breaker opening, containing only the exception type.
 - Cache-related application symptoms correlate with a Redis platform incident, where applicable to the adoption.
 
 ### Safe immediate actions
 
 1. Confirm PostgreSQL readiness separately; Redis degradation does not by itself fail `/health/ready`.
-2. Record the impact on cache, token revocation, and rate limiting without exposing keys, tokens, or connection details.
+2. Record cache impact without exposing keys, tokens, or connection details. Watch database load/connection saturation, handler latency/error rates, repeated legacy writes, and breaker-opening warnings. Query-cache fallback is not protection against an overloaded database.
 3. Engage `<Redis provider or cache operations team>` according to the adoption procedure.
 4. Do not disable rate limiting or token validation controls as an incident shortcut.
+5. Check Redis capacity, connectivity and the adopter's cache eviction policy. No security-specific `noeviction` policy is required; revocations are in PostgreSQL, not Redis.
 
 ### Verification
 
-- Redis provider health and application error rates return to the expected baseline defined by `<adoption-specific service objective>`.
-- Authentication and logout behavior are validated using approved non-production credentials or the approved production verification method.
+- Redis provider health and application error rates return to the expected baseline defined by `<adoption-specific service objective>`. After the 30-second cool-down, the next operation probes Redis and normal caching/replay resumes if healthy. Confirm database load and request latency recover. Failed best-effort invalidations can leave pre-outage entries readable until their original TTL expires (query entries are bounded by `CacheDuration`, legacy replay by 30 minutes); account for this staleness during recovery.
+- Using approved non-production credentials or the approved production verification method, verify an unrevoked token authenticates, logout completes, and the logged-out access token is rejected with `401`, both during the outage and after recovery.
+- Check the daily Identity `cleanup-revoked-access-tokens` job separately if revocation-table growth is unexpected; it retains a one-hour margin after token expiry. Never delete live revocations as cache recovery.
 - `/health/live` and `/health/ready` remain successful.
 
 ### Escalation and rollback boundary
 
-Escalate to the security owner if token-revocation behavior may have been affected. Redis recovery, topology changes, and data restoration require the provider-specific procedure. Application rollback is appropriate only when a release caused the degradation and schema compatibility is established.
+Unexpected token-revocation failures are an Identity/PostgreSQL incident, not expected Redis degradation; escalate to the security owner. Redis recovery, topology changes, and data restoration require the provider-specific procedure. Application rollback is appropriate only when a release caused the degradation and schema compatibility is established.
 
 ## Stuck or failed Hangfire or Outbox processing
 
@@ -105,6 +160,7 @@ Escalate to the security owner if token-revocation behavior may have been affect
 - An Admin observes failed, queued, or recurring-job problems at `/hangfire`.
 - Expected asynchronous effects are delayed beyond the normal 10-second Outbox processing interval.
 - Logs show Outbox handler failures, retries, or messages processed as dead-lettered with an error.
+- Outbox metrics alert (stale `last_pass_timestamp`, growing `oldest_pending_age`, any `failed` increase); see [Outbox observability](outbox-observability.md).
 
 ### Safe immediate actions
 
@@ -112,6 +168,14 @@ Escalate to the security owner if token-revocation behavior may have been affect
 2. Determine whether the issue is scheduler execution, Outbox dispatch, or the downstream handler/dependency. Keep this distinction in the incident record.
 3. Check PostgreSQL readiness before treating the issue as an application-only background-processing failure.
 4. Do not manually delete Outbox, Inbox, or Hangfire records. Do not replay a message until the owning team confirms handler idempotency and the replay method.
+
+### Normal shutdown and abrupt termination
+
+- On cooperative shutdown, the processor stops before the next message/context, finishes all consumers of the current message without injecting shutdown cancellation, persists its outcome, and clears leases for the entire claimed batch. Unstarted messages keep their retry count, error and processed timestamp unchanged and are immediately eligible on another instance. A cancelled pass returns normally; real handler failures still use the existing three-attempt/dead-letter rules.
+- An early-stopped batch logs one Information entry: `Outbox pass stopped for shutdown with N messages left; leases released`. It contains a count, not message ids or content. Enable Information for the Outbox category to see it. It is emitted after the save; absence does not prove shutdown failed (there may have been no remainder).
+- The completed work still contributes counters, duration and a backlog snapshot after persistence. `pending` includes released/unstarted work. The stopping process's `last_pass_timestamp` then stops advancing; this is normal during termination, not a new retry/dead letter. Correlate with deployment timestamps and healthy successor instances; see [Outbox observability](outbox-observability.md).
+- SIGKILL, power loss, grace exhaustion, or a failed final save can leave five-minute leases; another instance can claim them after expiry. A handler that finished but was not marked in the Inbox may run again; if its Inbox mark committed but the Outbox save did not, redelivery skips that marked consumer. Delivery remains at-least-once, never exactly-once. Keep every consumer idempotent and do not clear leases or Inbox rows by hand.
+- Check the [termination budget](../api-and-platform-operations.md#termination-budget-finish-one-outbox-message-not-the-batch): default Hangfire 150 s, host 180 s, Compose 210 s; Kubernetes also needs load-balancer/preStop drain allowance. SMTP has no overall handler deadline, so budget exhaustion is still possible. Preserve downstream/database availability while draining.
 
 ### Reading partial failures
 

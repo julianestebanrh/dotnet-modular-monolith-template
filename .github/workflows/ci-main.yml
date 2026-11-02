@@ -40,6 +40,9 @@ jobs:
         env:
           CI: "true"
 
+      - name: Check vulnerable NuGet packages
+        run: bash scripts/check-vulnerable-packages.sh
+
       # Installs the local tool manifest (dotnet-tools.json), which provides `reportgenerator`.
       # Without this, the coverage report step below fails with
       # "Cannot find a tool in the manifest file that has a command named 'reportgenerator'".
