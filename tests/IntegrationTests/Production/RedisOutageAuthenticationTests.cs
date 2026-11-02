@@ -13,6 +13,25 @@ namespace ModularMonolith.IntegrationTests.Production;
 public sealed class RedisOutageAuthenticationTests(RedisOutageFixture fixture) : IClassFixture<RedisOutageFixture>
 {
     [Fact]
+    public async Task UnavailableRedisEndpoint_ClosesConnectionsAtOnceAndCannotBeReusedByAnotherListener()
+    {
+        // A stopped container frees its host port, and another container of the suite can claim it: Redis clients
+        // would then talk to a different protocol and wait out their timeout. The endpoint must stay dead and fast.
+        using var client = new System.Net.Sockets.TcpClient();
+        var timer = Stopwatch.StartNew();
+        await client.ConnectAsync(IPAddress.Loopback, fixture.UnavailableRedisPort);
+        var buffer = new byte[1];
+        var read = await client.GetStream().ReadAsync(buffer).AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+        read.Should().Be(0, "the dead endpoint closes the connection without speaking Redis");
+        timer.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(2));
+
+        using var other = new System.Net.Sockets.Socket(
+            System.Net.Sockets.AddressFamily.InterNetwork, System.Net.Sockets.SocketType.Stream, System.Net.Sockets.ProtocolType.Tcp);
+        var claim = () => other.Bind(new IPEndPoint(IPAddress.Loopback, fixture.UnavailableRedisPort));
+        claim.Should().Throw<System.Net.Sockets.SocketException>("the port is held for the lifetime of the fixture");
+    }
+
+    [Fact]
     public async Task AuthenticationAndLogout_WorkWithoutRedis_RevokedTokenIsRejected()
     {
         var email = $"outage-{Guid.NewGuid():N}@example.test";

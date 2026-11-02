@@ -6,6 +6,7 @@ The Outbox processor publishes metrics through the `ModularMonolith` meter, alre
 
 | Instrument | Type | Meaning |
 |---|---|---|
+| `modular_monolith.users.registered` | counter | Successful registrations, counted once after the registration transaction commits (not an Outbox signal; no `context` tag). |
 | `modular_monolith.outbox.processed` | counter | Messages whose handlers all succeeded. |
 | `modular_monolith.outbox.retried` | counter | Failed delivery attempts that will be retried. |
 | `modular_monolith.outbox.failed` | counter | Messages dead-lettered (retries exhausted, unknown type, or undeserializable). Needs human remediation. |

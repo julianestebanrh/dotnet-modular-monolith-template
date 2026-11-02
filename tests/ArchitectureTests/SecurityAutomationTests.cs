@@ -50,8 +50,8 @@ public sealed class SecurityAutomationTests
         var text = Read(".github/dependabot.yml");
         text.Should().StartWith("version: 2\nupdates:\n");
         var blocks = Regex.Split(text, "(?m)^  - package-ecosystem: ").Skip(1).ToArray();
-        blocks.Should().HaveCount(4);
-        blocks.Select(b => b.Split('\n')[0].Trim('"')).Should().BeEquivalentTo("nuget", "github-actions", "npm", "docker");
+        blocks.Should().HaveCount(5);
+        blocks.Select(b => b.Split('\n')[0].Trim('"')).Should().BeEquivalentTo("nuget", "github-actions", "npm", "docker", "docker-compose");
         foreach (var block in blocks)
         {
             var directory = Regex.Match(block, "(?m)^    directory: \"(/[^\"]*)\"$");
@@ -60,7 +60,7 @@ public sealed class SecurityAutomationTests
             block.Should().Contain("    schedule:\n      interval: weekly\n").And.Contain("    open-pull-requests-limit: 5\n");
         }
         blocks.Single(b => b.StartsWith("\"npm\"", StringComparison.Ordinal)).Should().Contain("directory: \"/tools/email-templates\"");
-        foreach (var ecosystem in new[] { "nuget", "github-actions", "docker" })
+        foreach (var ecosystem in new[] { "nuget", "github-actions", "docker", "docker-compose" })
             blocks.Single(b => b.StartsWith($"\"{ecosystem}\"", StringComparison.Ordinal)).Should().Contain("directory: \"/\"");
         var nuget = blocks.Single(b => b.StartsWith("\"nuget\"", StringComparison.Ordinal));
         nuget.Should().Contain("groups:").And.Contain("update-types: [minor, patch]")

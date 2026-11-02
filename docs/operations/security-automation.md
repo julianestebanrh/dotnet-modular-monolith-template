@@ -24,7 +24,8 @@ Dependabot proposes weekly updates with an open version-update PR limit of five 
 | `nuget` | `/`: solution/project graphs and CPM versions |
 | `github-actions` | `/`: workflow action references |
 | `npm` | `/tools/email-templates`: committed package and lock file; regenerate compiled templates when upgrading MJML |
-| `docker` | `/`: Dockerfile SDK/runtime tags and image references. Compose image tags are not claimed to be covered: Dependabot may need its separate `docker-compose` ecosystem, which this reference does not configure and which was not verified offline |
+| `docker` | `/`: Dockerfile SDK/runtime tags and image references |
+| `docker-compose` | `/`: image tags in the Compose files at the root. Confirmed in the official Dependabot options reference as a separate ecosystem (v2/v3); whether it picks up `docker-compose.full.yml` by name is not verified, so check the first Dependabot run |
 
 There is no Dockerfile or image manifest under `docker/`; `docker/seaweedfs/s3.json` is service configuration, so a second Docker updater there would have nothing to update. Coordinate image tags/digests with Aspire, tests and workflow pre-pulls manually; Dependabot does not synchronize these C# and shell references.
 

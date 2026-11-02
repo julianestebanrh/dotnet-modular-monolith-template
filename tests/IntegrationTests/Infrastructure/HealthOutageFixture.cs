@@ -29,7 +29,7 @@ namespace ModularMonolith.IntegrationTests.Infrastructure;
 ///   4. Subclass stops the relevant container BEFORE any test runs.
 ///   5. Tests assert on the resulting health-check status codes.
 /// </summary>
-public abstract class HealthOutageFixtureBase : IAsyncLifetime
+public abstract class HealthOutageFixtureBase : IAsyncLifetime, IDisposable
 {
     protected PostgreSqlContainer Postgres { get; } = new PostgreSqlBuilder("postgres:17-alpine")
         .Build();
@@ -43,11 +43,45 @@ public abstract class HealthOutageFixtureBase : IAsyncLifetime
 
     protected virtual bool StopRedisBeforeStartup => false;
 
+    private System.Net.Sockets.TcpListener? _deadRedis;
+    private Task? _deadRedisLoop;
+    private int _disposed;
+    private readonly CancellationTokenSource _deadRedisStop = new();
+
+    /// <summary>Loopback port whose connections are closed at once; set only when Redis is stopped before startup.</summary>
+    public int UnavailableRedisPort { get; private set; }
+
     public virtual async Task InitializeAsync()
     {
         await Task.WhenAll(Postgres.StartAsync(), Redis.StartAsync());
         var redisConnectionString = Redis.GetConnectionString();
-        if (StopRedisBeforeStartup) await Redis.StopAsync();
+        if (StopRedisBeforeStartup)
+        {
+            await Redis.StopAsync();
+            // The stopped container's host port is free again and another container of the suite may claim it, so a
+            // Redis client would talk to a different protocol and wait out its timeout. Point the application at a
+            // loopback listener that accepts and closes every connection: clients fail fast and the port stays ours.
+            _deadRedis = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            _deadRedis.Start();
+            UnavailableRedisPort = ((System.Net.IPEndPoint)_deadRedis.LocalEndpoint).Port;
+            _deadRedisLoop = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                        (await _deadRedis.AcceptTcpClientAsync(_deadRedisStop.Token)).Dispose();
+                }
+                catch (OperationCanceledException)
+                {
+                    // Fixture disposed.
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Listener stopped during disposal.
+                }
+            });
+            redisConnectionString = $"127.0.0.1:{UnavailableRedisPort}";
+        }
 
         Factory = new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -119,6 +153,18 @@ public abstract class HealthOutageFixtureBase : IAsyncLifetime
         await Factory.DisposeAsync();
         await Postgres.DisposeAsync();
         await Redis.DisposeAsync();
+        Dispose();
+    }
+
+    public void Dispose()
+    {
+        // xUnit calls Dispose after DisposeAsync; the second call must be a no-op.
+        if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
+        _deadRedisStop.Cancel();
+        _deadRedis?.Stop();
+        _deadRedisLoop?.Wait(TimeSpan.FromSeconds(5));
+        _deadRedisStop.Dispose();
+        GC.SuppressFinalize(this);
     }
 }
 
