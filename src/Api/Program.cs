@@ -103,9 +103,14 @@ builder.Services.AddApiVersioning(options =>
 
 var app = builder.Build();
 
-// Register Hangfire recurring jobs after the host fully starts so JobStorage.Current is initialized
-app.Lifetime.ApplicationStarted.Register(OutboxServiceExtensions.RegisterOutboxRecurringJobs);
-app.Lifetime.ApplicationStarted.Register(IdentityModule.RegisterIdentityRecurringJobs);
+// Register Hangfire recurring jobs after the host fully starts, through this host's own manager (and therefore its
+// own storage) rather than the process-wide static RecurringJob API.
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    var recurringJobs = app.Services.GetRequiredService<IRecurringJobManager>();
+    OutboxServiceExtensions.RegisterOutboxRecurringJobs(recurringJobs);
+    IdentityModule.RegisterIdentityRecurringJobs(recurringJobs);
+});
 
 // Middleware pipeline — ORDER IS NON-NEGOTIABLE
 // REQ-FH-01: UseForwardedHeaders MUST be the FIRST middleware so Connection.RemoteIpAddress

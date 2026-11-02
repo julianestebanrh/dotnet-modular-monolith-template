@@ -225,9 +225,9 @@ public static class IdentityModule
         return services;
     }
 
-    public static void RegisterIdentityRecurringJobs()
+    public static void RegisterIdentityRecurringJobs(IRecurringJobManager manager)
     {
-        RecurringJob.AddOrUpdate<CleanupRevokedAccessTokensJob>(
+        manager.AddOrUpdate<CleanupRevokedAccessTokensJob>(
             recurringJobId: "cleanup-revoked-access-tokens",
             methodCall: job => job.Execute(),
             cronExpression: Cron.Daily());

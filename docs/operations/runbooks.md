@@ -15,7 +15,7 @@ Use these runbooks to stabilize the service first, then collect evidence for the
 | Area | Operator contract |
 |---|---|
 | Liveness | `/health/live` reports whether the process is alive. It is not a dependency check. |
-| Readiness | `/health/ready` requires PostgreSQL. Redis and Hangfire may be degraded while readiness remains successful. |
+| Readiness | `/health/ready` requires PostgreSQL. Redis and Hangfire may be degraded while readiness remains successful; their checks time out after 2 seconds and then report Degraded, so a dependency that accepts connections but never answers cannot hold the probe open. |
 | Background work | The Outbox processor runs every 10 seconds and retries a message three times before marking it processed as dead-lettered with an error. Delivery is at least once; do not assume exactly-once execution. |
 | Hangfire access | The dashboard is at `/hangfire` and requires an Admin role. Use an approved Admin account; do not weaken authorization for incident response. |
 | Configuration | Production startup requires an HTTPS `AppSettings:BaseUrl`, a valid JWT secret, and at least one `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` entry. |

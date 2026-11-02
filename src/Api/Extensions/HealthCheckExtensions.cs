@@ -27,6 +27,11 @@ internal static class HealthCheckExtensions
     public const string ReadyTag = "ready";
     public const string LiveTag = "live";
 
+    // Checks that only ever degrade readiness must not outlast a platform readiness probe: a dependency that accepts
+    // connections but never answers would otherwise make /health/ready wait out the client's own timeouts (15 s seen).
+    // A timed-out check reports its failure status (Degraded), so readiness stays 200.
+    private static readonly TimeSpan DegradedCheckTimeout = TimeSpan.FromSeconds(2);
+
     /// <summary>
     /// Registers readiness/liveness health checks.
     ///
@@ -60,7 +65,8 @@ internal static class HealthCheckExtensions
                         "ConnectionStrings:redis is required for the Redis readiness check."),
             name: "redis",
             failureStatus: HealthStatus.Degraded,
-            tags: [ReadyTag]);
+            tags: [ReadyTag],
+            timeout: DegradedCheckTimeout);
 
         // Hangfire — Degraded (HTTP 200) when down. Background job lag is not a
         // readiness gate; ops can alert separately.
@@ -68,7 +74,8 @@ internal static class HealthCheckExtensions
             setup: _ => { },
             name: "hangfire",
             failureStatus: HealthStatus.Degraded,
-            tags: [ReadyTag]);
+            tags: [ReadyTag],
+            timeout: DegradedCheckTimeout);
 
         return services;
     }
