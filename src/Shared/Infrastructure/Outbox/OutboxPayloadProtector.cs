@@ -21,6 +21,11 @@ public sealed class OutboxPayloadProtector(IDataProtectionProvider provider)
 
     public string Redact(string typeName, string json) => Rewrite(typeName, json, _ => "[redacted]");
 
+    /// <summary>True when the event type carries <see cref="OutboxEncryptedAttribute"/> fields, which are redacted once
+    /// the message is processed or dead-lettered.</summary>
+    public bool HasEncryptedFields(string typeName) =>
+        OutboxEventTypeResolver.Resolve(typeName) is { } type && EncryptedFields(type).Length > 0;
+
     private string UnprotectValue(string value)
     {
         if (!value.StartsWith(Prefix, StringComparison.Ordinal))
@@ -41,10 +46,7 @@ public sealed class OutboxPayloadProtector(IDataProtectionProvider provider)
         var type = OutboxEventTypeResolver.Resolve(typeName);
         if (type is null)
             return json;
-        var fields = _encryptedProperties.GetOrAdd(type, static eventType => eventType
-            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-            .Where(property => property.IsDefined(typeof(OutboxEncryptedAttribute)))
-            .Select(property => property.Name).ToArray());
+        var fields = EncryptedFields(type);
         if (fields.Length == 0 || JsonNode.Parse(json) is not JsonObject document)
             return json;
 
@@ -61,4 +63,9 @@ public sealed class OutboxPayloadProtector(IDataProtectionProvider provider)
         }
         return changed ? document.ToJsonString() : json;
     }
+
+    private string[] EncryptedFields(Type type) => _encryptedProperties.GetOrAdd(type, static eventType => eventType
+        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+        .Where(property => property.IsDefined(typeof(OutboxEncryptedAttribute)))
+        .Select(property => property.Name).ToArray());
 }

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Domain;
 using ModularMonolith.Shared.Infrastructure.Inbox;
@@ -25,6 +26,11 @@ namespace ModularMonolith.Shared.Infrastructure.Outbox;
 /// Delivery is at-least-once: the (MessageId, HandlerType) composite key prevents
 /// re-execution when the job retries. Handlers must still be idempotent for the slim window
 /// between handler success and MarkProcessedAsync (a crash there permits redelivery).
+///
+/// Failed attempts back off exponentially (<see cref="OutboxOptions.RetryDelay"/>, ±20 % jitter): the backoff is
+/// written to the lease column, so the claim query skips the message until it is due. After
+/// <see cref="OutboxOptions.MaxRetries"/> attempts the message is dead-lettered (<c>DeadLetteredOnUtc</c>) and can be
+/// replayed through <see cref="OutboxDeadLetterService"/>.
 /// </summary>
 public sealed partial class ProcessOutboxMessagesJob(
     IServiceScopeFactory scopeFactory,
@@ -32,10 +38,10 @@ public sealed partial class ProcessOutboxMessagesJob(
     OutboxPayloadProtector protector,
     ModularMonolithMetrics metrics,
     TimeProvider timeProvider,
-    IHostApplicationLifetime? lifetime = null)
+    IHostApplicationLifetime? lifetime = null,
+    IOptions<OutboxOptions>? options = null)
 {
-    private const int BatchSize = 20;
-    private const int MaxRetries = 3;
+    private readonly OutboxOptions _options = options?.Value ?? new OutboxOptions();
 
     // Long enough for a batch of slow handlers (SMTP), short enough that a crashed processor's messages recover.
     private static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
@@ -64,7 +70,7 @@ public sealed partial class ProcessOutboxMessagesJob(
         var startedAt = timeProvider.GetTimestamp();
         var contextName = ContextName((DbContext)db);
         var tally = new PassTally();
-        var messages = await ClaimBatchAsync(db, timeProvider.GetUtcNow().UtcDateTime);
+        var messages = await ClaimBatchAsync(db, timeProvider.GetUtcNow().UtcDateTime, _options.BatchSize);
 
         var remaining = messages.Count;
         foreach (var message in messages)
@@ -80,7 +86,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                 {
                     LogTypeNotFound(logger, message.Type, message.Id);
                     message.Error = $"Type not found: {message.Type}";
-                    message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
+                    DeadLetter(message);
                     tally.DeadLettered++;
                     continue;
                 }
@@ -90,7 +96,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                 {
                     LogDeserializationFailed(logger, message.Id);
                     message.Error = "Deserialization returned null";
-                    message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
+                    DeadLetter(message);
                     tally.DeadLettered++;
                     continue;
                 }
@@ -167,12 +173,13 @@ public sealed partial class ProcessOutboxMessagesJob(
             }
         }
 
-        // End of the pass: processed messages are done and failed ones become eligible for the next retry pass.
-        // The column is marked modified explicitly: when the entity was already tracked, the claim did not
-        // refresh its in-memory lease, so a plain null assignment would not be detected as a change.
+        // End of the pass: processed messages are done, failed ones keep their backoff in the lease column and
+        // unstarted ones (shutdown) become eligible at once. The column is marked modified explicitly: when the
+        // entity was already tracked, the claim did not refresh its in-memory lease, so a plain assignment of the
+        // old in-memory value would not be detected as a change.
         foreach (var message in messages)
         {
-            message.LockedUntilUtc = null;
+            message.LockedUntilUtc = tally.RetryAt.TryGetValue(message.Id, out var retryAt) ? retryAt : null;
             ((DbContext)db).Entry(message).Property(nameof(OutboxMessage.LockedUntilUtc)).IsModified = true;
         }
 
@@ -220,27 +227,44 @@ public sealed partial class ProcessOutboxMessagesJob(
         public int Processed { get; set; }
         public int Retried { get; set; }
         public int DeadLettered { get; set; }
+        public Dictionary<Guid, DateTime> RetryAt { get; } = [];
+    }
+
+    private void DeadLetter(OutboxMessage message)
+    {
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+        message.ProcessedOnUtc = now;
+        message.DeadLetteredOnUtc = now;
     }
 
     private void RecordFailure(OutboxMessage message, string error, PassTally tally, Exception? exception = null)
     {
         message.RetryCount++;
-        message.Error = $"{error} (attempt {message.RetryCount}/{MaxRetries})";
+        message.Error = $"{error} (attempt {message.RetryCount}/{_options.MaxRetries})";
 
-        if (message.RetryCount >= MaxRetries)
+        if (message.RetryCount >= _options.MaxRetries)
         {
-            message.ProcessedOnUtc = timeProvider.GetUtcNow().UtcDateTime;
+            DeadLetter(message);
             tally.DeadLettered++;
-            LogDeadLettered(logger, exception, message.Id, MaxRetries);
+            LogDeadLettered(logger, exception, message.Id, _options.MaxRetries);
         }
         else
         {
             tally.Retried++;
-            LogRetryWarning(logger, exception, message.Id, message.RetryCount, MaxRetries);
+            var delay = Jitter(_options.RetryDelay(message.RetryCount));
+            if (delay > TimeSpan.Zero)
+                tally.RetryAt[message.Id] = timeProvider.GetUtcNow().UtcDateTime + delay;
+            LogRetryWarning(logger, exception, message.Id, message.RetryCount, _options.MaxRetries, delay.TotalSeconds);
         }
     }
 
-    private static async Task<List<OutboxMessage>> ClaimBatchAsync(IOutboxContext db, DateTime utcNow)
+    // ±20 % spreads retries of messages that failed together (one dependency outage) over time.
+#pragma warning disable CA5394 // Random is not used for security here
+    private static TimeSpan Jitter(TimeSpan delay) =>
+        delay <= TimeSpan.Zero ? delay : delay * (0.8 + (Random.Shared.NextDouble() * 0.4));
+#pragma warning restore CA5394
+
+    private static async Task<List<OutboxMessage>> ClaimBatchAsync(IOutboxContext db, DateTime utcNow, int batchSize)
     {
         // Cast is safe — all IOutboxContext implementations are DbContext subclasses
         var dbContext = (DbContext)db;
@@ -252,7 +276,7 @@ public sealed partial class ProcessOutboxMessagesJob(
 
         // One statement claims the batch: FOR UPDATE SKIP LOCKED arbitrates concurrent processors inside the
         // statement, and the lease it writes keeps the rows hidden after the statement's locks are released.
-        // qualifiedTable comes from EF model metadata, not user input; BatchSize is a compile-time constant.
+        // qualifiedTable comes from EF model metadata, not user input; batchSize is a validated integer option.
 #pragma warning disable EF1002 // FromSqlRaw: qualifiedTable comes from EF model metadata, not user input
         var claimed = await db.OutboxMessages
             .FromSqlRaw($$"""
@@ -263,7 +287,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                     WHERE processed_on_utc IS NULL
                       AND (locked_until_utc IS NULL OR locked_until_utc < {0})
                     ORDER BY occurred_on_utc
-                    LIMIT {{BatchSize}}
+                    LIMIT {{batchSize}}
                     FOR UPDATE SKIP LOCKED)
                 RETURNING *
                 """, utcNow, utcNow + ClaimLease)
@@ -298,6 +322,6 @@ public sealed partial class ProcessOutboxMessagesJob(
     [LoggerMessage(Level = LogLevel.Error, Message = "Outbox message {Id} dead-lettered after {MaxRetries} retries")]
     private static partial void LogDeadLettered(ILogger logger, Exception? ex, Guid id, int maxRetries);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox message {Id} failed (attempt {Attempt}/{MaxRetries})")]
-    private static partial void LogRetryWarning(ILogger logger, Exception? ex, Guid id, int attempt, int maxRetries);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Outbox message {Id} failed (attempt {Attempt}/{MaxRetries}); next attempt in {DelaySeconds:F0} s")]
+    private static partial void LogRetryWarning(ILogger logger, Exception? ex, Guid id, int attempt, int maxRetries, double delaySeconds);
 }

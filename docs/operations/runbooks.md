@@ -16,7 +16,7 @@ Use these runbooks to stabilize the service first, then collect evidence for the
 |---|---|
 | Liveness | `/health/live` reports whether the process is alive. It is not a dependency check. |
 | Readiness | `/health/ready` requires PostgreSQL. Redis and Hangfire may be degraded while readiness remains successful; their checks time out after 2 seconds and then report Degraded, so a dependency that accepts connections but never answers cannot hold the probe open. |
-| Background work | The Outbox processor runs every 10 seconds and retries a message three times before marking it processed as dead-lettered with an error. Delivery is at least once; do not assume exactly-once execution. |
+| Background work | The Outbox processor runs every 10 seconds. A failed message is retried with exponential backoff (10 s doubling to a 15-minute cap, ±20 % jitter; 10 attempts, about 50 minutes) and then dead-lettered (`dead_lettered_on_utc`). Dead letters are kept 30 days and can be replayed by an operator. Delivery is at least once; do not assume exactly-once execution. |
 | Hangfire access | The dashboard is at `/hangfire` and requires an Admin role. Use an approved Admin account; do not weaken authorization for incident response. |
 | Configuration | Production startup requires an HTTPS `AppSettings:BaseUrl`, a valid JWT secret, and at least one `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` entry. |
 
@@ -167,11 +167,13 @@ Unexpected token-revocation failures are an Identity/PostgreSQL incident, not ex
 1. Access `/hangfire` only with an approved Admin account and capture job identifiers, timestamps, failure messages, and deployment version.
 2. Determine whether the issue is scheduler execution, Outbox dispatch, or the downstream handler/dependency. Keep this distinction in the incident record.
 3. Check PostgreSQL readiness before treating the issue as an application-only background-processing failure.
-4. Do not manually delete Outbox, Inbox, or Hangfire records. Do not replay a message until the owning team confirms handler idempotency and the replay method.
+4. Do not manually delete or edit Outbox, Inbox, or Hangfire records. Do not replay a message until the owning team confirms handler idempotency.
+5. List dead letters with `GET /api/v1/admin/outbox/dead-letters?take=50` (permission `outbox:manage`, Admin role). The list never returns payloads.
+6. After the cause is fixed and the owner approves, replay one message with `POST /api/v1/admin/outbox/dead-letters/{id}/replay`. It resets the retry budget; handlers already recorded in the Inbox are skipped and the rest run again. Credential-bearing events (`Replayable: false`) were redacted and answer 409: the user repeats the original request (resend confirmation, forgot password). Every replay is audited like any other command.
 
 ### Normal shutdown and abrupt termination
 
-- On cooperative shutdown, the processor stops before the next message/context, finishes all consumers of the current message without injecting shutdown cancellation, persists its outcome, and clears leases for the entire claimed batch. Unstarted messages keep their retry count, error and processed timestamp unchanged and are immediately eligible on another instance. A cancelled pass returns normally; real handler failures still use the existing three-attempt/dead-letter rules.
+- On cooperative shutdown, the processor stops before the next message/context, finishes all consumers of the current message without injecting shutdown cancellation, persists its outcome, and clears leases for the entire claimed batch. Unstarted messages keep their retry count, error and processed timestamp unchanged and are immediately eligible on another instance. A cancelled pass returns normally; real handler failures still use the configured backoff/dead-letter rules.
 - An early-stopped batch logs one Information entry: `Outbox pass stopped for shutdown with N messages left; leases released`. It contains a count, not message ids or content. Enable Information for the Outbox category to see it. It is emitted after the save; absence does not prove shutdown failed (there may have been no remainder).
 - The completed work still contributes counters, duration and a backlog snapshot after persistence. `pending` includes released/unstarted work. The stopping process's `last_pass_timestamp` then stops advancing; this is normal during termination, not a new retry/dead letter. Correlate with deployment timestamps and healthy successor instances; see [Outbox observability](outbox-observability.md).
 - SIGKILL, power loss, grace exhaustion, or a failed final save can leave five-minute leases; another instance can claim them after expiry. A handler that finished but was not marked in the Inbox may run again; if its Inbox mark committed but the Outbox save did not, redelivery skips that marked consumer. Delivery remains at-least-once, never exactly-once. Keep every consumer idempotent and do not clear leases or Inbox rows by hand.
@@ -179,14 +181,14 @@ Unexpected token-revocation failures are an Identity/PostgreSQL incident, not ex
 
 ### Reading partial failures
 
-- A message can have several consumers. `outbox_messages.error` reads `N of M handlers failed: <exception types> (attempt r/3)`; the matching `shared.inbox_messages` rows show which handlers already succeeded (`handler_type` = their `[InboxHandlerKey]`). Retries run only the handlers without an Inbox row.
+- A message can have several consumers. `outbox_messages.error` reads `N of M handlers failed: <exception types> (attempt r/N)` (N = `Outbox:MaxRetries`); the matching `shared.inbox_messages` rows show which handlers already succeeded (`handler_type` = their `[InboxHandlerKey]`). Retries run only the handlers without an Inbox row.
 - An error such as `Duplicate handler keys` means two handlers share an `[InboxHandlerKey]`: fix the keys in code; do not edit Outbox or Inbox rows.
 
 ### Verification
 
 - The recurring Outbox processor is executing again.
 - New Outbox work is dispatched within the expected interval.
-- The owning team confirms how dead-lettered messages will be remediated or replayed without duplicating side effects.
+- The owning team confirms how dead-lettered messages will be remediated or replayed without duplicating side effects, and the dead-letter list is empty or explained.
 - Any affected business outcome is verified with the owning module; a cleared queue alone is insufficient.
 
 ### Escalation and rollback boundary

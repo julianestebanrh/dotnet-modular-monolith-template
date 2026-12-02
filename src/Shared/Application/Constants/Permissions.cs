@@ -12,6 +12,11 @@ public static class Permissions
         public const string Manage = "users:manage";
     }
 
+    public static class Outbox
+    {
+        public const string Manage = "outbox:manage";
+    }
+
     public static class Profile
     {
         public const string Manage = "profile:manage";

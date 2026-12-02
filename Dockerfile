@@ -2,8 +2,11 @@
 # Stage 1 (build): restores + publishes with the full SDK.
 # Stage 2 (runtime): copies only the published output into the ASP.NET runtime image.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# Base images are pinned by digest for reproducible, scanned builds; Dependabot (docker ecosystem) proposes updates.
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
 WORKDIR /src
+# Skips the Husky git-hook install that Api.csproj runs on restore outside CI (no .git in the image).
+ENV CI=true
 
 # Copy solution and project files first — layer-cache the restore step
 COPY ModularMonolith.slnx .
@@ -22,6 +25,9 @@ COPY src/Modules/Administration/ModularMonolith.Administration.csproj           
 #if (IncludePdf)
 COPY src/Modules/Files/ModularMonolith.Files.csproj                             src/Modules/Files/
 #endif
+#if (SampleEnabled)
+COPY src/Modules/Certificates/ModularMonolith.Certificates.csproj               src/Modules/Certificates/
+#endif
 #if (ExampleModule)
 COPY src/Modules/Example/ModularMonolith.Example.csproj                         src/Modules/Example/
 #endif
@@ -37,15 +43,14 @@ RUN dotnet publish src/Api/ModularMonolith.Api.csproj \
     -o /app/publish
 
 # ── Runtime stage ──────────────────────────────────────────────────────────────
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
 WORKDIR /app
 
-# Non-root user — never run as root in production
-RUN addgroup --system --gid 1001 appgroup && \
-    adduser  --system --uid 1001 --ingroup appgroup appuser
-USER appuser
-
-COPY --from=build --chown=appuser:appgroup /app/publish .
+# Non-root user — never run as root in production. The .NET 8+ images (Ubuntu-based since .NET 10) ship a
+# non-root `app` user and expose its numeric id as APP_UID; a numeric USER satisfies Kubernetes runAsNonRoot.
+# The images have no addgroup/adduser, so creating a user here would fail the build.
+COPY --from=build --chown=app:app /app/publish .
+USER $APP_UID
 
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080

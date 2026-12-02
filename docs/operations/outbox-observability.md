@@ -41,6 +41,6 @@ With several app instances, aggregate the gauges with `max` per `context` (the p
 
 ## Logs
 
-The processor logs one entry per event, never message content: `Outbox message {Id} failed (attempt n/3)` (warning), `... dead-lettered after 3 retries` (error), `Could not resolve type` and `Could not deserialize` (error), and `Outbox message {Id} failed for handler {HandlerKey}` (error, with the exception type). Collect at least `Error` level for `ModularMonolith.Shared.Infrastructure.Outbox` and correlate by message id with `outbox_messages.error`.
+The processor logs one entry per event, never message content: `Outbox message {Id} failed (attempt n/N); next attempt in {DelaySeconds} s` (warning), `... dead-lettered after N retries` (error), `Dead-lettered outbox message {Id} ... queued for replay` (warning), `Could not resolve type` and `Could not deserialize` (error), and `Outbox message {Id} failed for handler {HandlerKey}` (error, with the exception type). Collect at least `Error` level for `ModularMonolith.Shared.Infrastructure.Outbox` and correlate by message id with `outbox_messages.error`.
 
 Follow the [runbook](runbooks.md#stuck-or-failed-hangfire-or-outbox-processing) when an alert fires.

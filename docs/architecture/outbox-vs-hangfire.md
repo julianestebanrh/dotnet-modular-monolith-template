@@ -14,7 +14,7 @@ Using the wrong one leads to subtle bugs, lost messages, or over-engineered solu
 | **What it is** | Transactional guarantee for domain events | General-purpose job scheduler |
 | **Written in** | Same DB transaction as the business entity | Separate transaction (after the main write) |
 | **Triggered by** | Domain events raised inside aggregates | Explicit `.Enqueue()` / `.Schedule()` call |
-| **Failure handling** | 3 retries, then dead-letter | Configurable retries, dashboard visibility |
+| **Failure handling** | Exponential backoff (10 attempts, ~50 min), then dead-letter with admin replay | Configurable retries, dashboard visibility |
 | **Observability** | `outbox_messages` table | Hangfire dashboard at `/hangfire` |
 | **Ordering** | FIFO per context | Not guaranteed |
 | **Typical latency** | ~10 seconds (cron interval) | Near-immediate (background thread) |

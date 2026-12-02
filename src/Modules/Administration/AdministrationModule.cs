@@ -1,5 +1,9 @@
 using Microsoft.Extensions.DependencyInjection;
+using ErrorOr;
+using FluentValidation;
 using ModularMonolith.Modules.Administration.Features.GetAllUsers;
+using ModularMonolith.Modules.Administration.Features.GetDeadLetters;
+using ModularMonolith.Modules.Administration.Features.ReplayDeadLetter;
 using ModularMonolith.Shared.Application.Extensions;
 using ModularMonolith.Shared.Application.Pagination;
 using ModularMonolith.Shared.Application.Ports;
@@ -20,6 +24,11 @@ public static class AdministrationModule
         // GetAllItems — registered only when the Example module is included
         services.AddQueryHandler<GetAllItemsQuery, PagedResult<ItemAdminDto>, GetAllItemsQueryHandler>();
 #endif
+
+        // Outbox dead letters — never cached: operators must see the current state
+        services.AddQueryHandler<GetDeadLettersQuery, IReadOnlyList<DeadLetterMessageDto>, GetDeadLettersQueryHandler>();
+        services.AddCommandHandler<ReplayDeadLetterCommand, Success, ReplayDeadLetterCommandHandler>();
+        services.AddScoped<IValidator<ReplayDeadLetterCommand>, ReplayDeadLetterCommandValidator>();
 
         // Register all IEndpoint implementations in this assembly
         services.AddEndpoints(typeof(AdministrationModule).Assembly);

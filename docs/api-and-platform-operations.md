@@ -91,7 +91,7 @@ The official PostgreSQL image creates `POSTGRES_USER` as a **bootstrap superuser
 
 ### Build context and runtime inputs
 
-The Dockerfile uses SDK-to-runtime multi-stage builds, a non-root user, and project-file-first copy order for restore-layer caching. `.dockerignore` excludes root/nested `.env` and `.env.*`, conventional secret/certificate paths and key formats, local settings/Compose overrides, VCS/IDE/Aspire/agent state, and .NET/npm/test/publish outputs **before** `COPY . .`. Never keep required build assets in those local-only paths; mount private certificates and configuration at runtime instead.
+The Dockerfile uses digest-pinned SDK-to-runtime multi-stage builds, the base image's non-root `app` user (`USER $APP_UID`, numeric for Kubernetes `runAsNonRoot`), and project-file-first copy order for restore-layer caching. `.dockerignore` excludes root/nested `.env` and `.env.*`, conventional secret/certificate paths and key formats, local settings/Compose overrides, VCS/IDE/Aspire/agent state, and .NET/npm/test/publish outputs **before** `COPY . .`. Never keep required build assets in those local-only paths; mount private certificates and configuration at runtime instead.
 
 Tracked project/solution/build properties, source, migrations, checked-in non-secret `appsettings*.json`, Liquid templates, compiled email HTML, PDF assets and optional module inputs remain available. These exclusions are a defense against conventional local paths, not a scanner for arbitrary secret names or values. Keep tracked configuration non-secret and review new local storage/output paths before building.
 
@@ -134,6 +134,8 @@ Branches release as follows: `develop` produces alpha releases, `staging` releas
 CI/CD is owned by the team adopting this template. The repository includes GitHub Actions reference workflows (`ci-pr.yml`, `ci-develop.yml`, `ci-staging.yml`, and `ci-main.yml`) and a reference `Jenkinsfile`; it does not prescribe which provider to use or configure the team's credentials, environments, deployment platform, secret store, approval model, rollback mechanism, or operational integrations.
 
 The PR and main references gate vulnerable NuGet packages through `scripts/check-vulnerable-packages.sh`; the weekly `security-scheduled.yml` checks for advisories published after merge with read-only permissions and no deployment secrets. Jenkins runs the same gate after restore. Dependabot proposes updates but does not auto-merge. See [security automation](operations/security-automation.md) for failure handling, branch coverage, audit defaults and adopter-owned host protections/reporting policy.
+
+The GitHub Actions references also build the container image. `ci-pr.yml` builds the real `Dockerfile` (job `image`, nothing pushed) and scans it with Grype (`anchore/scan-action`), failing on High/Critical vulnerabilities that have a fix. `ci-main.yml` repeats the build and scan after the tests, then pushes to GitHub Container Registry (`ghcr.io/<owner>/<repo>`) tagged with the GitVersion version, the commit SHA and `latest`, with SBOM and provenance attestations. The deploy job receives the immutable `image@sha256:` reference; replace its placeholder command with your platform's, always deploying by digest. Using another registry means changing the login and `images:` lines only.
 
 Choose and adapt one reference before relying on automated validation, releases, or deployments. A cloned repository does not gain team CI/CD merely because these files are present.
 

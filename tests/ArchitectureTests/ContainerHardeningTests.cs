@@ -102,14 +102,42 @@ public sealed class ContainerHardeningTests
 #if (IncludePdf)
         Assert.Contains("COPY src/Modules/Files/ModularMonolith.Files.csproj", dockerfile);
 #endif
+#if (SampleEnabled)
+        Assert.Contains("COPY src/Modules/Certificates/ModularMonolith.Certificates.csproj", dockerfile);
+#endif
 #if (ExampleModule)
         Assert.Contains("COPY src/Modules/Example/ModularMonolith.Example.csproj", dockerfile);
 #endif
-        Assert.Contains("USER appuser", dockerfile);
-        Assert.Contains("COPY --from=build --chown=appuser:appgroup /app/publish .", dockerfile);
+        Assert.Contains("USER $APP_UID", dockerfile);
+        Assert.Contains("COPY --from=build --chown=app:app /app/publish .", dockerfile);
+        // The base images have no addgroup/adduser; a RUN creating a user fails the image build.
+        Assert.DoesNotContain("RUN addgroup", dockerfile);
+        Assert.Matches(@"FROM mcr\.microsoft\.com/dotnet/sdk:10\.0@sha256:[0-9a-f]{64} AS build", dockerfile);
+        Assert.Matches(@"FROM mcr\.microsoft\.com/dotnet/aspnet:10\.0@sha256:[0-9a-f]{64} AS runtime", dockerfile);
         Assert.Contains("ENTRYPOINT [\"dotnet\", \"ModularMonolith.Api.dll\"]", dockerfile);
         Assert.True(dockerfile.IndexOf("RUN dotnet restore", StringComparison.Ordinal) <
                     dockerfile.IndexOf("COPY . .", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Dockerfile_CopiesEveryProjectTheApiReferences_BeforeRestore()
+    {
+        // A ProjectReference whose .csproj is not copied before `dotnet restore` leaves it out of the assets file,
+        // and `dotnet publish --no-restore` then fails inside the image build only.
+        var dockerfile = ReadRootFile("Dockerfile");
+        var api = ReadRootFile(Path.Combine("src", "Api", "ModularMonolith.Api.csproj"));
+        var restoreAt = dockerfile.IndexOf("RUN dotnet restore", StringComparison.Ordinal);
+
+        var references = System.Text.RegularExpressions.Regex.Matches(api, "ProjectReference Include=\"..\\\\(?<path>[^\"]+)\"")
+            .Select(match => "src/" + match.Groups["path"].Value.Replace('\\', '/'))
+            .ToList();
+
+        references.Should().NotBeEmpty();
+        foreach (var reference in references)
+        {
+            var copy = dockerfile.IndexOf($"COPY {reference}", StringComparison.Ordinal);
+            Assert.True(copy >= 0 && copy < restoreAt, $"Dockerfile must COPY {reference} before restore");
+        }
     }
 
     private static string ReadRootFile(string name)
