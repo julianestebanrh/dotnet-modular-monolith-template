@@ -5,7 +5,9 @@
     <AssemblyName>ModularMonolith.Shared.Contracts</AssemblyName>
   </PropertyGroup>
 
-  <!-- No project references — Contracts is a pure record library with no dependencies. -->
-  <!-- Modules communicate via these event records through the Outbox. -->
+  <ItemGroup>
+    <!-- EventTypeNameAttribute lives in Shared.Domain so events can declare a stable outbox alias. -->
+    <ProjectReference Include="../Domain/ModularMonolith.Shared.Domain.csproj" />
+  </ItemGroup>
 
 </Project>

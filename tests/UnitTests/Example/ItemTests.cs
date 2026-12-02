@@ -30,15 +30,13 @@ public sealed class ItemTests
     [Fact]
     public void Delete_SetsDeletedAt()
     {
-        // Arrange
+        var utcNow = new DateTime(2024, 1, 15, 12, 0, 0, DateTimeKind.Utc);
         var item = Item.Create("To Delete", Guid.NewGuid());
         item.ClearDomainEvents();
 
-        // Act
-        item.Delete();
+        item.Delete(utcNow);
 
-        // Assert
-        item.DeletedAt.Should().NotBeNull();
+        item.DeletedAt.Should().Be(utcNow);
         item.Status.Should().Be(ItemStatus.Deleted);
     }
 

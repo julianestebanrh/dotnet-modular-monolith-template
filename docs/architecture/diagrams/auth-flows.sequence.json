@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Authentication flows: independent request scenarios",
+    "locale": "en",
+    "output": "artifacts/diagrams/auth-flows.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git",
+      "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4"
+    }
+  },
+  "participants": [
+    {
+      "id": "client", "type": "external", "label": "Client",
+      "sources": [
+        {"path": "src/Modules/Identity/Features/Login/LoginEndpoint.cs"},
+        {"path": "src/Modules/Identity/Features/RefreshToken/RefreshTokenEndpoint.cs"},
+        {"path": "src/Modules/Identity/Features/Logout/LogoutEndpoint.cs"}
+      ]
+    },
+    {
+      "id": "auth", "type": "security", "label": "Auth handlers", "sublabel": "Login / refresh / logout",
+      "sources": [
+        {"path": "src/Modules/Identity/Features/Login/LoginCommandHandler.cs"},
+        {"path": "src/Modules/Identity/Features/RefreshToken/RefreshTokenCommandHandler.cs"},
+        {"path": "src/Modules/Identity/Features/Logout/LogoutCommandHandler.cs"}
+      ]
+    },
+    {
+      "id": "identity", "type": "database", "label": "Identity store", "sublabel": "UserManager + EF / PostgreSQL",
+      "sources": [
+        {"path": "src/Modules/Identity/Domain/RefreshToken.cs"},
+        {"path": "src/Modules/Identity/Infrastructure/Persistence/Configurations/RefreshTokenConfiguration.cs"},
+        {"path": "src/Modules/Identity/IdentityModule.cs"}
+      ]
+    },
+    {
+      "id": "reset", "type": "security", "label": "Password reset", "sublabel": "Endpoint + handler",
+      "sources": [
+        {"path": "src/Modules/Identity/Features/ResetPassword/ResetPasswordCommandHandler.cs"},
+        {"path": "src/Modules/Identity/Features/ResetPassword/ResetPasswordEndpoint.cs"},
+        {"path": "src/Modules/Identity/Shared/IdentityErrors.cs"}
+      ]
+    },
+    {
+      "id": "denylist", "type": "database", "label": "JTI denylist", "sublabel": "Identity PostgreSQL / scoped checker",
+      "sources": [
+        {"path": "src/Modules/Identity/Infrastructure/Auth/TokenRevocationService.cs"},
+        {"path": "src/Modules/Identity/IdentityModule.cs"},
+        {"path": "src/Shared/Application/Extensions/ErrorOrExtensions.cs"}
+      ]
+    }
+  ],
+  "segments": [
+    {"from": 145, "to": 860, "label": "Login — rejection and success are alternatives"},
+    {"from": 895, "to": 1650, "label": "Refresh — normal rotation or concurrent xmin loser"},
+    {"from": 1685, "to": 2380, "label": "Refresh alternatives — revoked reuse versus natural expiry"},
+    {"from": 2415, "to": 2980, "label": "Logout — authenticated caller; independent access-token revocation"},
+    {"from": 3015, "to": 3710, "label": "Password reset — token validation first; revoke refresh sessions on success"}
+  ],
+  "messages": [
+    {"id": "login-request", "from": "client", "to": "auth", "y": 180, "label": "POST auth/login", "variant": "emphasis"},
+    {"id": "login-find", "from": "auth", "to": "identity", "y": 250, "label": "FindByEmailAsync"},
+    {"id": "login-check", "from": "identity", "to": "auth", "y": 330, "label": "User or unknown", "variant": "return", "note": "Check confirmation, then lockout, then password; real or dummy PBKDF2 on rejections."},
+    {"id": "login-rejected", "from": "auth", "to": "client", "y": 480, "label": "Rejected: 400", "variant": "return", "note": "All four paths: Invalid credentials. Wrong password alone increments AccessFailedCount."},
+    {"id": "login-success-save", "from": "auth", "to": "identity", "y": 630, "label": "If valid: commit session", "note": "One execution-strategy transaction: reset failures and save a new hashed refresh row."},
+    {"id": "login-commit", "from": "identity", "to": "auth", "y": 780, "label": "Transaction committed", "variant": "return"},
+    {"id": "login-ok", "from": "auth", "to": "client", "y": 830, "label": "200: JWT + raw refresh", "variant": "return"},
+
+    {"id": "refresh-request", "from": "client", "to": "auth", "y": 930, "label": "POST auth/refresh", "variant": "emphasis"},
+    {"id": "refresh-lookup", "from": "auth", "to": "identity", "y": 1010, "label": "Lookup SHA-256 hash", "note": "Hash the presented raw value before querying; never query or store it raw."},
+    {"id": "refresh-row", "from": "identity", "to": "auth", "y": 1160, "label": "Refresh row", "variant": "return", "note": "Missing row or missing user rejects. Revoked and expired rows take the alternatives below."},
+    {"id": "refresh-rotate", "from": "auth", "to": "identity", "y": 1310, "label": "If active: rotate + save", "note": "Revoke old row and add new hashed row in one SaveChangesAsync; xmin arbitrates."},
+    {"id": "refresh-result", "from": "identity", "to": "auth", "y": 1460, "label": "Commit OR xmin conflict", "variant": "return"},
+    {"id": "refresh-response", "from": "auth", "to": "client", "y": 1530, "label": "200 pair OR 400 rejection", "variant": "return", "note": "Winner issues JWT + new raw refresh. Concurrency loser gets InvalidRefreshToken; no successor."},
+
+    {"id": "refresh-alternative-request", "from": "client", "to": "auth", "y": 1720, "label": "Alternative refresh request", "variant": "security"},
+    {"id": "refresh-alternative-lookup", "from": "auth", "to": "identity", "y": 1800, "label": "Lookup SHA-256 hash"},
+    {"id": "refresh-alternative-row", "from": "identity", "to": "auth", "y": 1880, "label": "Revoked OR expired row", "variant": "return", "note": "IsRevoked is checked before IsExpired: revoked-and-expired still means reuse."},
+    {"id": "refresh-reuse", "from": "auth", "to": "identity", "y": 2030, "label": "If revoked: revoke family", "variant": "security", "note": "Revoke every unrevoked row for this UserId; save. Concurrency exception is swallowed."},
+    {"id": "refresh-alternative-rejection", "from": "auth", "to": "client", "y": 2210, "label": "400: InvalidRefreshToken", "variant": "return", "note": "If only naturally expired: reject immediately, no save, no other session revoked."},
+
+    {"id": "logout-request", "from": "client", "to": "auth", "y": 2450, "label": "POST auth/logout + JWT", "variant": "security", "note": "Endpoint requires authorization; caller id, jti and exp come from the validated principal."},
+    {"id": "logout-refresh", "from": "auth", "to": "identity", "y": 2600, "label": "Hash, lookup; stage revocation", "note": "Revoke only if Active AND owned by caller. Absent, inactive or foreign: silently skip. Save together with JTI."},
+    {"id": "logout-jti", "from": "auth", "to": "denylist", "y": 2750, "label": "Denylist caller's jti", "variant": "security", "note": "Independent of refresh ownership; requires jti + exp. Stage only before expiry; commit with refresh revocation."},
+    {"id": "logout-response", "from": "auth", "to": "client", "y": 2920, "label": "204 No Content", "variant": "return"},
+
+    {"id": "reset-request", "from": "client", "to": "reset", "y": 3050, "label": "POST auth/reset-password", "variant": "security"},
+    {"id": "reset-user-manager", "from": "reset", "to": "identity", "y": 3130, "label": "Find user; reset password", "note": "ResetPasswordAsync validates token before password-policy feedback or a successful change."},
+    {"id": "reset-result", "from": "identity", "to": "reset", "y": 3280, "label": "IdentityResult", "variant": "return"},
+    {"id": "reset-revoke", "from": "reset", "to": "identity", "y": 3360, "label": "If reset succeeds: revoke all", "variant": "security", "note": "All user rows with RevokedAt == null, including expired rows; then SaveChangesAsync."},
+    {"id": "reset-response", "from": "reset", "to": "client", "y": 3550, "label": "200 OR validation error", "variant": "return", "note": "Unknown email and invalid/expired token: identical Identity.InvalidToken (400)."}
+  ],
+  "cards": [
+    {
+      "dot": "cyan", "title": "Read as five independent scenarios",
+      "items": [
+        "Sections are separate requests, not one session script. Within each section, conditional rejection and success messages are alternatives. Routes are endpoint-relative; the host supplies the API version prefix.",
+        "Identity store groups UserManager operations and IdentityModuleDbContext persistence, not a network service. JWT and permission generation are internal handler work, not extra lanes.",
+        "Raw refresh tokens are returned once with ExpiresAt. Only Base64 SHA-256 hashes are stored. Expiry is utcNow >= ExpiresAt; Active means neither expired nor revoked."
+      ]
+    },
+    {
+      "dot": "amber", "title": "Generic failures and rotation arbitration",
+      "items": [
+        "Unknown email, unconfirmed email, locked account and wrong password all return Identity.InvalidCredentials / Invalid credentials (400). Unknown email runs dummy PBKDF2; other rejection paths run real password verification.",
+        "Only the wrong-password branch calls AccessFailedAsync. Lockout defaults: five failures, 15 minutes, enabled for new users; confirmation and lockout are checked before ordinary password validation. A valid login resets the counter and persists its refresh token in one explicit transaction.",
+        "Refresh failure is Identity.InvalidRefreshToken / Invalid or expired refresh token (400), including an xmin loser. A successful rotation commits revocation + insertion before generating the new access JWT.",
+        "Reuse means a revoked token was presented: the bulk query is UserId + RevokedAt == null, not a family ID. If its save hits a concurrency conflict the request is still rejected, but completion of all revocations is not guaranteed. Natural expiry alone never triggers the bulk operation."
+      ]
+    },
+    {
+      "dot": "rose", "title": "Logout and password recovery have different boundaries",
+      "items": [
+        "Logout commits refresh changes and the JTI revocation in one Identity PostgreSQL transaction. The JTI primary key makes command retries idempotent; absent jti/exp or past/current expiry skips the JTI write. Redis is cache-only.",
+        "OnTokenValidated checks the denylist after issuer, audience, signature and lifetime validation (ClockSkew zero). A hit rejects subsequent requests; missing jti skips only this additional check.",
+        "Password reset exposes password-policy errors only after a real token validates. On success it revokes all unrevoked refresh rows after ResetPasswordAsync; no shared transaction across those steps is asserted, and existing access JWTs are not denylisted by reset.",
+        "Omitted: forgot-password email issuance/delivery, registration, confirmation, rate-limit middleware and command decorators. The diagram focuses on handler-level session outcomes; a reset token is assumed to have been obtained separately."
+      ]
+    }
+  ]
+}

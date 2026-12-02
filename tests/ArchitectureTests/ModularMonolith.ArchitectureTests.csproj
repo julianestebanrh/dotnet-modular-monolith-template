@@ -6,12 +6,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!--#if (SampleEnabled)-->
+    <DefineConstants>$(DefineConstants);SampleEnabled</DefineConstants>
+    <!--#endif-->
     <!-- xUnit test methods use underscores by convention. Suppress CA1707. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
-    <!--#if (ExampleModule)-->
-    <!-- Keep Example module conditional blocks active when ExampleModule is included. -->
-    <DefineConstants>$(DefineConstants);ExampleModule</DefineConstants>
-    <!--#endif-->
   </PropertyGroup>
 
   <ItemGroup>
@@ -38,6 +37,12 @@
     <ProjectReference Include="..\..\src\Modules\Administration\ModularMonolith.Administration.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\ModularMonolith.Identity.csproj" />
     <ProjectReference Include="..\..\src\Modules\Notifications\ModularMonolith.Notifications.csproj" />
+    <!--#if (SampleEnabled)-->
+    <ProjectReference Include="..\..\src\Modules\Certificates\ModularMonolith.Certificates.csproj" />
+    <!--#endif-->
+    <!--#if (IncludePdf)-->
+    <ProjectReference Include="..\..\src\Modules\Files\ModularMonolith.Files.csproj" />
+    <!--#endif-->
     <!--#if (ExampleModule)-->
     <ProjectReference Include="..\..\src\Modules\Example\ModularMonolith.Example.csproj" />
     <!--#endif-->

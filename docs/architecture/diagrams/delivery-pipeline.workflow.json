@@ -1,0 +1,56 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Reference delivery pipeline: PR validation, branch releases and deployment stubs",
+    "locale": "en",
+    "output": "artifacts/diagrams/delivery-pipeline.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "lanes": [
+    { "id": "pr", "label": "Pull requests / validation, not releases" },
+    { "id": "develop", "label": "develop push / alpha pre-release" },
+    { "id": "staging", "label": "staging push / release candidate + deployment placeholder" },
+    { "id": "main", "label": "main push / stable release + deployment placeholder" }
+  ],
+  "mainPath": ["feature", "pull", "develop", "staging", "main"],
+  "nodes": [
+    { "id": "feature", "lane": "pr", "col": 0, "yOffset": -50, "type": "external", "label": "feature/*", "sublabel": "Branch from develop", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "GitVersion.yml" }] },
+    { "id": "pull", "lane": "pr", "col": 0, "yOffset": 50, "type": "backend", "label": "PR → develop", "sublabel": "Team review + merge", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "docs/development/workflow.md" }] },
+    { "id": "pr-ci", "lane": "pr", "col": 1, "yOffset": 50, "type": "security", "label": "ci-pr.yml", "sublabel": "All PRs; three test layers", "sources": [{ "path": ".github/workflows/ci-pr.yml" }] },
+    { "id": "pr-result", "lane": "pr", "col": 2, "yOffset": 50, "type": "backend", "label": "Validation only", "sublabel": "Coverage artifact; no release", "sources": [{ "path": ".github/workflows/ci-pr.yml" }] },
+    { "id": "develop", "lane": "develop", "col": 0, "type": "backend", "label": "develop", "sublabel": "Push triggers branch CI", "sources": [{ "path": ".github/workflows/ci-develop.yml" }, { "path": "GitVersion.yml" }] },
+    { "id": "develop-ci", "lane": "develop", "col": 1, "type": "security", "label": "ci-develop.yml", "sublabel": "GitVersion → tests → release", "sources": [{ "path": ".github/workflows/ci-develop.yml" }, { "path": "GitVersion.yml" }] },
+    { "id": "alpha", "lane": "develop", "col": 2, "type": "messagebus", "label": "Alpha pre-release", "sublabel": "v + fullSemVer", "sources": [{ "path": ".github/workflows/ci-develop.yml" }, { "path": "GitVersion.yml" }] },
+    { "id": "staging", "lane": "staging", "col": 0, "type": "backend", "label": "staging", "sublabel": "Team promotion; push trigger", "sources": [{ "path": "docs/development/workflow.md" }, { "path": ".github/workflows/ci-staging.yml" }] },
+    { "id": "staging-ci", "lane": "staging", "col": 1, "type": "security", "label": "ci-staging.yml", "sublabel": "GitVersion → tests → release", "sources": [{ "path": ".github/workflows/ci-staging.yml" }, { "path": "GitVersion.yml" }] },
+    { "id": "rc", "lane": "staging", "col": 2, "type": "messagebus", "label": "RC pre-release", "sublabel": "v + fullSemVer; label rc", "sources": [{ "path": ".github/workflows/ci-staging.yml" }, { "path": "GitVersion.yml" }] },
+    { "id": "staging-deploy", "lane": "staging", "col": 3, "type": "external", "label": "Staging deploy stub", "sublabel": "environment: staging; echo only", "sources": [{ "path": ".github/workflows/ci-staging.yml" }, { "path": "docs/api-and-platform-operations.md" }] },
+    { "id": "main", "lane": "main", "col": 0, "type": "backend", "label": "main", "sublabel": "Merge staging; push trigger", "sources": [{ "path": "docs/development/workflow.md" }, { "path": ".github/workflows/ci-main.yml" }] },
+    { "id": "main-ci", "lane": "main", "col": 1, "type": "security", "label": "ci-main.yml", "sublabel": "GitVersion → tests → image → release", "sources": [{ "path": ".github/workflows/ci-main.yml" }, { "path": "GitVersion.yml" }] },
+    { "id": "stable", "lane": "main", "col": 2, "type": "messagebus", "label": "Stable release", "sublabel": "v + semVer; prerelease false", "sources": [{ "path": ".github/workflows/ci-main.yml" }, { "path": "GitVersion.yml" }] },
+    { "id": "production-deploy", "lane": "main", "col": 3, "type": "external", "label": "Production deploy stub", "sublabel": "environment: production; echo", "sources": [{ "path": ".github/workflows/ci-main.yml" }, { "path": "docs/api-and-platform-operations.md" }] }
+  ],
+  "edges": [
+    { "from": "feature", "to": "pull" },
+    { "from": "pull", "to": "pr-ci", "role": "branch", "label": "PR event" },
+    { "from": "pr-ci", "to": "pr-result" },
+    { "from": "pull", "to": "develop", "label": "team merge" },
+    { "from": "develop", "to": "develop-ci" },
+    { "from": "develop-ci", "to": "alpha", "label": "CI success", "variant": "emphasis" },
+    { "from": "develop", "to": "staging", "label": "team promotion" },
+    { "from": "staging", "to": "staging-ci" },
+    { "from": "staging-ci", "to": "rc", "label": "CI success", "variant": "emphasis" },
+    { "from": "rc", "to": "staging-deploy", "label": "needs ci" },
+    { "from": "staging", "to": "main", "label": "QA + team merge" },
+    { "from": "main", "to": "main-ci" },
+    { "from": "main-ci", "to": "stable", "label": "CI success", "variant": "emphasis" },
+    { "from": "stable", "to": "production-deploy", "label": "needs ci" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Reference automation, not a provisioned delivery platform", "items": ["Branch promotions are team actions, not automatic workflow steps. The documented path is feature/* → develop → staging → main. Branch workflows trigger on any push to their named branch; they do not enforce the source of the merge.", "ci-pr.yml triggers on pull_request without a target-branch filter. It validates email-template sync, unit, architecture and full integration tests, and uploads coverage; it has no GitVersion or release step.", "staging and production jobs declare GitHub environments and depend on the ci job. Their only deploy command is echo. Configure environment protection/approvals, credentials, real deploy commands, rollout and rollback in the adopting team; a YAML comment does not create an approval gate."] },
+    { "dot": "emerald", "title": "Shared branch-CI order and gates", "items": ["ci-develop.yml, ci-staging.yml and ci-main.yml use actions/checkout@v4 with fetch-depth: 0 before GitVersion 6.x; preserve full history to avoid incorrect version calculations.", "Each branch workflow sets up .NET 10 and Node, checks compiled email templates, restores with CI=true, restores tools, determines GitVersion, then runs unit, architecture and full integration tests with coverage.", "CI warms PostgreSQL, Redis and SeaweedFS images, plus the pinned Gotenberg image in PDF-enabled output. Test failures stop the CI job and release; coverage HTML generation alone is continue-on-error. Coverage upload runs always and retains raw ./coverage for 14 days.", "Releases use softprops/action-gh-release@v2 with generated notes: develop/staging set prerelease true and tag v + fullSemVer; main sets prerelease false and tag v + semVer. No build/push of a container image or production smoke-test invocation is implemented by these Actions files."] },
+    { "dot": "violet", "title": "GitVersion.yml is the version authority", "items": ["develop: alpha label, default Minor increment. staging: rc label, default Patch. main: empty label, default Patch and prevent-increment of merged branch. feature/* inherits from develop and has a branch-name label; no feature-push release workflow is included.", "Commit rules: feat → minor; a supported type with ! or BREAKING CHANGE → major. fix, perf, revert, refactor, build, ci, style, test, chore and docs match the configured patch pattern.", "chore/docs messages beginning skip ci or no bump match no-bump-message. That controls GitVersion increment behavior; it does NOT conditionally skip these workflows or their release steps. No such if guard exists in the branch release YAML.", "A team must adapt and enable its selected CI/CD reference. This map describes checked-in behavior, not observed remote runs, deployed environments, branch-protection policies or guaranteed releases for every history."] }
+  ]
+}

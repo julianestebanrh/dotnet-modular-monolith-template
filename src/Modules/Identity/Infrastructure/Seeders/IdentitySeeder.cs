@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
@@ -17,13 +18,17 @@ public sealed partial class IdentitySeeder(
     RoleManager<IdentityRole<Guid>> roleManager,
     IWebHostEnvironment env,
     IConfiguration configuration,
-    ILogger<IdentitySeeder> logger)
+    ILogger<IdentitySeeder> logger,
+    TimeProvider timeProvider)
 {
     [LoggerMessage(Level = LogLevel.Information, Message = "Created role {Role}")]
     private partial void LogRoleCreated(string role);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Failed to create role {Role}: {Errors}")]
     private partial void LogRoleCreateFailed(string role, string errors);
+
+    [LoggerMessage(Level = LogLevel.Information, Message = "Seeded permission claim '{Permission}' on role {Role}")]
+    private partial void LogPermissionClaimSeeded(string permission, string role);
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "DevAdmin credentials not configured. Set DevAdmin:Email and DevAdmin:Password in User Secrets.")]
     private partial void LogDevAdminNotConfigured();
@@ -55,6 +60,27 @@ public sealed partial class IdentitySeeder(
                     LogRoleCreateFailed(role,
                         string.Join(", ", result.Errors.Select(e => e.Description)));
             }
+
+            if (!RolePermissions.Mapping.TryGetValue(role, out var permissions))
+                continue;
+
+            var identityRole = await roleManager.FindByNameAsync(role);
+            if (identityRole is null) continue;
+
+            // Safe with several replicas seeding at once even though this is read-before-write: AddClaimAsync also
+            // updates the role row, whose ConcurrencyStamp makes the losing writer's whole save (claim included)
+            // fail, so a claim is never inserted twice. Keep seeding on RoleManager (IdentitySeederConcurrencyTests).
+            var existingClaims = await roleManager.GetClaimsAsync(identityRole);
+
+            foreach (var permission in permissions)
+            {
+                var alreadyExists = existingClaims.Any(c => c.Type == "permissions" && c.Value == permission);
+                if (!alreadyExists)
+                {
+                    await roleManager.AddClaimAsync(identityRole, new Claim("permissions", permission));
+                    LogPermissionClaimSeeded(permission, role);
+                }
+            }
         }
     }
 
@@ -74,7 +100,7 @@ public sealed partial class IdentitySeeder(
         if (existing is not null)
             return;
 
-        var admin = ApplicationUser.Create(adminEmail, adminUserName);
+        var admin = ApplicationUser.Create(adminEmail, adminUserName, timeProvider.GetUtcNow().UtcDateTime);
         admin.EmailConfirmed = true;
 
         var result = await userManager.CreateAsync(admin, adminPassword);

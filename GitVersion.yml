@@ -1,7 +1,7 @@
 assembly-versioning-scheme: MajorMinorPatch
 assembly-file-versioning-scheme: MajorMinorPatch
 tag-prefix: "v"
-major-version-bump-message: "^(feat|refactor)!(\\(.+\\))?: |BREAKING CHANGE"
+major-version-bump-message: "^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\\(.+\\))?!: |BREAKING CHANGE"
 minor-version-bump-message: "^feat(\\(.+\\))?: "
 patch-version-bump-message: "^(fix|perf|revert|refactor|build|ci|style|test|chore|docs)(\\(.+\\))?: "
 no-bump-message: "^(chore|docs)(\\(.+\\))?: (skip ci|no bump)"

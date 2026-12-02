@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.IntegrationTests.Infrastructure;
 using ModularMonolith.Modules.Identity.Features.Login;
+using ModularMonolith.Shared.Application.Pagination;
 using ModularMonolith.Shared.Application.Ports;
 #if (ExampleModule)
 using ModularMonolith.Modules.Identity.Features.Register;
@@ -56,22 +57,40 @@ public sealed class AdminEndpointsTests(IntegrationTestFixture fixture)
     // ── Tests ──────────────────────────────────────────────────────────────────
 
     [Fact]
-    public async Task GetAllUsers_WithAdminToken_ReturnsUserList()
+    public async Task GetAllUsers_WithAdminToken_ReturnsPagedUserList()
     {
-        // Register two users so the list is non-empty
         await GetAccessTokenAsync();
         await GetAccessTokenAsync();
 
         var adminToken = fixture.GenerateAdminToken();
 
-        var request = AuthorizedRequest(HttpMethod.Get, "api/v1/admin/users", adminToken);
+        var request = AuthorizedRequest(HttpMethod.Get, "api/v1/admin/users?pageSize=20", adminToken);
         var response = await _client.SendAsync(request);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var users = await response.Content.ReadFromJsonAsync<IReadOnlyList<UserDto>>();
-        users.Should().NotBeNull();
-        users.Should().NotBeEmpty();
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<UserDto>>();
+        result.Should().NotBeNull();
+        result!.Items.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task GetAllUsers_WithPageSize1_ReturnsNextCursor()
+    {
+        // Ensure at least 2 users exist
+        await GetAccessTokenAsync();
+        await GetAccessTokenAsync();
+
+        var adminToken = fixture.GenerateAdminToken();
+
+        var request = AuthorizedRequest(HttpMethod.Get, "api/v1/admin/users?pageSize=1", adminToken);
+        var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<UserDto>>();
+        result!.Items.Should().HaveCount(1);
+        result.NextCursor.Should().NotBeNullOrEmpty();
     }
 
     [Fact]
@@ -90,33 +109,29 @@ public sealed class AdminEndpointsTests(IntegrationTestFixture fixture)
     [Fact]
     public async Task GetAllItems_WithAdminToken_ReturnsItemsFromAllUsers()
     {
-        // User A creates an item
         var tokenA = await GetAccessTokenAsync();
         await _client.SendAsync(AuthorizedRequest(HttpMethod.Post, "api/v1/items", tokenA,
             new { name = "ItemA from UserA" }));
 
-        // User B creates an item
         var tokenB = await GetAccessTokenAsync();
         await _client.SendAsync(AuthorizedRequest(HttpMethod.Post, "api/v1/items", tokenB,
             new { name = "ItemB from UserB" }));
 
-        // Admin sees ALL items (proves IgnoreQueryFilters bypass)
+        // Admin sees ALL items across all users (proves IgnoreQueryFilters bypass)
         var adminToken = fixture.GenerateAdminToken();
-        var request = AuthorizedRequest(HttpMethod.Get, "api/v1/admin/items", adminToken);
+        var request = AuthorizedRequest(HttpMethod.Get, "api/v1/admin/items?pageSize=100", adminToken);
         var response = await _client.SendAsync(request);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var items = await response.Content.ReadFromJsonAsync<IReadOnlyList<ItemAdminDto>>();
-        items.Should().NotBeNull();
-        // At least both items created above must be visible — admin sees across all users
-        items!.Count.Should().BeGreaterThanOrEqualTo(2);
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<ItemAdminDto>>();
+        result.Should().NotBeNull();
+        result!.Items.Count.Should().BeGreaterThanOrEqualTo(2);
     }
 
     [Fact]
     public async Task GetAllItems_WithAdminToken_DoesNotReturnSoftDeletedItems()
     {
-        // Create an item as a user
         var token = await GetAccessTokenAsync();
         var createResponse = await _client.SendAsync(
             AuthorizedRequest(HttpMethod.Post, "api/v1/items", token, new { name = "ToBeDeleted" }));
@@ -124,21 +139,19 @@ public sealed class AdminEndpointsTests(IntegrationTestFixture fixture)
 
         var created = await createResponse.Content.ReadFromJsonAsync<CreateItemResponse>();
 
-        // Delete the item
         var deleteResponse = await _client.SendAsync(
             AuthorizedRequest(HttpMethod.Delete, $"api/v1/items/{created!.ItemId}", token));
         deleteResponse.EnsureSuccessStatusCode();
 
-        // Admin should NOT see deleted items
         var adminToken = fixture.GenerateAdminToken();
-        var request = AuthorizedRequest(HttpMethod.Get, "api/v1/admin/items", adminToken);
+        var request = AuthorizedRequest(HttpMethod.Get, "api/v1/admin/items?pageSize=100", adminToken);
         var response = await _client.SendAsync(request);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-        var items = await response.Content.ReadFromJsonAsync<IReadOnlyList<ItemAdminDto>>();
-        items.Should().NotBeNull();
-        items!.Should().NotContain(i => i.Id == created.ItemId);
+        var result = await response.Content.ReadFromJsonAsync<PagedResult<ItemAdminDto>>();
+        result.Should().NotBeNull();
+        result!.Items.Should().NotContain(i => i.Id == created.ItemId);
     }
 
     [Fact]

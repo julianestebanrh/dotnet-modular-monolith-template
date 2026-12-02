@@ -12,6 +12,13 @@ public sealed class NamingConventionTests
     [
         typeof(Modules.Identity.AssemblyReference).Assembly,
         typeof(Modules.Notifications.AssemblyReference).Assembly,
+        typeof(Modules.Administration.AssemblyReference).Assembly,
+#if (SampleEnabled)
+        typeof(Modules.Certificates.AssemblyReference).Assembly,
+#endif
+#if (IncludePdf)
+        typeof(Modules.Files.AssemblyReference).Assembly,
+#endif
 #if (ExampleModule)
         typeof(Modules.Example.AssemblyReference).Assembly,
 #endif
@@ -80,7 +87,7 @@ public sealed class NamingConventionTests
     }
 
     [Fact]
-    public void QueryHandlers_ShouldEndWithHandler()
+    public void QueryHandlers_ShouldEndWithHandler_AndBeInternalSealed()
     {
         foreach (var assembly in ModuleAssemblies)
         {
@@ -91,10 +98,12 @@ public sealed class NamingConventionTests
                 .AreNotInterfaces()
                 .Should()
                 .BeSealed()
+                .And()
+                .NotBePublic()
                 .GetResult();
 
             Assert.True(result.IsSuccessful,
-                $"[{assembly.GetName().Name}] QueryHandlers not sealed: " +
+                $"[{assembly.GetName().Name}] QueryHandlers not sealed+internal: " +
                 $"{string.Join(", ", result.FailingTypeNames ?? [])}");
         }
     }

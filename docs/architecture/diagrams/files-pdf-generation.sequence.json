@@ -1,0 +1,299 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Optional PDF generation: owner references to stored PDF",
+    "locale": "en",
+    "output": "artifacts/diagrams/files-pdf-generation.html",
+    "quality_profile": "showcase",
+    "viewBox": [
+      1085,
+      700
+    ],
+    "column_fit": "spread",
+    "repository": {
+      "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git",
+      "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4"
+    }
+  },
+  "participants": [
+    {
+      "id": "owner",
+      "type": "backend",
+      "label": "Owner module",
+      "sublabel": "extension contract",
+      "sources": [
+        {
+          "path": "src/Shared/Contracts/Events/FileGenerationRequestedEvent.cs"
+        },
+        {
+          "path": "src/Shared/Application/Ports/IFileAccess.cs"
+        },
+        {
+          "path": "src/Shared/Infrastructure/Outbox/OutboxContextExtensions.cs",
+          "line": 3,
+          "end_line": 12
+        }
+      ]
+    },
+    {
+      "id": "outbox",
+      "type": "messagebus",
+      "label": "Outbox",
+      "sublabel": "owner / Files rows",
+      "sources": [
+        {
+          "path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs"
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+        },
+        {
+          "path": "src/Shared/Contracts/Events/FileGenerationFailedEvent.cs"
+        }
+      ]
+    },
+    {
+      "id": "handler",
+      "type": "backend",
+      "label": "Files handler",
+      "sublabel": "request consumer",
+      "sources": [
+        {
+          "path": "src/Modules/Files/EventHandlers/FileGenerationRequestedEventHandler.cs"
+        }
+      ]
+    },
+    {
+      "id": "job",
+      "type": "backend",
+      "label": "PDF job",
+      "sublabel": "GenerateFileJob",
+      "sources": [
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 27,
+          "end_line": 193
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerationFailure.cs"
+        }
+      ]
+    },
+    {
+      "id": "scheduler",
+      "type": "messagebus",
+      "label": "Hangfire",
+      "sublabel": "delayed recovery",
+      "sources": [
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 83,
+          "end_line": 91
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs",
+          "line": 168,
+          "end_line": 176
+        }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "Files DB",
+      "sublabel": "records + Outbox",
+      "sources": [
+        {
+          "path": "src/Modules/Files/Infrastructure/Persistence/Configurations/FileRecordConfiguration.cs",
+          "line": 12,
+          "end_line": 35
+        },
+        {
+          "path": "src/Modules/Files/Domain/FileRecord.cs"
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+        }
+      ]
+    },
+    {
+      "id": "model",
+      "type": "backend",
+      "label": "Model port",
+      "sublabel": "IPdfModelProvider",
+      "sources": [
+        {
+          "path": "src/Shared/Application/Ports/IPdfModelProvider.cs"
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+        }
+      ]
+    },
+    {
+      "id": "render",
+      "type": "backend",
+      "label": "Rendering",
+      "sublabel": "Fluid / Gotenberg",
+      "sources": [
+        {
+          "path": "src/Shared/Infrastructure/Templating/FluidTemplateRenderer.cs"
+        },
+        {
+          "path": "src/Shared/Infrastructure/Pdf/GotenbergPdfRenderer.cs"
+        },
+        {
+          "path": "src/AppHost/Program.cs"
+        }
+      ]
+    },
+    {
+      "id": "storage",
+      "type": "cloud",
+      "label": "IFileStorage",
+      "sublabel": "Local / S3",
+      "sources": [
+        {
+          "path": "src/Shared/Infrastructure/Extensions/FileStorageServiceExtensions.cs"
+        },
+        {
+          "path": "src/Shared/Infrastructure/Storage/LocalFileStorage.cs"
+        },
+        {
+          "path": "src/Modules/Files/Jobs/GenerateFileJob.cs"
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 140,
+      "to": 307,
+      "label": "Enabled only with --include-pdf / request and enqueue"
+    },
+    {
+      "from": 309,
+      "to": 584,
+      "label": "Generate or defer: claim before I/O"
+    }
+  ],
+  "messages": [
+    {
+      "id": "owner-request",
+      "from": "owner",
+      "to": "outbox",
+      "y": 185,
+      "label": "FileGenerationRequestedEvent",
+      "variant": "dashed"
+    },
+    {
+      "id": "dispatch-request",
+      "from": "outbox",
+      "to": "handler",
+      "y": 219,
+      "label": "Inbox-guarded HandleAsync"
+    },
+    {
+      "id": "pending",
+      "from": "handler",
+      "to": "db",
+      "y": 253,
+      "label": "Create / reuse Pending record"
+    },
+    {
+      "id": "enqueue",
+      "from": "handler",
+      "to": "job",
+      "y": 287,
+      "label": "Enqueue only file id",
+      "variant": "dashed"
+    },
+    {
+      "id": "claim",
+      "from": "job",
+      "to": "db",
+      "y": 321,
+      "label": "Claim Processing; save with xmin"
+    },
+    {
+      "id": "live-claim-recovery",
+      "from": "job",
+      "to": "scheduler",
+      "y": 355,
+      "label": "If claim live: schedule at expiry + 5s",
+      "variant": "dashed"
+    },
+    {
+      "id": "model-lookup",
+      "from": "job",
+      "to": "model",
+      "y": 389,
+      "label": "Claim won: GetModelAsync(references)"
+    },
+    {
+      "id": "render-html",
+      "from": "job",
+      "to": "render",
+      "y": 423,
+      "label": "Fluid HTML → Gotenberg PDF"
+    },
+    {
+      "id": "store",
+      "from": "job",
+      "to": "storage",
+      "y": 457,
+      "label": "Save PDF under new attempt key"
+    },
+    {
+      "id": "ready",
+      "from": "job",
+      "to": "db",
+      "y": 491,
+      "label": "Publish Ready + Enqueue(FileReadyEvent)"
+    },
+    {
+      "id": "delete-unpublished-upload",
+      "from": "job",
+      "to": "storage",
+      "y": 525,
+      "label": "If completion fails: delete own upload",
+      "variant": "security"
+    },
+    {
+      "id": "ready-event",
+      "from": "outbox",
+      "to": "owner",
+      "y": 559,
+      "label": "On commit: deliver FileReadyEvent",
+      "variant": "dashed"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Owner extension, not a shipped business integration",
+      "items": [
+        "Enabled only with --include-pdf. Files and internal renderer implementations are present; owner request emission, model authorization, completion handler and download endpoint are extension contracts, not an identified production owner module.",
+        "Integration tests demonstrate an owner provider/template and ready-event receiver. No business module or invented owner schema is implied here."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Step details",
+      "items": [
+        "FileGenerationRequestedEvent: Required owner integration: ownerDb.Enqueue(event, utcNow), then save in the business transaction; opaque owner/template references and a stable idempotency key, never model or HTML. Handlers stage Contracts events through Enqueue, not direct OutboxMessage access.",
+        "Create / reuse Pending record: Unique (OwnerModule, IdempotencyKey); concurrent insert reloads winner. Persist TemplateKey, defer version until successful generation.",
+        "Enqueue only file id: Pending or Failed only. Duplicate enqueues are safe through persisted claims; no heavy rendering in Outbox dispatch.",
+        "Claim Processing; save with xmin: competing claims are rejected before model lookup, rendering or storage. Missing records skip. Ready objects on the current provider are reused without rendering or another event.",
+        "Live-claim alternative: an early retry or duplicate execution schedules one recovery run for UpdatedAt + lease + five seconds, then returns without model/render/storage I/O or a state change. At or after expiry a later invocation can reclaim Processing. There is no periodic recovery sweep; scheduling is per execution that finds a live claim, not globally deduplicated.",
+        "GetModelAsync(references) → typed model or ErrorOr error: Resolve owner IPdfTemplate and IPdfModelProvider<TModel>. Provider must authorize/scope idempotent read-only lookup; model type and template version are checked.",
+        "Fluid HTML → Gotenberg PDF: Upload index.html and assets to Chromium conversion; no remote fetch or JavaScript. Internal renderer owns deadline and bounds PDF bytes.",
+        "Save PDF under new attempt key: hash bytes with SHA-256; files/{fileId:N}/{attempt:N}.pdf, where attempt is a new Guid. Each attempt uses an immutable key, so a late writer cannot overwrite the winning PDF. Storage sees bytes, never owner authorization policy.",
+        "Publish Ready + Enqueue(FileReadyEvent): record successful template version and attempt key, stage the Contracts event with db.Enqueue(event, utcNow), and commit together in Files SaveChangesAsync. xmin rejects a losing completion; only the winner's key becomes Ready metadata.",
+        "Completion-failure alternative: after a successful upload, any failed publication (lost xmin race, database failure or shutdown) triggers best-effort DeleteAsync of that attempt's key with CancellationToken.None, then rethrows. Cleanup errors are swallowed; the winning object is untouched. Object storage and Files metadata do not share a transaction.",
+        "GetModelAsync: Files resolves the owner's IPdfTemplate and IPdfModelProvider<TModel> by template key; the owner authorizes and scopes inside its provider."
+      ]
+    }
+  ]
+}

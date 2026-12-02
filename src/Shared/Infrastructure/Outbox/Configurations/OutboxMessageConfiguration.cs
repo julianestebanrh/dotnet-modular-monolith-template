@@ -21,8 +21,15 @@ public sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outbox
 
         builder.Property(m => m.OccurredOnUtc).IsRequired();
 
+        // W3C traceparent is 55 characters; the margin admits future versions of the format.
+        builder.Property(m => m.TraceParent).HasMaxLength(128);
+
         builder.HasIndex(m => m.ProcessedOnUtc)
             .HasFilter("processed_on_utc IS NULL")
             .HasDatabaseName("ix_outbox_unprocessed");
+
+        builder.HasIndex(m => m.DeadLetteredOnUtc)
+            .HasFilter("dead_lettered_on_utc IS NOT NULL")
+            .HasDatabaseName("ix_outbox_dead_lettered");
     }
 }

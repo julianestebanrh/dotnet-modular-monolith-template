@@ -1,0 +1,19 @@
+<mjml>
+  <mj-include path="./partials/head.mjml" />
+  <mj-body background-color="#f1f4f7" width="600px">
+    <mj-section padding="32px 24px 16px" background-color="#142a3b">
+      <mj-column>
+        <mj-text color="#ffffff" font-size="26px" font-weight="bold">Welcome to {{ Model.AppName }}</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#ffffff" padding="24px">
+      <mj-column>
+        <mj-text>Hello {{ Model.UserName }},</mj-text>
+        <mj-text>Thanks for joining us! Please confirm your email address to get started.</mj-text>
+        <mj-button href="{{ Model.ConfirmationLink }}" align="left">Confirm email address</mj-button>
+        <mj-text font-size="14px" color="#637286">If you did not create this account, you can safely ignore this email.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-include path="./partials/footer.mjml" />
+  </mj-body>
+</mjml>

@@ -16,7 +16,7 @@
 
   <ItemGroup>
     <Content Include="**\*"
-             Exclude="**\bin\**;**\obj\**;templatepack.csproj;**\*.user;artifacts\**;TestResults\**" />
+             Exclude="**\bin\**;**\obj\**;**\node_modules\**;templatepack.csproj;**\*.user;artifacts\**;TestResults\**" />
     <Compile Remove="**\*" />
   </ItemGroup>
 </Project>

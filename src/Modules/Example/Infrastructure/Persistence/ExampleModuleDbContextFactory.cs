@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.Extensions.Configuration;
 using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Modules.Example.Infrastructure.Persistence;
@@ -12,8 +13,16 @@ internal sealed class ExampleModuleDbContextFactory : IDesignTimeDbContextFactor
 {
     public ExampleModuleDbContext CreateDbContext(string[] args)
     {
+        var configuration = new ConfigurationBuilder()
+            .AddEnvironmentVariables()
+            .AddCommandLine(args)
+            .Build();
+
+        var connectionString = configuration.GetConnectionString("appdb")
+            ?? "Host=localhost;Database=modular_monolith_dev;Username=postgres;Password=postgres";
+
         var optionsBuilder = new DbContextOptionsBuilder<ExampleModuleDbContext>()
-            .UseNpgsql("Host=localhost;Database=modular_monolith_dev;Username=postgres;Password=postgres")
+            .UseNpgsql(connectionString)
             .UseSnakeCaseNamingConvention();
 
         return new ExampleModuleDbContext(optionsBuilder.Options, new NoOpCurrentUser());

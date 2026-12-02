@@ -10,7 +10,7 @@ public sealed class GetCurrentUserEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapGet("api/v1/auth/me", async (
+        app.MapGet("auth/me", async (
             IQueryHandler<GetCurrentUserQuery, GetCurrentUserResponse> handler,
             CancellationToken ct) =>
         {

@@ -38,11 +38,11 @@ echo "────────────────────────�
 echo ""
 echo "[ Health ]"
 
-status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/health")
-check_status "Health endpoint" 200 "$status"
+status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/health/ready")
+check_status "Readiness endpoint" 200 "$status"
 
-status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/alive")
-check_status "Alive endpoint" 200 "$status"
+status=$(curl -s -o /dev/null -w "%{http_code}" "$BASE_URL/health/live")
+check_status "Liveness endpoint" 200 "$status"
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
 echo ""

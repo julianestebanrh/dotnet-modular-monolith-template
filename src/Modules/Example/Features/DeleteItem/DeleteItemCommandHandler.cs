@@ -8,7 +8,8 @@ using ModularMonolith.Shared.Application.Abstractions;
 namespace ModularMonolith.Modules.Example.Features.DeleteItem;
 
 internal sealed class DeleteItemCommandHandler(
-    ExampleModuleDbContext dbContext) : ICommandHandler<DeleteItemCommand, Success>
+    ExampleModuleDbContext dbContext,
+    TimeProvider timeProvider) : ICommandHandler<DeleteItemCommand, Success>
 {
     public async Task<ErrorOr<Success>> Handle(DeleteItemCommand command, CancellationToken ct)
     {
@@ -20,7 +21,7 @@ internal sealed class DeleteItemCommandHandler(
         if (item is null)
             return ItemErrors.NotFound;
 
-        item.Delete();
+        item.Delete(timeProvider.GetUtcNow().UtcDateTime);
 
         await dbContext.SaveChangesAsync(ct);
 

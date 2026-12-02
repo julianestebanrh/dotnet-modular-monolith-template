@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
+using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Contracts.Events;
-using ModularMonolith.Shared.Infrastructure.Outbox;
+using ModularMonolith.Shared.Infrastructure.Inbox;
 
 namespace ModularMonolith.Modules.Example.EventHandlers;
 
@@ -11,6 +12,7 @@ namespace ModularMonolith.Modules.Example.EventHandlers;
 ///   Create item → domain event → interceptor → Outbox → ProcessOutboxMessagesJob → this handler.
 /// </summary>
 #pragma warning disable CA1711 // IEventHandler intentionally ends in EventHandler
+[InboxHandlerKey("example.item-created.handler")]
 public sealed partial class ExampleItemCreatedEventHandler(
     ILogger<ExampleItemCreatedEventHandler> logger) : IEventHandler<ExampleItemCreatedEvent>
 #pragma warning restore CA1711

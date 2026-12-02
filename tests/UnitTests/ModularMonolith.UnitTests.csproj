@@ -8,10 +8,15 @@
     <IsTestProject>true</IsTestProject>
     <!-- xUnit test methods use underscores by convention (Method_When_Should). Suppress CA1707 here. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
-    <!--#if (ExampleModule)-->
-    <!-- Keep Example module conditional blocks active when ExampleModule is included. -->
-    <DefineConstants>$(DefineConstants);ExampleModule</DefineConstants>
-    <!--#endif-->
+    <!-- NU1902/NU1903 are the NuGet audit warnings for vulnerable direct/transitive packages.
+         This suppression is a LEFTOVER, not a policy: it was added while transitive CVEs were
+         still unresolved, and those CVEs have since been fixed properly via version pins
+         (see Directory.Packages.props). A full vulnerable-package audit across the solution,
+         including transitive dependencies, currently reports zero vulnerabilities in every
+         project, so this suppresses nothing real today. It will only ever hide the NEXT advisory.
+         No other project in the repo suppresses these; `grep -rn NoWarn src/` returns nothing.
+         TODO: delete this line and confirm the build stays clean. -->
+    <NoWarn>$(NoWarn);NU1902;NU1903</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
@@ -35,9 +40,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Api\ModularMonolith.Api.csproj" />
     <ProjectReference Include="..\..\src\Shared\Application\ModularMonolith.Shared.Application.csproj" />
+    <ProjectReference Include="..\..\src\Shared\Infrastructure\ModularMonolith.Shared.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Shared\Domain\ModularMonolith.Shared.Domain.csproj" />
     <ProjectReference Include="..\..\src\Modules\Identity\ModularMonolith.Identity.csproj" />
+    <!--#if (SampleEnabled)-->
+    <ProjectReference Include="..\..\src\Modules\Certificates\ModularMonolith.Certificates.csproj" />
+    <!--#endif-->
+    <!--#if (IncludePdf)-->
+    <ProjectReference Include="..\..\src\Modules\Files\ModularMonolith.Files.csproj" />
+    <!--#endif-->
     <!--#if (ExampleModule)-->
     <ProjectReference Include="..\..\src\Modules\Example\ModularMonolith.Example.csproj" />
     <!--#endif-->

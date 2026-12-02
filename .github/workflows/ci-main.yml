@@ -6,11 +6,14 @@ on:
 
 jobs:
   ci:
-    name: Test · Version · Stable Release
+    name: Test · Version
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     outputs:
       version: ${{ steps.gitversion.outputs.fullSemVer }}
+      semver: ${{ steps.gitversion.outputs.semVer }}
 
     steps:
       - name: Checkout (full history for GitVersion)
@@ -23,10 +26,29 @@ jobs:
         with:
           dotnet-version: "10.x"
 
+      - name: Setup Node.js (email templates)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: tools/email-templates/.nvmrc
+          cache: npm
+          cache-dependency-path: tools/email-templates/package-lock.json
+
+      - name: Verify compiled email templates
+        run: bash scripts/check-email-templates.sh
+
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore ModularMonolith.slnx
         env:
-          CI: "true"   # Prevents Husky from running git hooks during restore
+          CI: "true"
+
+      - name: Check vulnerable NuGet packages
+        run: bash scripts/check-vulnerable-packages.sh
+
+      # Installs the local tool manifest (dotnet-tools.json), which provides `reportgenerator`.
+      # Without this, the coverage report step below fails with
+      # "Cannot find a tool in the manifest file that has a command named 'reportgenerator'".
+      - name: Restore .NET tools
+        run: dotnet tool restore
 
       - name: Install GitVersion
         uses: gittools/actions/gitversion/setup@v3
@@ -40,29 +62,143 @@ jobs:
           useConfigFile: true
 
       - name: Run unit tests
-        run: dotnet test tests/UnitTests/ --no-restore --verbosity minimal
+        run: dotnet test tests/UnitTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/unit
 
       - name: Run architecture tests
-        run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal
+        run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/architecture
 
+      - name: Warm up Testcontainers images
+        run: docker pull postgres:17-alpine && docker pull redis:7-alpine && docker pull chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+
+      #if (IncludePdf)
+      - name: Warm up Gotenberg image
+        run: docker pull gotenberg/gotenberg:8.38.1-chromium@sha256:5da4ab7b8fe7326537369e17b661be765d9a2887f77722faacdbe6d55812fb96
+
+      #endif
       - name: Run integration tests
-        run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal
+        run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/integration
 
+      - name: Generate coverage report (HTML)
+        # continue-on-error: REQ-CC-01 — coverage must NEVER fail the build.
+        # If this step fails, the upload below still ships the raw .cobertura.xml files, because it
+        # uploads ./coverage — where the test runners write — and NOT ./coverage/report, which only
+        # exists once ReportGenerator has succeeded.
+        continue-on-error: true
+        # Each switch MUST be its own argument. Wrapping them all in one pair of quotes makes
+        # ReportGenerator read the whole string as the value of -reports, match no files, and exit 0.
+        run: dotnet tool run reportgenerator -reports:'./coverage/**/coverage.cobertura.xml' -targetdir:./coverage/report -reporttypes:Html
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: ./coverage
+          if-no-files-found: warn
+          retention-days: 14
+
+  image:
+    name: Build · Scan · Push image
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # push to GitHub Container Registry with the workflow token
+
+    outputs:
+      image: ${{ steps.ref.outputs.image }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=${{ needs.ci.outputs.version }}
+            type=sha,format=long
+            type=raw,value=latest
+
+      - name: Build image for scanning
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: modularmonolith-api:scan
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image (fixed High/Critical vulnerabilities block the release)
+        uses: anchore/scan-action@v6
+        with:
+          image: modularmonolith-api:scan
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Same inputs as the scanned build, served from the build cache. SBOM and max-mode provenance are attached
+      # to the pushed image as attestations.
+      - name: Push image
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          sbom: true
+          provenance: mode=max
+
+      - name: Immutable image reference
+        id: ref
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@${{ steps.push.outputs.digest }}"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "Pushed $image" >> "$GITHUB_STEP_SUMMARY"
+
+  # The release is created only after the image passed the vulnerability scan and was pushed, so a blocked image
+  # never leaves a published release (and its tag) behind.
+  release:
+    name: Stable Release
+    needs: [ci, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
       - name: Create stable release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.gitversion.outputs.semVer }}
-          name: v${{ steps.gitversion.outputs.semVer }}
+          tag_name: v${{ needs.ci.outputs.semver }}
+          name: v${{ needs.ci.outputs.semver }}
+          target_commitish: ${{ github.sha }}
           prerelease: false
           generate_release_notes: true
           body: |
-            ## Release — ${{ steps.gitversion.outputs.semVer }}
+            ## Release — ${{ needs.ci.outputs.semver }}
 
             **Commit**: `${{ github.sha }}`
+            **Image**: `${{ needs.image.outputs.image }}`
 
   deploy-production:
     name: Deploy to Production
-    needs: ci
+    needs: [ci, image, release]
     runs-on: ubuntu-latest
     environment: production   # Requires manual approval in GitHub → Settings → Environments
 
@@ -71,8 +207,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Deploy
-        run: echo "Deploy v${{ needs.ci.outputs.version }} to production"
-        # Replace with your actual deploy command:
-        # - docker build + push to registry
-        # - fly deploy / Railway / Render
-        # - kubectl apply
+        run: echo "Deploy ${{ needs.image.outputs.image }} (v${{ needs.ci.outputs.version }}) to production"
+        # Replace with your platform's deploy command, always by digest (never a mutable tag):
+        # - kubectl set image deployment/api api=${{ needs.image.outputs.image }}
+        # - az containerapp update / aws ecs update-service / fly deploy --image ...

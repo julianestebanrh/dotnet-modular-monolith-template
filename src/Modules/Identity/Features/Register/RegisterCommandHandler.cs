@@ -1,13 +1,15 @@
-using System.Text.Json;
 using ErrorOr;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ModularMonolith.Modules.Identity.Domain;
+using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Identity.Infrastructure.Persistence;
 using ModularMonolith.Modules.Identity.Shared;
 using ModularMonolith.Shared.Application.Abstractions;
 using ModularMonolith.Shared.Application.Constants;
 using ModularMonolith.Shared.Contracts.Events;
+using ModularMonolith.Shared.Infrastructure.Metrics;
 using ModularMonolith.Shared.Infrastructure.Outbox;
 
 namespace ModularMonolith.Modules.Identity.Features.Register;
@@ -15,7 +17,9 @@ namespace ModularMonolith.Modules.Identity.Features.Register;
 internal sealed class RegisterCommandHandler(
     UserManager<ApplicationUser> userManager,
     IdentityModuleDbContext dbContext,
-    IConfiguration configuration) : ICommandHandler<RegisterCommand, RegisterResponse>
+    IOptions<AppSettings> appSettings,
+    ModularMonolithMetrics metrics,
+    TimeProvider timeProvider) : ICommandHandler<RegisterCommand, RegisterResponse>
 {
     public async Task<ErrorOr<RegisterResponse>> Handle(RegisterCommand command, CancellationToken ct)
     {
@@ -23,54 +27,71 @@ internal sealed class RegisterCommandHandler(
         if (existing is not null)
             return IdentityErrors.EmailAlreadyExists;
 
-        var user = ApplicationUser.Create(command.Email, command.UserName);
-
-        var result = await userManager.CreateAsync(user, command.Password);
-        if (!result.Succeeded)
+        // UserManager saves on its own (CreateAsync, AddToRoleAsync), so the user, its role and the
+        // Outbox rows would otherwise be separate commits. One explicit transaction, run through EF's
+        // execution strategy (EnableRetryOnFailure forbids a bare BeginTransaction), makes them atomic.
+        // UserManager's store shares this scoped DbContext, so it joins the transaction.
+        var strategy = dbContext.Database.CreateExecutionStrategy();
+        var outcome = await strategy.ExecuteAsync(async () =>
         {
-            var errors = result.Errors
-                .Select(e => Error.Validation(e.Code, e.Description))
-                .ToList();
-            return errors;
-        }
+            // The strategy may re-run this delegate after a transient failure: start from a clean tracker.
+            dbContext.ChangeTracker.Clear();
+            await using var transaction = await dbContext.Database.BeginTransactionAsync(ct);
 
-        await userManager.AddToRoleAsync(user, Roles.User);
+            var utcNow = timeProvider.GetUtcNow().UtcDateTime;
+            var user = ApplicationUser.Create(command.Email, command.UserName, utcNow);
 
-        // Generate confirmation token for email verification
-        var confirmationToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
-        var baseUrl = configuration["AppSettings:BaseUrl"] ?? string.Empty;
+            var result = await userManager.CreateAsync(user, command.Password);
+            if (!result.Succeeded)
+            {
+                var errors = result.Errors
+                    .Select(e => Error.Validation(e.Code, e.Description))
+                    .ToList();
+                return (ErrorOr<RegisterResponse>)errors;
+            }
 
-        // ApplicationUser does not inherit Entity<TId> (inherits IdentityUser<Guid>),
-        // so we cannot call RaiseDomainEvent. Write outbox messages directly in the same transaction.
-        var userRegisteredEvent = new UserRegisteredEvent(
-            user.Id,
-            user.Email!,
-            user.UserName!,
-            confirmationToken,
-            baseUrl);
+            var roleResult = await userManager.AddToRoleAsync(user, Roles.User);
+            if (!roleResult.Succeeded)
+            {
+                // Leaving the transaction uncommitted rolls the new user back too.
+                return (ErrorOr<RegisterResponse>)roleResult.Errors
+                    .Select(e => Error.Validation(e.Code, e.Description))
+                    .ToList();
+            }
 
-        var emailConfirmationEvent = new EmailConfirmationRequestedEvent(
-            user.Id,
-            user.Email!,
-            user.UserName!,
-            confirmationToken,
-            baseUrl);
+            // Generate confirmation token for email verification
+            var confirmationToken = await userManager.GenerateEmailConfirmationTokenAsync(user);
+            var baseUrl = appSettings.Value.BaseUrl;
 
-        dbContext.OutboxMessages.AddRange(
-            ToOutboxMessage(userRegisteredEvent),
-            ToOutboxMessage(emailConfirmationEvent));
+            // ApplicationUser does not inherit Entity<TId> (inherits IdentityUser<Guid>),
+            // so we cannot call RaiseDomainEvent. The Outbox rows join the transaction above.
+            var userRegisteredEvent = new UserRegisteredEvent(
+                user.Id,
+                user.Email!,
+                user.UserName!,
+                confirmationToken,
+                baseUrl);
 
-        await dbContext.SaveChangesAsync(ct);
+            var emailConfirmationEvent = new EmailConfirmationRequestedEvent(
+                user.Id,
+                user.Email!,
+                user.UserName!,
+                confirmationToken,
+                baseUrl);
 
-        return new RegisterResponse(user.Id);
+            dbContext.Enqueue(userRegisteredEvent, utcNow);
+            dbContext.Enqueue(emailConfirmationEvent, utcNow);
+
+            await dbContext.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+
+            return new RegisterResponse(user.Id);
+        });
+
+        // Counted once, after the commit: the strategy may re-run the delegate above on a transient failure.
+        if (!outcome.IsError)
+            metrics.RecordUserRegistered();
+
+        return outcome;
     }
-
-    private static OutboxMessage ToOutboxMessage<TEvent>(TEvent @event) where TEvent : notnull =>
-        new()
-        {
-            Id = Guid.NewGuid(),
-            Type = typeof(TEvent).AssemblyQualifiedName ?? typeof(TEvent).Name,
-            Content = JsonSerializer.Serialize(@event),
-            OccurredOnUtc = DateTime.UtcNow
-        };
 }

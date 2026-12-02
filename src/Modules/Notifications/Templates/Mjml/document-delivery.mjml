@@ -1,0 +1,27 @@
+<mjml>
+  <mj-include path="./partials/head.mjml" />
+  <mj-body background-color="#f1f4f7" width="600px">
+    <mj-section padding="32px 24px 16px" background-color="#142a3b">
+      <mj-column>
+        <mj-text color="#ffffff" font-size="26px" font-weight="bold">Your documents</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#ffffff" padding="24px">
+      <mj-column>
+        <mj-text>Hello {{ Model.RecipientName }},</mj-text>
+        <mj-text>{{ Model.Message }}</mj-text>
+        <mj-raw>{% if Model.Attached %}</mj-raw>
+        <mj-text>Your documents are attached.</mj-text>
+        <mj-raw>{% else %}</mj-raw>
+        <mj-text>Download your documents using the link below.</mj-text>
+        <mj-raw>{% endif %}</mj-raw>
+        <mj-raw>{% for fileName in Model.FileNames %}</mj-raw>
+        <mj-text>{{ fileName }}</mj-text>
+        <mj-raw>{% endfor %}</mj-raw>
+        <mj-button href="{{ Model.DownloadUrl }}" align="left">Open your documents</mj-button>
+        <mj-text font-size="14px" color="#637286">Login is required to access your documents using this link.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-include path="./partials/footer.mjml" />
+  </mj-body>
+</mjml>

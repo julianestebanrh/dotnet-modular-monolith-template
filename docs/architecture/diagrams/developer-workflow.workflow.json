@@ -1,0 +1,45 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Developer workflow: read, test, implement and propose to develop",
+    "locale": "en",
+    "output": "artifacts/diagrams/developer-workflow.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "lanes": [
+    { "id": "change", "label": "01–04 / Understand the change and drive it with a test" },
+    { "id": "checks", "label": "05–08 / Verify the whole change before committing" },
+    { "id": "collaborate", "label": "09–12 / Local hooks and pull-request handoff" }
+  ],
+  "mainPath": ["guide", "branch", "red", "implement", "unit", "architecture", "integration", "docs", "commit", "lint", "push", "pr"],
+  "nodes": [
+    { "id": "guide", "lane": "change", "col": 0, "yOffset": -150, "type": "external", "label": "01 Read the area guide", "sublabel": "AGENTS + docs/README", "sources": [{ "path": "AGENTS.md" }, { "path": "docs/README.md" }, { "path": "CONTRIBUTING.md" }] },
+    { "id": "branch", "lane": "change", "col": 0, "yOffset": -50, "type": "backend", "label": "02 Feature branch", "sublabel": "Start from develop", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "docs/development/workflow.md" }] },
+    { "id": "red", "lane": "change", "col": 0, "yOffset": 50, "type": "security", "label": "03 RED: failing test", "sublabel": "Requested test-first practice", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "docs/development/testing.md" }] },
+    { "id": "implement", "lane": "change", "col": 0, "yOffset": 150, "type": "backend", "label": "04 Implement → GREEN", "sublabel": "Minimum fix; preserve behavior", "sources": [{ "path": "AGENTS.md" }, { "path": "CONTRIBUTING.md" }] },
+    { "id": "unit", "lane": "checks", "col": 0, "yOffset": -150, "type": "security", "label": "05 Unit tests", "sublabel": "tests/UnitTests/", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": ".github/workflows/ci-pr.yml" }] },
+    { "id": "architecture", "lane": "checks", "col": 0, "yOffset": -50, "type": "security", "label": "06 Architecture tests", "sublabel": "tests/ArchitectureTests/", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "AGENTS.md" }, { "path": "tests/ArchitectureTests/ModuleBoundaryTests.cs" }] },
+    { "id": "integration", "lane": "checks", "col": 0, "yOffset": 50, "type": "security", "label": "07 FULL integration suite", "sublabel": "Docker required; no filter", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "docs/development/testing.md" }, { "path": "tests/IntegrationTests/Infrastructure/IntegrationTestFixture.cs" }] },
+    { "id": "docs", "lane": "checks", "col": 0, "yOffset": 150, "type": "backend", "label": "08 Update docs + evidence", "sublabel": "Record observed check results", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "docs/README.md" }] },
+    { "id": "commit", "lane": "collaborate", "col": 0, "yOffset": -150, "type": "backend", "label": "09 Conventional commit", "sublabel": "type(scope): description", "sources": [{ "path": ".husky/scripts/validate-commit-msg.sh" }, { "path": "AGENTS.md" }] },
+    { "id": "lint", "lane": "collaborate", "col": 0, "yOffset": -50, "type": "security", "label": "10 commit-msg hook", "sublabel": "Validate message format", "sources": [{ "path": ".husky/task-runner.json" }, { "path": ".husky/scripts/validate-commit-msg.sh" }] },
+    { "id": "push", "lane": "collaborate", "col": 0, "yOffset": 50, "type": "security", "label": "11 pre-push hook", "sublabel": "Unit + architecture only", "sources": [{ "path": ".husky/task-runner.json" }, { "path": "AGENTS.md" }] },
+    { "id": "pr", "lane": "collaborate", "col": 0, "yOffset": 150, "type": "external", "label": "12 PR → develop", "sublabel": "Feature branch; ci-pr checks", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "docs/development/workflow.md" }, { "path": ".github/workflows/ci-pr.yml" }] }
+  ],
+  "edges": [
+    { "from": "guide", "to": "branch" }, { "from": "branch", "to": "red" },
+    { "from": "red", "to": "implement" }, { "from": "implement", "to": "unit" },
+    { "from": "unit", "to": "architecture" }, { "from": "architecture", "to": "integration" },
+    { "from": "integration", "to": "docs", "label": "pass" },
+    { "from": "docs", "to": "commit" }, { "from": "commit", "to": "lint" },
+    { "from": "lint", "to": "push", "label": "accepted" },
+    { "from": "push", "to": "pr", "label": "checks pass", "variant": "emphasis" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Read before changing; make behavior testable", "items": ["AGENTS.md is the portable technical contract. docs/README.md routes to the area guide; CONTRIBUTING.md provides the branch flow, verification commands and Definition of Done.", "For a deterministic behavior change, first add a public-behavior test and observe its intended failure (RED); implement the smallest change, then observe GREEN and preserve existing behavior. This test-first order is requested guidance, not a claim that AGENTS.md or a hook enforces RED.", "Passive documentation or non-runnable behavior has no meaningful RED: state that exception and perform appropriate structural or functional checks. Fix failures before continuing; do not report unrun checks as passing."] },
+    { "dot": "emerald", "title": "Explicit local verification, not just the hooks", "items": ["05: dotnet test tests/UnitTests/", "06: dotnet test tests/ArchitectureTests/", "07: dotnet test tests/IntegrationTests/ — run the FULL suite with Docker, not a selected-test substitute. ci-pr also runs all three layers.", "IntegrationTestFixture starts postgres:17-alpine, redis:7-alpine and WebApplicationFactory<Program> with migrations. The database is not reset between tests: use unique identities and poll asynchronous Outbox effects.", "Use FakeEmailSender, FakeFeatureManager and AdminTokenHelper rather than real SMTP, environment switches or Login setup flows. For email-template changes, also run bash scripts/check-email-templates.sh; follow the relevant guide for area-specific checks."] },
+    { "dot": "amber", "title": "What Husky does—and does not do", "items": ["dotnet restore installs Husky.Net hooks outside CI; CI=true skips installation. commit-msg invokes .husky/scripts/validate-commit-msg.sh.", "Commit form: type(scope): description; scope is optional and lowercase alphanumeric plus ._-; ! may mark breaking changes. Example: feat(identity): add a capability. Merge messages matching the hook's allowed prefixes bypass format validation.", "pre-push runs dotnet test ModularMonolith.slnx --verbosity quiet --filter FullyQualifiedName!~IntegrationTests. It excludes integration tests, so it does not replace step 07.", "The intended branch path is feature/* from develop, then PR back to develop. ci-pr validates pull requests; it does not release. Check failures stop progress until fixed and re-run; no commit, push or PR is performed by this diagram."] }
+  ]
+}

@@ -8,6 +8,8 @@ jobs:
   ci:
     name: Test · Version · Pre-release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout (full history for GitVersion)
@@ -20,10 +22,26 @@ jobs:
         with:
           dotnet-version: "10.x"
 
+      - name: Setup Node.js (email templates)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: tools/email-templates/.nvmrc
+          cache: npm
+          cache-dependency-path: tools/email-templates/package-lock.json
+
+      - name: Verify compiled email templates
+        run: bash scripts/check-email-templates.sh
+
       - name: Restore
-        run: dotnet restore
+        run: dotnet restore ModularMonolith.slnx
         env:
           CI: "true"
+
+      # Installs the local tool manifest (dotnet-tools.json), which provides `reportgenerator`.
+      # Without this, the coverage report step below fails with
+      # "Cannot find a tool in the manifest file that has a command named 'reportgenerator'".
+      - name: Restore .NET tools
+        run: dotnet tool restore
 
       - name: Install GitVersion
         uses: gittools/actions/gitversion/setup@v3
@@ -37,13 +55,40 @@ jobs:
           useConfigFile: true
 
       - name: Run unit tests
-        run: dotnet test tests/UnitTests/ --no-restore --verbosity minimal
+        run: dotnet test tests/UnitTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/unit
 
       - name: Run architecture tests
-        run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal
+        run: dotnet test tests/ArchitectureTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/architecture
 
+      - name: Warm up Testcontainers images
+        run: docker pull postgres:17-alpine && docker pull redis:7-alpine && docker pull chrislusf/seaweedfs:4.48@sha256:4e61d15fd35994cb1e43e1e553dff106794841fd9a99ade2fc8c8bfce4d7872d
+
+      #if (IncludePdf)
+      - name: Warm up Gotenberg image
+        run: docker pull gotenberg/gotenberg:8.38.1-chromium@sha256:5da4ab7b8fe7326537369e17b661be765d9a2887f77722faacdbe6d55812fb96
+
+      #endif
       - name: Run integration tests
-        run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal
+        run: dotnet test tests/IntegrationTests/ --no-restore --verbosity minimal --collect:"XPlat Code Coverage" --results-directory ./coverage/integration
+
+      - name: Generate coverage report (HTML)
+        # continue-on-error: REQ-CC-01 — coverage must NEVER fail the build.
+        # If this step fails, the upload below still ships the raw .cobertura.xml files, because it
+        # uploads ./coverage — where the test runners write — and NOT ./coverage/report, which only
+        # exists once ReportGenerator has succeeded.
+        continue-on-error: true
+        # Each switch MUST be its own argument. Wrapping them all in one pair of quotes makes
+        # ReportGenerator read the whole string as the value of -reports, match no files, and exit 0.
+        run: dotnet tool run reportgenerator -reports:'./coverage/**/coverage.cobertura.xml' -targetdir:./coverage/report -reporttypes:Html
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: ./coverage
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Create pre-release
         uses: softprops/action-gh-release@v2

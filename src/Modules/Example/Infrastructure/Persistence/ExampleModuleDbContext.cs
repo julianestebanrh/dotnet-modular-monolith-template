@@ -3,6 +3,7 @@ using ModularMonolith.Modules.Example.Domain;
 using ModularMonolith.Shared.Application.Ports;
 using ModularMonolith.Shared.Domain;
 using ModularMonolith.Shared.Infrastructure.Outbox;
+using ModularMonolith.Shared.Infrastructure.Idempotency;
 
 namespace ModularMonolith.Modules.Example.Infrastructure.Persistence;
 
@@ -19,11 +20,13 @@ namespace ModularMonolith.Modules.Example.Infrastructure.Persistence;
 /// </summary>
 public sealed class ExampleModuleDbContext(
     DbContextOptions<ExampleModuleDbContext> options,
-    ICurrentUser currentUser) : BaseModuleDbContext(options)
+    ICurrentUser currentUser,
+    TimeProvider? timeProvider = null) : BaseModuleDbContext(options, timeProvider)
 {
     private Guid CurrentUserId => currentUser.UserId;
 
     public DbSet<Item> Items { get; set; } = null!;
+    public DbSet<IdempotencyEntry> IdempotencyEntries { get; set; } = null!;
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
@@ -39,6 +42,8 @@ public sealed class ExampleModuleDbContext(
         // Named filter — independently bypassable via IgnoreQueryFilters(["UserIsolation"])
         modelBuilder.Entity<Item>()
             .HasQueryFilter("UserIsolation", i => i.UserId == CurrentUserId);
+        modelBuilder.Entity<IdempotencyEntry>()
+            .HasQueryFilter("UserIsolation", entry => entry.UserId == CurrentUserId);
     }
 
     private void SetUserOwnership()
