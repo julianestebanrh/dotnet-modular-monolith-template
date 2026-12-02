@@ -78,3 +78,37 @@ jobs:
           path: ./coverage
           if-no-files-found: warn
           retention-days: 14
+
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Builds the real Dockerfile on every PR so a restore/publish break (for example a project missing from the
+      # restore COPY list) fails here instead of in the release pipeline. Nothing is pushed.
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: modularmonolith-api:pr-${{ github.event.pull_request.number }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Scan image (fixed High/Critical vulnerabilities fail the PR)
+        uses: anchore/scan-action@v6
+        with:
+          image: modularmonolith-api:pr-${{ github.event.pull_request.number }}
+          fail-build: true
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
