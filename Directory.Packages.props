@@ -25,14 +25,14 @@
   </ItemGroup>
 
   <ItemGroup Label="Aspire">
-    <!-- 9.5.2 fixes both transitive AppHost CVEs: KubernetesClient bumps to the patched 17.0.14
-         (GHSA-w7r3-mgwf-4mqq), and MessagePack is no longer a dependency at all (GHSA-hv8m-jj95-wg3x
-         and friends). Keep all Aspire.* packages on the same version. -->
-    <PackageVersion Include="Aspire.Hosting.AppHost" Version="9.5.2" />
-    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="9.5.2" />
-    <PackageVersion Include="Aspire.Hosting.Redis" Version="9.5.2" />
-    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="9.5.2" />
-    <PackageVersion Include="Aspire.StackExchange.Redis" Version="9.5.2" />
+    <!-- 13.6.5: the 9.x line has no patch for GHSA-f7vh-h5g3-7jrh (Aspire.Hosting, high) and
+         GHSA-4g86-54fm-h9h8 (Aspire.Dashboard.Sdk, critical), which NuGetAudit turns into build errors.
+         Aspire.Hosting.AppHost is now an implicit reference of the Aspire.AppHost.Sdk project SDK, whose
+         version (AppHost.csproj) must match these entries. Keep all Aspire.* versions aligned. -->
+    <PackageVersion Include="Aspire.Hosting.PostgreSQL" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Hosting.Redis" Version="13.6.5" />
+    <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="13.6.5" />
+    <PackageVersion Include="Aspire.StackExchange.Redis" Version="13.6.5" />
   </ItemGroup>
 
   <ItemGroup Label="Service Defaults / OTel">
@@ -142,7 +142,7 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <!-- CVE GHSA-hv8m-jj95-wg3x: MessagePack 2.5.192 high severity vulnerability (LZ4 decompression
          AccessViolationException on crafted input). Transitive from StreamJsonRpc 2.22.11 (itself a
-         transitive Aspire.Hosting.AppHost 9.5.2 dependency). Patched at 2.5.301+ on the 2.x line —
+         transitive Aspire.Hosting.AppHost dependency). Patched at 2.5.301+ on the 2.x line —
          stay on 2.x since StreamJsonRpc targets the MessagePack 2.x API. Direct reference in
          AppHost.csproj wires this pin up (see Directory.Packages.props comment pattern for OpenApi).
          CVE GHSA-qhrr-8q5h-9q3h (nested arrays bypass buffer length limits) is patched at 2.5.303+ on
