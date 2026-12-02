@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -79,6 +80,7 @@ public sealed partial class ProcessOutboxMessagesJob(
             // Never pass shutdown cancellation to a handler, claim, or save: side effects may have succeeded.
             if (shutdownToken.IsCancellationRequested) break;
             remaining--;
+            using var activity = OutboxTelemetry.StartProcess(message, contextName);
             try
             {
                 var type = OutboxEventTypeResolver.Resolve(message.Type);
@@ -122,6 +124,7 @@ public sealed partial class ProcessOutboxMessagesJob(
                 var failures = new List<string>();
                 foreach (var handler in handlers)
                 {
+                    using var handlerActivity = OutboxTelemetry.StartHandler(handler.Key);
                     try
                     {
                         await using var handlerScope = scopeFactory.CreateAsyncScope();
@@ -145,6 +148,8 @@ public sealed partial class ProcessOutboxMessagesJob(
                     catch (Exception ex)
                     {
                         failures.Add(ex.GetType().Name);
+                        // Exception type only: messages can carry addresses or tokens.
+                        handlerActivity?.SetStatus(ActivityStatusCode.Error, ex.GetType().Name);
                         LogHandlerFailure(logger, ex, message.Id, handler.Key);
                     }
                 }
@@ -167,6 +172,7 @@ public sealed partial class ProcessOutboxMessagesJob(
             }
             finally
             {
+                OutboxTelemetry.Complete(activity, message);
                 if (message.ProcessedOnUtc is not null)
                     ((DbContext)db).Entry(message).Property(nameof(OutboxMessage.Content)).CurrentValue =
                         protector.Redact(message.Type, message.Content);

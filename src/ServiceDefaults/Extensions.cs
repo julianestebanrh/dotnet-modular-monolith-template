@@ -56,7 +56,9 @@ public static class ServiceDefaultsExtensions
                     .AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
                     .AddEntityFrameworkCoreInstrumentation()
-                    .AddSource("Npgsql");
+                    .AddSource("Npgsql")
+                    // Application sources such as ModularMonolith.Outbox (asynchronous Outbox delivery spans).
+                    .AddSource("ModularMonolith.*");
             });
 
         builder.AddOpenTelemetryExporters();

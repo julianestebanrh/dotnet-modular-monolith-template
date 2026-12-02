@@ -28,6 +28,13 @@ public sealed class OutboxMessage
     /// </summary>
     public DateTime? DeadLetteredOnUtc { get; set; }
 
+    /// <summary>
+    /// W3C <c>traceparent</c> of the activity that saved the message (the request or handler that raised the event).
+    /// The processor continues that trace, so one trace spans the request and every asynchronous consumer.
+    /// Null when no trace was active. Contains only trace and span identifiers, never payload data.
+    /// </summary>
+    public string? TraceParent { get; set; }
+
     public static OutboxMessage Create<TEvent>(TEvent @event, DateTime utcNow) where TEvent : notnull
     {
         var type = typeof(TEvent);
