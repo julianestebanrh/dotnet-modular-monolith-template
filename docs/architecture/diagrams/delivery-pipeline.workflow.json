@@ -28,7 +28,7 @@
     { "id": "rc", "lane": "staging", "col": 2, "type": "messagebus", "label": "RC pre-release", "sublabel": "v + fullSemVer; label rc", "sources": [{ "path": ".github/workflows/ci-staging.yml" }, { "path": "GitVersion.yml" }] },
     { "id": "staging-deploy", "lane": "staging", "col": 3, "type": "external", "label": "Staging deploy stub", "sublabel": "environment: staging; echo only", "sources": [{ "path": ".github/workflows/ci-staging.yml" }, { "path": "docs/api-and-platform-operations.md" }] },
     { "id": "main", "lane": "main", "col": 0, "type": "backend", "label": "main", "sublabel": "Merge staging; push trigger", "sources": [{ "path": "docs/development/workflow.md" }, { "path": ".github/workflows/ci-main.yml" }] },
-    { "id": "main-ci", "lane": "main", "col": 1, "type": "security", "label": "ci-main.yml", "sublabel": "GitVersion → tests → release", "sources": [{ "path": ".github/workflows/ci-main.yml" }, { "path": "GitVersion.yml" }] },
+    { "id": "main-ci", "lane": "main", "col": 1, "type": "security", "label": "ci-main.yml", "sublabel": "GitVersion → tests → image → release", "sources": [{ "path": ".github/workflows/ci-main.yml" }, { "path": "GitVersion.yml" }] },
     { "id": "stable", "lane": "main", "col": 2, "type": "messagebus", "label": "Stable release", "sublabel": "v + semVer; prerelease false", "sources": [{ "path": ".github/workflows/ci-main.yml" }, { "path": "GitVersion.yml" }] },
     { "id": "production-deploy", "lane": "main", "col": 3, "type": "external", "label": "Production deploy stub", "sublabel": "environment: production; echo", "sources": [{ "path": ".github/workflows/ci-main.yml" }, { "path": "docs/api-and-platform-operations.md" }] }
   ],

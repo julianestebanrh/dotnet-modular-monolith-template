@@ -6,13 +6,14 @@ on:
 
 jobs:
   ci:
-    name: Test · Version · Stable Release
+    name: Test · Version
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
 
     outputs:
       version: ${{ steps.gitversion.outputs.fullSemVer }}
+      semver: ${{ steps.gitversion.outputs.semVer }}
 
     steps:
       - name: Checkout (full history for GitVersion)
@@ -96,18 +97,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Create stable release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.gitversion.outputs.semVer }}
-          name: v${{ steps.gitversion.outputs.semVer }}
-          prerelease: false
-          generate_release_notes: true
-          body: |
-            ## Release — ${{ steps.gitversion.outputs.semVer }}
-
-            **Commit**: `${{ github.sha }}`
-
   image:
     name: Build · Scan · Push image
     needs: ci
@@ -183,9 +172,33 @@ jobs:
           echo "image=$image" >> "$GITHUB_OUTPUT"
           echo "Pushed $image" >> "$GITHUB_STEP_SUMMARY"
 
+  # The release is created only after the image passed the vulnerability scan and was pushed, so a blocked image
+  # never leaves a published release (and its tag) behind.
+  release:
+    name: Stable Release
+    needs: [ci, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Create stable release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ needs.ci.outputs.semver }}
+          name: v${{ needs.ci.outputs.semver }}
+          target_commitish: ${{ github.sha }}
+          prerelease: false
+          generate_release_notes: true
+          body: |
+            ## Release — ${{ needs.ci.outputs.semver }}
+
+            **Commit**: `${{ github.sha }}`
+            **Image**: `${{ needs.image.outputs.image }}`
+
   deploy-production:
     name: Deploy to Production
-    needs: [ci, image]
+    needs: [ci, image, release]
     runs-on: ubuntu-latest
     environment: production   # Requires manual approval in GitHub → Settings → Environments
 
