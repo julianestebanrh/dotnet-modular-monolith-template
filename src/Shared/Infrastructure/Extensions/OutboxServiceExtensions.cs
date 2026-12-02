@@ -1,6 +1,7 @@
 using Hangfire;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ModularMonolith.Shared.Application.Ports;
 using ModularMonolith.Shared.Infrastructure.Inbox;
 using ModularMonolith.Shared.Infrastructure.Metrics;
 using ModularMonolith.Shared.Infrastructure.Outbox;
@@ -12,7 +13,15 @@ public static class OutboxServiceExtensions
     public static IServiceCollection AddOutboxProcessor(this IServiceCollection services)
     {
         services.AddDataProtection();
-        services.AddOptions<OutboxOptions>().BindConfiguration("Outbox");
+        services.AddOptions<OutboxOptions>()
+            .BindConfiguration("Outbox")
+            .Validate(o => o.BatchSize is >= 1 and <= 1000, "Outbox:BatchSize must be between 1 and 1000.")
+            .Validate(o => o.MaxRetries is >= 1 and <= 100, "Outbox:MaxRetries must be between 1 and 100.")
+            .Validate(o => o.RetryBaseDelaySeconds >= 0, "Outbox:RetryBaseDelaySeconds must not be negative.")
+            .Validate(o => o.RetryMaxDelaySeconds >= o.RetryBaseDelaySeconds,
+                "Outbox:RetryMaxDelaySeconds must be at least Outbox:RetryBaseDelaySeconds.")
+            .Validate(o => o.DeadLetterRetentionDays >= 1, "Outbox:DeadLetterRetentionDays must be at least 1.")
+            .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<OutboxPayloadProtector>();
         services.AddMetrics();
@@ -21,6 +30,7 @@ public static class OutboxServiceExtensions
         services.AddTransient<ProcessOutboxMessagesJob>();
         services.AddTransient<CleanupOutboxMessagesJob>();
         services.AddTransient<CleanupInboxMessagesJob>();
+        services.AddScoped<IOutboxDeadLetterService, OutboxDeadLetterService>();
         return services;
     }
 

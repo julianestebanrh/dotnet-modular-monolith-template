@@ -110,6 +110,8 @@ public sealed class OutboxHardeningTests(IntegrationTestFixture fixture)
         collection.AddSingleton(TimeProvider.System);
         collection.AddMetrics();
         collection.AddSingleton<ModularMonolithMetrics>();
+        // Historical pass-by-pass policy: retry on the next pass, three attempts (see OutboxDeadLetterTests for backoff).
+        collection.AddSingleton(Microsoft.Extensions.Options.Options.Create(new OutboxOptions { RetryBaseDelaySeconds = 0, MaxRetries = 3 }));
         collection.AddTransient<ProcessOutboxMessagesJob>();
         return collection.BuildServiceProvider();
     }

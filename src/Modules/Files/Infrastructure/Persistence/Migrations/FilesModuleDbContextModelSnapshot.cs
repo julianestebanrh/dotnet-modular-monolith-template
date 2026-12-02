@@ -137,6 +137,10 @@ namespace ModularMonolith.Modules.Files.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("content");
 
+                    b.Property<DateTime?>("DeadLetteredOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dead_lettered_on_utc");
+
                     b.Property<string>("Error")
                         .HasColumnType("text")
                         .HasColumnName("error");
@@ -165,6 +169,10 @@ namespace ModularMonolith.Modules.Files.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_outbox_messages");
+
+                    b.HasIndex("DeadLetteredOnUtc")
+                        .HasDatabaseName("ix_outbox_dead_lettered")
+                        .HasFilter("dead_lettered_on_utc IS NOT NULL");
 
                     b.HasIndex("ProcessedOnUtc")
                         .HasDatabaseName("ix_outbox_unprocessed")

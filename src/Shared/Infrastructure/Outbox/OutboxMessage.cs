@@ -17,8 +17,16 @@ public sealed class OutboxMessage
     /// <summary>
     /// Lease taken by a processor when it claims the message. A live lease hides the message from other
     /// processors; it is cleared when the pass ends and simply expires if the processor dies mid-pass.
+    /// After a failed attempt it holds the retry backoff: the message is not claimed again before it.
     /// </summary>
     public DateTime? LockedUntilUtc { get; set; }
+
+    /// <summary>
+    /// Set when the message exhausts its retries or can never be delivered (unknown type, empty payload).
+    /// A dead-lettered message also has <see cref="ProcessedOnUtc"/> set, so the processor ignores it until an
+    /// operator replays it through the administration endpoints.
+    /// </summary>
+    public DateTime? DeadLetteredOnUtc { get; set; }
 
     public static OutboxMessage Create<TEvent>(TEvent @event, DateTime utcNow) where TEvent : notnull
     {

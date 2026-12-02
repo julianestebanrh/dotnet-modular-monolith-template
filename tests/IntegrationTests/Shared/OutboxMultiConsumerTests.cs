@@ -305,6 +305,8 @@ public sealed class OutboxMultiConsumerTests(IntegrationTestFixture fixture)
         services.AddSingleton(TimeProvider.System);
         services.AddMetrics();
         services.AddSingleton<ModularMonolithMetrics>();
+        // Historical pass-by-pass policy: retry on the next pass, three attempts (see OutboxDeadLetterTests for backoff).
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(new OutboxOptions { RetryBaseDelaySeconds = 0, MaxRetries = 3 }));
         services.AddTransient<ProcessOutboxMessagesJob>();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }

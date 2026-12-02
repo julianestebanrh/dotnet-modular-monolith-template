@@ -74,6 +74,10 @@ public sealed class IntegrationTestFixture : IAsyncLifetime
                         ["AppSettings:BaseUrl"] = "http://localhost",
                         ["RateLimiting:PermitLimit"] = "10000",
                         ["RateLimiting:AuthPermitLimit"] = "10000",
+                        // Retry on the next pass with the historical three-attempt budget, so tests can drive retries
+                        // pass by pass. Backoff itself is covered by OutboxRetryBackoffTests with explicit options.
+                        ["Outbox:RetryBaseDelaySeconds"] = "0",
+                        ["Outbox:MaxRetries"] = "3",
                         ["SmtpSettings:Host"] = "localhost",
                         ["SmtpSettings:Port"] = "25",
 #if (IncludePdf)

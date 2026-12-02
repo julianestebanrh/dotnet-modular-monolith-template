@@ -92,7 +92,7 @@ Use this checklist for every production deployment. Complete adoption-specific f
 - [ ] Run `BASE_URL=https://your-app.example.com ./scripts/smoke-test.sh` from an approved operator environment, replacing the example URL with the deployed HTTPS base URL.
 - [ ] Record the smoke-test result and relevant request or correlation identifiers in `<change record location>`.
 - [ ] Confirm logs and telemetry show no sustained startup, PostgreSQL, Redis, authentication, rate-limit, or Outbox-processing errors.
-- [ ] Confirm expected asynchronous work is progressing. The Outbox processor runs every 10 seconds and retries three times before dead-lettering failures.
+- [ ] Confirm expected asynchronous work is progressing. The Outbox processor runs every 10 seconds, retries with exponential backoff and dead-letters after `Outbox:MaxRetries`; `GET /api/v1/admin/outbox/dead-letters` is empty or explained.
 - [ ] Confirm `GET /health/live` and `GET /health/ready` remain successful over `<adoption-specific observation period>`.
 - [ ] Communicate completion through `<incident communication channel>` or the adoption-specific release process.
 
