@@ -98,6 +98,7 @@ Read [docs/development/identity-and-security.md](docs/development/identity-and-s
 - Refresh token reuse and natural expiry are separate branches: reuse revokes the token family; expiry rejects only that token.
 - Logout revokes the caller's access-token `jti` and only revokes a refresh token owned by that caller.
 - Production requires a trusted forwarded-header proxy/network configuration and an HTTPS `AppSettings:BaseUrl`; do not add a silent bypass.
+- Authorization is deny-by-default (`FallbackPolicy` requires an authenticated user). A public endpoint needs `.AllowAnonymous()` plus an entry in `DenyByDefaultAuthorizationTests.ExpectedAnonymousRoutes`; never weaken the fallback.
 - HSTS stays excluded from Development. Rate limits and forwarded headers are coupled security controls.
 
 ## Core implementation rules

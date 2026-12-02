@@ -87,12 +87,13 @@ public static class ServiceDefaultsExtensions
 
     public static WebApplication MapDefaultEndpoints(this WebApplication app)
     {
-        app.MapHealthChecks("/health");
+        // Probes are unauthenticated; AllowAnonymous keeps them reachable under a deny-by-default fallback policy.
+        app.MapHealthChecks("/health").AllowAnonymous();
 
         app.MapHealthChecks("/alive", new HealthCheckOptions
         {
             Predicate = r => r.Tags.Contains("live")
-        });
+        }).AllowAnonymous();
 
         return app;
     }
