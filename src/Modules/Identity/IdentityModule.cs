@@ -55,6 +55,11 @@ public static class IdentityModule
                 s => !string.IsNullOrWhiteSpace(s.Secret) && Encoding.UTF8.GetByteCount(s.Secret) >= 32,
                 "JwtSettings:Secret is missing or shorter than 32 bytes. Set it via 'dotnet user-secrets set \"JwtSettings:Secret\" ...' (dev) or the JwtSettings__Secret env var (prod).")
             .Validate(
+                s => s.PreviousSecrets.Length <= 5
+                     && s.PreviousSecrets.All(p => Encoding.UTF8.GetByteCount(p ?? string.Empty) >= 32 && p != s.Secret)
+                     && s.PreviousSecrets.Distinct(StringComparer.Ordinal).Count() == s.PreviousSecrets.Length,
+                "JwtSettings:PreviousSecrets accepts at most 5 distinct secrets of at least 32 bytes, none equal to JwtSettings:Secret.")
+            .Validate(
                 s => !string.IsNullOrWhiteSpace(s.Issuer) && !string.IsNullOrWhiteSpace(s.Audience),
                 "JwtSettings:Issuer and JwtSettings:Audience must be configured.")
             .Validate(
@@ -155,7 +160,9 @@ public static class IdentityModule
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = s.Issuer,
                     ValidAudience = s.Audience,
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(s.Secret)),
+                    // Current key plus any PreviousSecrets kept during a rotation (tokens carry a kid; older
+                    // tokens without one are tried against every key).
+                    IssuerSigningKeys = JwtSigningKeys.ValidationKeys(s),
                     ClockSkew = TimeSpan.Zero
                 };
 

@@ -92,7 +92,7 @@ These markers are not optional annotations; they preserve stored-message compati
 Read [docs/development/identity-and-security.md](docs/development/identity-and-security.md) before changing any identity or HTTP security code. In particular:
 
 - Data Protection keys are persisted in `shared.data_protection_keys` under a fixed application name; protect them at rest in Production with `DataProtection:KeyProtection:CertificatePath`. Email-confirmation tokens live 15 minutes and password-reset tokens 60 minutes (`IdentityTokens`), with independent providers.
-- Never store JWT secrets in `appsettings.json`; startup validates JWT configuration and `ClockSkew` remains zero.
+- Never store JWT secrets in `appsettings.json`; startup validates JWT configuration and `ClockSkew` remains zero. Rotate keys through `JwtSettings:PreviousSecrets` (validation-only), never by relaxing signature validation.
 - Preserve generic and timing-equalized authentication failures. Never turn password reset or logout behavior into an account/token oracle.
 - Refresh token reuse and natural expiry are separate branches: reuse revokes the token family; expiry rejects only that token.
 - Logout revokes the caller's access-token `jti` and only revokes a refresh token owned by that caller.
