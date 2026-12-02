@@ -17,7 +17,8 @@ internal sealed class JwtService(IOptions<JwtSettings> settings, TimeProvider ti
         IEnumerable<string>? roles = null)
     {
         var utcNow = timeProvider.GetUtcNow().UtcDateTime;
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_settings.Secret));
+        // The kid header lets validators pick the current key while previous ones are still accepted.
+        var key = JwtSigningKeys.Create(_settings.Secret);
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var claims = new List<Claim>

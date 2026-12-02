@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
@@ -41,6 +42,16 @@ public sealed class ConvertDomainEventsToOutboxMessagesInterceptor(
 
         if (outboxMessages.Count > 0)
             await eventData.Context.Set<OutboxMessage>().AddRangeAsync(outboxMessages, cancellationToken);
+
+        // Every new row (converted domain events and explicitly enqueued Contract events) remembers the trace that
+        // produced it, so the processor can continue it. A W3C id is required: hierarchical ids cannot be parsed back.
+        var traceParent = Activity.Current is { IdFormat: ActivityIdFormat.W3C } current ? current.Id : null;
+        if (traceParent is not null)
+        {
+            foreach (var entry in eventData.Context.ChangeTracker.Entries<OutboxMessage>()
+                         .Where(entry => entry.State == EntityState.Added && entry.Entity.TraceParent is null))
+                entry.Entity.TraceParent = traceParent;
+        }
 
         // Include explicitly enqueued Contract events as well as the domain events just converted.
         // Protect is idempotent, so a save retry never wraps an already encrypted field again.

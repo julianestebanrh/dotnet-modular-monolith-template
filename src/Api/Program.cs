@@ -154,7 +154,8 @@ app.MapProductionHealthChecks();       // /health/ready, /health/live (productio
 // API docs — Development ONLY (developer tooling, not ops tooling)
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi().WithDocumentPerVersion();  // /openapi/v1.json (one document per API version)
+    // Development-only tooling stays anonymous under the deny-by-default fallback policy.
+    app.MapOpenApi().WithDocumentPerVersion().AllowAnonymous();  // /openapi/v1.json (one document per API version)
     app.MapScalarApiReference();                // /scalar/v1
 }
 

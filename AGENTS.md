@@ -62,6 +62,7 @@ public interface IOutboxContext
 
 - The interceptor writes domain events to `OutboxMessage` in the same transaction as the aggregate.
 - `ProcessOutboxMessagesJob` runs every 10 seconds (`*/10 * * * * *`), claims each batch with one `UPDATE ... FOR UPDATE SKIP LOCKED ... RETURNING` that writes a five-minute `locked_until_utc` lease (cleared at the end of the pass, expiring if the processor dies), processes FIFO per context (`OccurredOnUtc`), and on failure writes an exponential backoff into `locked_until_utc` (`Outbox` options: 10 attempts, 10 s doubling to 15 min). An exhausted, unknown-type or empty message is dead-lettered (`DeadLetteredOnUtc` plus `ProcessedOnUtc`) and replayed only through `IOutboxDeadLetterService` (Administration endpoints, `outbox:manage`); never edit Outbox rows by hand.
+- The interceptor stamps each Outbox row with the current W3C `traceparent`; the processor continues that trace (`ModularMonolith.Outbox` source, one span per message and per handler). Never put payload data or exception messages in span tags.
 - One Outbox message is dispatched to every registered `IEventHandler<T>`, in ordinal `[InboxHandlerKey]` order; handlers must not depend on that order. Each handler runs in its own DI scope and persists its own work. A failing handler does not stop the others: the message's `RetryCount` rises once per pass, and a retry re-runs only handlers absent from the Inbox. `[InboxHandlerKey]` values must be unique (`OutboxCompletenessTests`); duplicate keys on one message fail the message rather than silently skipping a handler.
 - Credential fields marked `[OutboxEncrypted]` are encrypted when the Outbox row is saved (`Outbox:EncryptSensitiveFields`, default `true`), decrypted before dispatch and redacted after the message is processed or dead-lettered. `OutboxMessage.Error` stores only the exception type and attempt, never `ex.ToString()`. See [persistence and migrations](docs/development/persistence-and-migrations.md).
 - `CleanupOutboxMessagesJob` runs weekly and deletes delivered rows older than seven days and dead letters older than `Outbox:DeadLetterRetentionDays` (30).
@@ -92,11 +93,12 @@ These markers are not optional annotations; they preserve stored-message compati
 Read [docs/development/identity-and-security.md](docs/development/identity-and-security.md) before changing any identity or HTTP security code. In particular:
 
 - Data Protection keys are persisted in `shared.data_protection_keys` under a fixed application name; protect them at rest in Production with `DataProtection:KeyProtection:CertificatePath`. Email-confirmation tokens live 15 minutes and password-reset tokens 60 minutes (`IdentityTokens`), with independent providers.
-- Never store JWT secrets in `appsettings.json`; startup validates JWT configuration and `ClockSkew` remains zero.
+- Never store JWT secrets in `appsettings.json`; startup validates JWT configuration and `ClockSkew` remains zero. Rotate keys through `JwtSettings:PreviousSecrets` (validation-only), never by relaxing signature validation.
 - Preserve generic and timing-equalized authentication failures. Never turn password reset or logout behavior into an account/token oracle.
 - Refresh token reuse and natural expiry are separate branches: reuse revokes the token family; expiry rejects only that token.
 - Logout revokes the caller's access-token `jti` and only revokes a refresh token owned by that caller.
 - Production requires a trusted forwarded-header proxy/network configuration and an HTTPS `AppSettings:BaseUrl`; do not add a silent bypass.
+- Authorization is deny-by-default (`FallbackPolicy` requires an authenticated user). A public endpoint needs `.AllowAnonymous()` plus an entry in `DenyByDefaultAuthorizationTests.ExpectedAnonymousRoutes`; never weaken the fallback.
 - HSTS stays excluded from Development. Rate limits and forwarded headers are coupled security controls.
 
 ## Core implementation rules

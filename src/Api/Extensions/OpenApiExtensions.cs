@@ -46,7 +46,7 @@ internal static class OpenApiExtensions
                 var isDefault = i == descriptions.Count - 1;
                 options.AddDocument(description.GroupName, description.GroupName, isDefault: isDefault);
             }
-        });
+        }).AllowAnonymous(); // Development-only tooling; exempt from the deny-by-default fallback policy.
 
         return app;
     }

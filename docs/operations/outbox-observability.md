@@ -19,6 +19,15 @@ Counters are recorded only after the pass outcomes are saved, so a failed save t
 
 Exporters rename instruments (for example Prometheus replaces dots and appends unit suffixes); check the exact names in your backend.
 
+## Traces
+
+Every Outbox row stores the W3C `traceparent` of the activity that saved it (`outbox_messages.trace_parent`: the HTTP request, or the handler that raised a follow-up event). When the processor delivers the message it opens an `outbox process <type>` span (kind Consumer, source `ModularMonolith.Outbox`) whose parent is that stored context, plus one `outbox handle <inbox key>` child span per handler. Work done inside a handler (SQL, HTTP, SMTP) nests below it, so one trace in the Aspire dashboard or your OTLP backend covers the request and all its asynchronous consequences, even across retries and replays.
+
+- Message span tags: `messaging.system=outbox`, `messaging.destination.name` (module schema), `messaging.message.id`, `outbox.event_type`, `outbox.attempt` and `outbox.outcome` (`processed`, `retry_scheduled` or `dead_lettered`). Any outcome other than `processed` sets the span status to Error.
+- A failing handler span has status Error with only the exception type as description; payloads and exception messages are never recorded.
+- A row without a `traceparent` (saved outside a trace, or before this column existed) starts a new trace instead of failing.
+- `ServiceDefaults` subscribes to every `ModularMonolith.*` activity source; a new application source with that prefix is exported without further wiring.
+
 ## During shutdown
 
 A cooperative early stop still saves the current message, releases the unstarted batch leases, and publishes counters/duration/backlog for that partial pass. Cancellation itself does not increment `retried` or `failed`. `pending` still includes the released messages, ready for another instance. The stopping process's `last_pass_timestamp` then stops advancing normally; contexts skipped due to shutdown retain their previous snapshot. `oldest_pending_age` continues to grow for a non-empty last snapshot until the meter/process exits. Gauges are not reset to zero to pretend work disappeared.

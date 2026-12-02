@@ -222,6 +222,8 @@ public sealed class CreateYourEntityEndpoint : IEndpoint
 }
 ```
 
+Authorization is deny-by-default: an endpoint without `RequireAuthorization(...)` still requires an authenticated user, so state the real requirement (usually a permission, e.g. `RequireAuthorization("your-entities:manage")`). A public endpoint needs `.AllowAnonymous()` **and** an entry in `DenyByDefaultAuthorizationTests.ExpectedAnonymousRoutes`, which keeps the anonymous surface reviewed.
+
 ### 5. Register in module
 
 ```csharp

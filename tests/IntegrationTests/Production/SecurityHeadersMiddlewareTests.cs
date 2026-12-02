@@ -72,10 +72,10 @@ public sealed class SecurityHeadersMiddlewareTests(IntegrationTestFixture fixtur
     public async Task ErrorResponse_AlsoCarriesBaselineHeaders()
     {
         // REQ-SH-01: error responses MUST carry the baseline headers too.
-        // Use an endpoint that returns 404 to verify error-path coverage.
+        // An anonymous request to an unmatched route is rejected by the deny-by-default fallback policy (401).
         var response = await _client.GetAsync("/this-route-does-not-exist");
 
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         response.Headers.GetValues("X-Content-Type-Options").Single().Should().Be("nosniff");
         response.Headers.GetValues("X-Frame-Options").Single().Should().Be("DENY");
         response.Headers.GetValues("Referrer-Policy").Single().Should().Be("no-referrer");

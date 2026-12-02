@@ -102,13 +102,13 @@ internal static class HealthCheckExtensions
                 [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable,
             },
             ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse,
-        });
+        }).AllowAnonymous(); // Probes are unauthenticated; the fallback policy would otherwise deny them.
 
         endpoints.MapHealthChecks("/health/live", new HealthCheckOptions
         {
             Predicate = check => check.Tags.Contains(LiveTag),
             ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse,
-        });
+        }).AllowAnonymous();
 
         return endpoints;
     }

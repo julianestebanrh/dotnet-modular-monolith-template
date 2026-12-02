@@ -16,8 +16,8 @@ internal static class TerminationBudgetExtensions
     {
         services.AddOptions<TerminationBudgetOptions>()
             .Bind(configuration.GetSection("TerminationBudget"))
-            // MailKit defaults to a 120s network streaming timeout, NOT an overall handler deadline.
-            // Keep a baseline reserve; adopters must separately budget all consumers of a message.
+            // One SMTP delivery is bounded by SmtpSettings:SendTimeoutSeconds (at most 120 s). Keep a baseline reserve
+            // above it; adopters must separately budget all consumers of a message.
             .Validate(options => options.HangfireShutdownSeconds > 120,
                 "TerminationBudget:HangfireShutdownSeconds must exceed the SMTP network timeout baseline of 120 seconds.")
             .Validate(options => options.HostShutdownSeconds > options.HangfireShutdownSeconds,
