@@ -7,6 +7,8 @@ namespace ModularMonolith.Modules.Notifications.Infrastructure;
 
 internal sealed partial class SmtpSettingsValidator(IHostEnvironment? environment = null) : IValidateOptions<SmtpSettings>
 {
+    public const int MaxSendTimeoutSeconds = 120;
+
     internal const string HostError = "SmtpSettings:Host must be a valid SMTP host in Production.";
     [GeneratedRegex("\\AX-[A-Za-z0-9-]+\\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex HeaderNamePattern();
@@ -30,6 +32,9 @@ internal sealed partial class SmtpSettingsValidator(IHostEnvironment? environmen
             if (!noCredentials && !pairedCredentials)
                 failures.Add("SmtpSettings:Username and SmtpSettings:Password must both be non-blank or both be empty in Production.");
         }
+
+        if (options.SendTimeoutSeconds is < 1 or > MaxSendTimeoutSeconds)
+            failures.Add($"SmtpSettings:SendTimeoutSeconds must be between 1 and {MaxSendTimeoutSeconds} (the Hangfire termination budget baseline).");
 
         if (options.AttachmentMaxBytes <= 0)
             failures.Add("SmtpSettings:AttachmentMaxBytes must be greater than zero.");
