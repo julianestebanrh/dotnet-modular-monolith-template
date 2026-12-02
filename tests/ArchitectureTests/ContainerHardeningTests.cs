@@ -140,6 +140,33 @@ public sealed class ContainerHardeningTests
         }
     }
 
+    [Fact]
+    public void MainWorkflow_PublishesTheStableRelease_OnlyAfterTheImageIsScannedAndPushed()
+    {
+        // A failed vulnerability scan must block the release: the release job needs the image job, and the
+        // test job that runs first must not create the release itself.
+        var workflow = ReadRootFile(Path.Combine(".github", "workflows", "ci-main.yml"));
+
+        JobBlock(workflow, "ci").Should().NotContain("action-gh-release").And.Contain("contents: read")
+            .And.NotContain("contents: write");
+
+        var release = JobBlock(workflow, "release");
+        release.Should().Contain("action-gh-release").And.Contain("prerelease: false")
+            .And.Contain("needs: [ci, image]").And.Contain("contents: write")
+            .And.Contain("target_commitish: ${{ github.sha }}");
+
+        JobBlock(workflow, "image").Should().NotContain("contents: write");
+        JobBlock(workflow, "deploy-production").Should().Contain("needs: [ci, image, release]");
+    }
+
+    private static string JobBlock(string workflow, string job)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(workflow,
+            $"(?ms)^  {System.Text.RegularExpressions.Regex.Escape(job)}:\\n(?<body>.*?)(?=^  [a-z][a-z-]*:\\n|\\z)");
+        Assert.True(match.Success, $"Job '{job}' not found in ci-main.yml");
+        return match.Groups["body"].Value;
+    }
+
     private static string ReadRootFile(string name)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
