@@ -23,21 +23,34 @@ using ModularMonolith.Modules.Example;
 using ModularMonolith.Shared.Application.Constants;
 using ModularMonolith.Shared.Infrastructure.Extensions;
 using Serilog;
+using Serilog.Formatting.Compact;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Serilog — configure early so startup logs are captured
+// 1. Logging — Serilog owns every log event. The default Microsoft providers are cleared so Serilog's own
+// console sink is the only console output; writeToProviders forwards each event to the providers that remain
+// registered, which is the OpenTelemetry provider added by ServiceDefaults (OTLP export when
+// OTEL_EXPORTER_OTLP_ENDPOINT is set). Without it, UseSerilog silently bypasses the OpenTelemetry logger.
+// Console output is human-readable in Development and compact JSON (one event per line, with @tr/@sp trace ids
+// and every LogContext property such as CorrelationId) everywhere else, for log shippers.
+builder.Logging.ClearProviders();
 // CA1305 suppressed: Serilog Console sink applies its own locale-neutral formatting
 #pragma warning disable CA1305
 builder.Host.UseSerilog((context, services, configuration) =>
+{
     configuration
         .ReadFrom.Configuration(context.Configuration)
         .ReadFrom.Services(services)
         .Enrich.FromLogContext()
         .Enrich.WithMachineName()
-        .Enrich.WithEnvironmentName()
-        .WriteTo.Console(outputTemplate:
-            "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {Message:lj}{NewLine}{Exception}"));
+        .Enrich.WithEnvironmentName();
+
+    if (context.HostingEnvironment.IsDevelopment())
+        configuration.WriteTo.Console(outputTemplate:
+            "[{Timestamp:HH:mm:ss} {Level:u3}] {CorrelationId} {Message:lj}{NewLine}{Exception}");
+    else
+        configuration.WriteTo.Console(new RenderedCompactJsonFormatter());
+}, writeToProviders: true);
 #pragma warning restore CA1305
 
 // 2. Aspire ServiceDefaults (OTel, health checks, resilience, service discovery)
