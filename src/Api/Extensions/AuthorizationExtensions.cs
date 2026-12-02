@@ -9,7 +9,7 @@ internal static class AuthorizationExtensions
     /// as the Hangfire dashboard or an unmatched route) that declares neither an authorization requirement nor
     /// <c>AllowAnonymous</c> requires an authenticated user. Forgetting <c>RequireAuthorization</c> on a new endpoint
     /// therefore fails closed. Public endpoints must opt out explicitly with <c>AllowAnonymous()</c>, and
-    /// <c>AnonymousEndpointsTests</c> pins the complete anonymous surface.
+    /// <c>DenyByDefaultAuthorizationTests</c> pins the complete anonymous surface.
     /// PermissionAuthorizationPolicyProvider (registered by IdentityModule) inherits the fallback through
     /// DefaultAuthorizationPolicyProvider.
     /// </summary>
