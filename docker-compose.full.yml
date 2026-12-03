@@ -1,13 +1,14 @@
-# Full-stack compose — API + infrastructure in containers.
-# Use for staging-like environments or when you don't want to run dotnet locally.
-#
-# Usage:
-#   docker compose -f docker-compose.full.yml up --build
-#
+# Local-only full-stack reference — API + infrastructure in containers.
+# Not a production deployment: see docs/api-and-platform-operations.md for gates.
 # The API image is built from the Dockerfile at the repo root.
-# Connection strings are injected via environment variables — no secrets in this file.
-# Set JWT secret before running:
-#   export JWT_SECRET="your-secret-32-chars-min"
+# Supply POSTGRES_USER, POSTGRES_PASSWORD and JWT_SECRET via the operator environment.
+# No credential defaults. POSTGRES_USER bootstraps a superuser on a NEW volume;
+# this reference shares it with the API, including startup migrations, NOT least privilege.
+# Production bootstrap/migration/runtime role separation is adopter-owned.
+# Changing these variables does not rotate credentials in an existing postgres_data volume.
+# Validate without printing credentials:
+#   docker compose -f docker-compose.full.yml config --quiet
+# Start only after supplying the additional Production settings documented in the guide:
 #   docker compose -f docker-compose.full.yml up --build
 
 services:
@@ -15,13 +16,13 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      POSTGRES_USER: "${POSTGRES_USER:?POSTGRES_USER env var is required}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD env var is required}"
       POSTGRES_DB: modularmonolith
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -39,6 +40,8 @@ services:
       retries: 5
 
   api:
+    # 180s host budget + 30s platform margin; keep aligned with TerminationBudget overrides.
+    stop_grace_period: 210s
     build:
       context: .
       dockerfile: Dockerfile
@@ -47,11 +50,12 @@ services:
       - "5000:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Database: "Host=postgres;Port=5432;Database=modularmonolith;Username=postgres;Password=postgres"
-      ConnectionStrings__Cache: "redis:6379"
+      ConnectionStrings__appdb: "Host=postgres;Port=5432;Database=modularmonolith;Username=${POSTGRES_USER:?POSTGRES_USER env var is required};Password=${POSTGRES_PASSWORD:?POSTGRES_PASSWORD env var is required}"
+      ConnectionStrings__redis: "redis:6379"
       JwtSettings__Issuer: ModularMonolith
       JwtSettings__Audience: ModularMonolith
-      JwtSettings__ExpiryMinutes: "15"
+      JwtSettings__AccessTokenMinutes: "15"
+      JwtSettings__RefreshTokenDays: "7"
       JwtSettings__Secret: "${JWT_SECRET:?JWT_SECRET env var is required}"
       SmtpSettings__Host: "${SMTP_HOST:-localhost}"
       SmtpSettings__Port: "${SMTP_PORT:-587}"

@@ -1,106 +1,73 @@
+using System.Reflection;
 using NetArchTest.Rules;
 
 namespace ModularMonolith.ArchitectureTests;
 
 public sealed class ModuleBoundaryTests
 {
-    private static readonly string IdentityNamespace = "ModularMonolith.Modules.Identity";
-    private static readonly string ExampleNamespace = "ModularMonolith.Modules.Example";
     private static readonly string InfrastructureNamespace = "ModularMonolith.Shared.Infrastructure";
     private static readonly string ApplicationNamespace = "ModularMonolith.Shared.Application";
-#if (ExampleModule)
-    private static readonly string NotificationsNamespace = "ModularMonolith.Modules.Notifications";
+
+    // Every module that exists in the solution. A new module must be added here; the completeness test
+    // below fails when a directory under src/Modules is missing from this list.
+    private static readonly (string Name, Assembly Assembly)[] ModuleAssemblies =
+    [
+        ("Identity", typeof(Modules.Identity.AssemblyReference).Assembly),
+        ("Notifications", typeof(Modules.Notifications.AssemblyReference).Assembly),
+        ("Administration", typeof(Modules.Administration.AssemblyReference).Assembly),
+#if (SampleEnabled)
+        ("Certificates", typeof(Modules.Certificates.AssemblyReference).Assembly),
 #endif
+#if (IncludePdf)
+        ("Files", typeof(Modules.Files.AssemblyReference).Assembly),
+#endif
+#if (ExampleModule)
+        ("Example", typeof(Modules.Example.AssemblyReference).Assembly),
+#endif
+    ];
 
     // ── Cross-module dependency rules ──────────────────────────────────────────
 
-    [Fact]
-    public void IdentityModule_ShouldNotReferenceExampleModule()
+    /// <summary>Every ordered (source, target) pair of distinct modules.</summary>
+    public static TheoryData<string, string> ModulePairs()
     {
-        var result = Types.InAssembly(typeof(Modules.Identity.AssemblyReference).Assembly)
+        var data = new TheoryData<string, string>();
+        foreach (var source in ModuleAssemblies)
+            foreach (var target in ModuleAssemblies.Where(m => m.Name != source.Name))
+                data.Add(source.Name, target.Name);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ModulePairs))]
+    public void Module_ShouldNotReferenceAnotherModule(string source, string target)
+    {
+        var assembly = ModuleAssemblies.Single(m => m.Name == source).Assembly;
+
+        var result = Types.InAssembly(assembly)
             .ShouldNot()
-            .HaveDependencyOn(ExampleNamespace)
+            .HaveDependencyOn($"ModularMonolith.Modules.{target}")
             .GetResult();
 
         Assert.True(result.IsSuccessful,
-            $"Identity references Example: {string.Join(", ", result.FailingTypeNames ?? [])}");
+            $"{source} references {target}: {string.Join(", ", result.FailingTypeNames ?? [])}");
     }
 
     [Fact]
-    public void NotificationsModule_ShouldNotReferenceIdentityModule()
+    public void ModuleList_CoversEveryModuleDirectory()
     {
-        var result = Types.InAssembly(typeof(Modules.Notifications.AssemblyReference).Assembly)
-            .ShouldNot()
-            .HaveDependencyOn(IdentityNamespace)
-            .GetResult();
+        var modulesDirectory = FindModulesDirectory();
+        if (modulesDirectory is null)
+            return; // Source is not present (e.g. published artifacts).
 
-        Assert.True(result.IsSuccessful,
-            $"Notifications references Identity: {string.Join(", ", result.FailingTypeNames ?? [])}");
+        var onDisk = Directory.GetDirectories(modulesDirectory).Select(Path.GetFileName).Order();
+        var listed = ModuleAssemblies.Select(m => m.Name).Order();
+
+        onDisk.Should().Equal(listed,
+            "a module missing from ModuleAssemblies would escape every cross-module boundary rule");
     }
-
-    [Fact]
-    public void NotificationsModule_ShouldNotReferenceExampleModule()
-    {
-        var result = Types.InAssembly(typeof(Modules.Notifications.AssemblyReference).Assembly)
-            .ShouldNot()
-            .HaveDependencyOn(ExampleNamespace)
-            .GetResult();
-
-        Assert.True(result.IsSuccessful,
-            $"Notifications references Example: {string.Join(", ", result.FailingTypeNames ?? [])}");
-    }
-
-#if (ExampleModule)
-    [Fact]
-    public void ExampleModule_ShouldNotReferenceIdentityModule()
-    {
-        var result = Types.InAssembly(typeof(Modules.Example.AssemblyReference).Assembly)
-            .ShouldNot()
-            .HaveDependencyOn(IdentityNamespace)
-            .GetResult();
-
-        Assert.True(result.IsSuccessful,
-            $"Example references Identity: {string.Join(", ", result.FailingTypeNames ?? [])}");
-    }
-
-    [Fact]
-    public void ExampleModule_ShouldNotReferenceNotificationsModule()
-    {
-        var result = Types.InAssembly(typeof(Modules.Example.AssemblyReference).Assembly)
-            .ShouldNot()
-            .HaveDependencyOn(NotificationsNamespace)
-            .GetResult();
-
-        Assert.True(result.IsSuccessful,
-            $"Example references Notifications: {string.Join(", ", result.FailingTypeNames ?? [])}");
-    }
-#endif
 
     // ── Administration isolation rules ────────────────────────────────────────
-
-    [Fact]
-    public void AdministrationModule_ShouldNotReferenceIdentityModule()
-    {
-        var result = Types.InAssembly(typeof(Modules.Administration.AssemblyReference).Assembly)
-            .ShouldNot()
-            .HaveDependencyOn(IdentityNamespace)
-            .GetResult();
-
-        Assert.True(result.IsSuccessful,
-            $"Administration references Identity: {string.Join(", ", result.FailingTypeNames ?? [])}");
-    }
-
-    [Fact]
-    public void AdministrationModule_ShouldNotReferenceExampleModule()
-    {
-        var result = Types.InAssembly(typeof(Modules.Administration.AssemblyReference).Assembly)
-            .ShouldNot()
-            .HaveDependencyOn(ExampleNamespace)
-            .GetResult();
-
-        Assert.True(result.IsSuccessful,
-            $"Administration references Example: {string.Join(", ", result.FailingTypeNames ?? [])}");
-    }
 
     [Fact]
     public void AdministrationModule_ShouldNotReferenceInfrastructure()
@@ -138,5 +105,17 @@ public sealed class ModuleBoundaryTests
 
         Assert.True(result.IsSuccessful,
             $"Domain references Application: {string.Join(", ", result.FailingTypeNames ?? [])}");
+    }
+
+    private static string? FindModulesDirectory()
+    {
+        var dir = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "ModularMonolith.slnx")))
+                return Path.Combine(dir.FullName, "src", "Modules");
+            dir = dir.Parent;
+        }
+        return null;
     }
 }

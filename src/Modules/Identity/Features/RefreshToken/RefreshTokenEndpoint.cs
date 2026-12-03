@@ -10,7 +10,7 @@ public sealed class RefreshTokenEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/v1/auth/refresh", async (
+        app.MapPost("auth/refresh", async (
             RefreshTokenCommand command,
             ICommandHandler<RefreshTokenCommand, RefreshTokenResponse> handler,
             CancellationToken ct) =>

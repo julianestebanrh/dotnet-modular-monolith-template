@@ -1,0 +1,46 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Add a module that persists events: implementation and enforcement",
+    "locale": "en",
+    "output": "artifacts/diagrams/add-new-module.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "lanes": [
+    { "id": "ownership", "label": "01–03 / Define ownership and persistence" },
+    { "id": "wiring", "label": "04–06 / Wire the transactional producer" },
+    { "id": "boundaries", "label": "07–09 / Enforce boundaries and define events" },
+    { "id": "delivery", "label": "10–12 / Persist, consume and verify" }
+  ],
+  "mainPath": ["read", "scaffold", "context", "outbox", "interceptor", "migration", "boundary", "architecture", "event", "enqueue", "consumer", "verify"],
+  "nodes": [
+    { "id": "read", "lane": "ownership", "col": 0, "yOffset": -100, "type": "external", "label": "01 Read contracts", "sublabel": "AGENTS + area guides", "sources": [{ "path": "AGENTS.md" }, { "path": "docs/development/persistence-and-migrations.md" }] },
+    { "id": "scaffold", "lane": "ownership", "col": 0, "type": "backend", "label": "02 Scaffold module", "sublabel": "Project + host registration", "sources": [{ "path": "docs/development/workflow.md" }, { "path": "ModularMonolith.slnx" }, { "path": "src/Api/Program.cs" }] },
+    { "id": "context", "lane": "ownership", "col": 0, "yOffset": 100, "type": "database", "label": "03 Own schema + context", "sublabel": "Infrastructure/Persistence", "sources": [{ "path": "src/Modules/Example/Infrastructure/Persistence/ExampleModuleDbContext.cs" }, { "path": "AGENTS.md" }, { "path": "tests/ArchitectureTests/RetryPolicyTests.cs" }] },
+    { "id": "outbox", "lane": "wiring", "col": 0, "yOffset": -100, "type": "messagebus", "label": "04 IOutboxContext", "sublabel": "Implement + scoped forwarder", "sources": [{ "path": "src/Modules/Example/ExampleModule.cs" }, { "path": "tests/ArchitectureTests/OutboxCompletenessTests.cs" }, { "path": "AGENTS.md" }] },
+    { "id": "interceptor", "lane": "wiring", "col": 0, "type": "backend", "label": "05 DI interceptor", "sublabel": "Resolve + AddInterceptors", "sources": [{ "path": "src/Modules/Example/ExampleModule.cs" }, { "path": "tests/ArchitectureTests/InterceptorWiringTests.cs" }] },
+    { "id": "migration", "lane": "wiring", "col": 0, "yOffset": 100, "type": "database", "label": "06 Migration + startup", "sublabel": "Add MigrateAsync path", "sources": [{ "path": "src/Api/Extensions/MigrationExtensions.cs" }, { "path": "src/Api/Program.cs" }, { "path": "docs/development/persistence-and-migrations.md" }] },
+    { "id": "boundary", "lane": "boundaries", "col": 0, "yOffset": -100, "type": "security", "label": "07 List every module", "sublabel": "ModuleBoundaryTests list", "sources": [{ "path": "tests/ArchitectureTests/ModuleBoundaryTests.cs" }] },
+    { "id": "architecture", "lane": "boundaries", "col": 0, "type": "security", "label": "08 Extend architecture tests", "sublabel": "DI fixtures + module cases", "sources": [{ "path": "tests/ArchitectureTests/OutboxCompletenessTests.cs" }, { "path": "tests/ArchitectureTests/InterceptorWiringTests.cs" }, { "path": "tests/ArchitectureTests/RetryPolicyTests.cs" }] },
+    { "id": "event", "lane": "boundaries", "col": 0, "yOffset": 100, "type": "messagebus", "label": "09 Contracts event", "sublabel": "Immutable + EventTypeName", "sources": [{ "path": "src/Shared/Contracts/Events/UserRegisteredEvent.cs" }, { "path": "tests/ArchitectureTests/OutboxCompletenessTests.cs" }, { "path": "AGENTS.md" }] },
+    { "id": "enqueue", "lane": "delivery", "col": 0, "yOffset": -100, "type": "database", "label": "10 Atomic event staging", "sublabel": "Enqueue(event, utcNow)", "sources": [{ "path": "src/Shared/Infrastructure/Outbox/OutboxContextExtensions.cs" }, { "path": "tests/ArchitectureTests/OutboxEnqueueTests.cs" }, { "path": "AGENTS.md" }] },
+    { "id": "consumer", "lane": "delivery", "col": 0, "type": "messagebus", "label": "11 Idempotent consumer", "sublabel": "Unique InboxHandlerKey", "sources": [{ "path": "tests/ArchitectureTests/OutboxCompletenessTests.cs" }, { "path": "src/Modules/Notifications/NotificationsModule.cs" }, { "path": "AGENTS.md" }] },
+    { "id": "verify", "lane": "delivery", "col": 0, "yOffset": 100, "type": "security", "label": "12 Build + verify", "sublabel": "Architecture + integration", "sources": [{ "path": "CONTRIBUTING.md" }, { "path": "AGENTS.md" }, { "path": "tests/IntegrationTests/Infrastructure/IntegrationTestFixture.cs" }] }
+  ],
+  "edges": [
+    { "from": "read", "to": "scaffold" }, { "from": "scaffold", "to": "context" },
+    { "from": "context", "to": "outbox" }, { "from": "outbox", "to": "interceptor" },
+    { "from": "interceptor", "to": "migration" }, { "from": "migration", "to": "boundary" },
+    { "from": "boundary", "to": "architecture" }, { "from": "architecture", "to": "event" },
+    { "from": "event", "to": "enqueue", "label": "when publishing" },
+    { "from": "enqueue", "to": "consumer" }, { "from": "consumer", "to": "verify", "variant": "emphasis" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "01–03 / Ownership before persistence", "items": ["Scope: a new event-persisting module. Stateless consumers and read-only modules do not need a dummy DbContext; Notifications and Administration are counterexamples.", "Create src/Modules/<Name>/ with <Name>Module.cs, AssemblyReference.cs and a project referencing Shared layers, not peer modules. Add the solution entry, API project reference and Add<Name>Module call; Identity remains registered first.", "Use a module-owned schema, Fluent API configurations and migrations. BaseModuleDbContext provides IOutboxContext for ordinary contexts; Identity implements it directly because it inherits IdentityDbContext. EnableRetryOnFailure is checked by RetryPolicyTests.AllModuleDbContexts_MustHaveRetryOnFailureEnabled after adding the new case.", "There is no generic architecture test proving every future module has a schema or startup migration. Review those paths and exercise real database startup; do not describe build success as proof of database behavior."] },
+    { "dot": "emerald", "title": "04–06 / Producer wiring and migration evidence", "items": ["Register services.AddScoped<IOutboxContext>(sp => sp.GetRequiredService<YourModuleDbContext>()). Extend the minimal DI fixture and expected context list in OutboxCompletenessTests.AllIOutboxContextImplementations_ShouldBeRegisteredInDI.", "Resolve ConvertDomainEventsToOutboxMessagesInterceptor from DI in AddDbContext and pass it to options.AddInterceptors(...), never OnConfiguring. Extend InterceptorWiringTests.AllOutboxContextProducers_MustHaveInterceptorWired and its context cases.", "Generate the module migration; add Database.MigrateAsync() to Api/Extensions/MigrationExtensions.cs, called by Program.MigrateAndSeedAsync before RunAsync. Review SQL; deployed history is forward-only. Cover startup with integration tests; no generic migration-completeness architecture assertion is claimed."] },
+    { "dot": "violet", "title": "07–09 / Boundaries and rename-safe events", "items": ["Add the module to ModuleBoundaryTests.ModuleAssemblies: ModuleList_CoversEveryModuleDirectory catches omissions when source is present, and Module_ShouldNotReferenceAnotherModule checks every ordered pair of distinct modules.", "Extend explicit DI fixtures, handler-assembly lists and module-specific checks; the existing tests do not automatically discover every new module. Preserve domain, naming and safety checks rather than weakening them.", "For cross-module publication, add an immutable Shared/Contracts/Events record with [EventTypeName(\"module.noun\")]. OutboxCompletenessTests.AllContractEvents_MustHaveEventTypeNameAttribute enforces the marker; credential-shaped properties also require [property: OutboxEncrypted]."] },
+    { "dot": "amber", "title": "10–12 / Transactional collaboration, not direct module writes", "items": ["Domain events are persisted by the interceptor. A handler stages Contracts events with dbContext.Enqueue(event, utcNow), then saves with the aggregate in the same transaction. OutboxEnqueueTests.FeaturesAndEventHandlers_MustNotUseOutboxMessageDirectly forbids direct OutboxMessage / OutboxMessages usage in Features, EventHandlers and Jobs.", "Receiving IEventHandler<T> implementations carry [InboxHandlerKey(\"module.noun.handler\")] and remain idempotent under at-least-once delivery. Register handlers only in their owning module.", "OutboxCompletenessTests.AllEventHandlers_MustHaveInboxHandlerKeyAttribute checks markers; AllInboxHandlerKeys_MustBeUniqueAcrossAssemblies checks key uniqueness. Extend the assembly lists for the new module.", "Run build, unit, architecture and full integration verification as applicable. Poll asynchronous delivery and use unique test identities. Tests are enforcement, not exceptions to module ownership. Runtime dispatch leases, cleanup and PDF generation internals are outside this authoring checklist."] }
+  ]
+}

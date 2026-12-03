@@ -11,7 +11,7 @@ public sealed class ResetPasswordEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/v1/auth/reset-password", async (
+        app.MapPost("auth/reset-password", async (
             ResetPasswordCommand command,
             ICommandHandler<ResetPasswordCommand, Success> handler,
             CancellationToken ct) =>

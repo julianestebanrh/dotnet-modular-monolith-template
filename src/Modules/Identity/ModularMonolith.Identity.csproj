@@ -6,6 +6,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ModularMonolith.UnitTests" />
+    <InternalsVisibleTo Include="ModularMonolith.ArchitectureTests" />
+    <InternalsVisibleTo Include="ModularMonolith.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 

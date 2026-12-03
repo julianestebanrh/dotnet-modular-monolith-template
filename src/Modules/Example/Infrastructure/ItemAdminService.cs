@@ -1,37 +1,54 @@
 using Microsoft.EntityFrameworkCore;
+using ModularMonolith.Modules.Example.Domain.ValueObjects;
 using ModularMonolith.Modules.Example.Infrastructure.Persistence;
+using ModularMonolith.Shared.Application.Pagination;
 using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Modules.Example.Infrastructure;
 
 /// <summary>
-/// Implements IItemAdminService: returns ALL items across ALL users.
-///
-/// Key design: IgnoreQueryFilters(["UserIsolation"]) bypasses ONLY the per-user isolation filter
-/// so the admin sees every user's items. The SoftDelete filter is left active by default;
-/// however, named IgnoreQueryFilters disables ALL named filters, so deleted items are
-/// excluded manually with .Where(i => i.DeletedAt == null).
-///
-/// ADR-8: This class MUST NOT be injected into the Administration module.
-/// The Administration module only knows IItemAdminService from Shared.Application.Ports.
+/// Cursor-based pagination across ALL users' items (admin view).
+/// IgnoreQueryFilters(["UserIsolation"]) bypasses per-user isolation only.
+/// SoftDelete filter is disabled by IgnoreQueryFilters, so enforced manually via Where.
+/// ADR-8: never inject into Administration module — only via IItemAdminService port.
 /// </summary>
 internal sealed class ItemAdminService(ExampleModuleDbContext dbContext) : IItemAdminService
 {
-    public async Task<IReadOnlyList<ItemAdminDto>> GetAllItemsAsync(CancellationToken ct = default)
+    public async Task<PagedResult<ItemAdminDto>> GetAllItemsAsync(
+        string? cursor, int pageSize, CancellationToken ct = default)
     {
-        return await dbContext.Items
-            // Bypass the named "UserIsolation" filter — admin reads across ALL users.
-            // This also disables "SoftDelete", so we enforce it manually in the WHERE clause.
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var decoded = CursorHelper.Decode(cursor);
+
+        var q = dbContext.Items
             .IgnoreQueryFilters(["UserIsolation"])
             .AsNoTracking()
-            .Where(i => i.DeletedAt == null)         // SoftDelete enforced manually
+            .Where(i => i.DeletedAt == null);
+
+        if (decoded.HasValue)
+        {
+            var (cursorCreatedAt, cursorId) = decoded.Value;
+            var cursorItemId = ItemId.From(cursorId);
+            q = q.Where(i =>
+                i.CreatedAt < cursorCreatedAt ||
+                (i.CreatedAt == cursorCreatedAt && i.Id < cursorItemId));
+        }
+
+        var items = await q
             .OrderByDescending(i => i.CreatedAt)
-            .Select(i => new ItemAdminDto(
-                i.Id.Value,
-                i.Name,
-                i.UserId,
-                i.Status.ToString(),
-                i.CreatedAt))
+            .ThenByDescending(i => EF.Property<Guid>(i, "Id"))
+            .Take(pageSize + 1)
+            .Select(i => new ItemAdminDto(i.Id.Value, i.Name, i.UserId, i.Status.ToString(), i.CreatedAt))
             .ToListAsync(ct);
+
+        string? nextCursor = null;
+        if (items.Count > pageSize)
+        {
+            items.RemoveAt(items.Count - 1);
+            var last = items[^1];
+            nextCursor = CursorHelper.Encode(last.CreatedAt, last.Id);
+        }
+
+        return new PagedResult<ItemAdminDto>(items, nextCursor);
     }
 }

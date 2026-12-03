@@ -1,8 +1,15 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using ModularMonolith.Modules.Identity;
+using ModularMonolith.Modules.Identity.Infrastructure.Auth;
 using ModularMonolith.Modules.Notifications;
 using ModularMonolith.Modules.Administration;
+#if (SampleEnabled)
+using ModularMonolith.Modules.Certificates;
+#endif
+#if (IncludePdf)
+using ModularMonolith.Modules.Files;
+#endif
 #if (ExampleModule)
 using ModularMonolith.Modules.Example;
 #endif
@@ -36,17 +43,27 @@ public sealed class RegistrationTests
                 ["SmtpSettings:Host"] = "localhost",
                 ["SmtpSettings:Port"] = "25",
                 ["SmtpSettings:FromEmail"] = "test@localhost",
+#if (IncludePdf)
+                ["Storage:Provider"] = "Local",
+#endif
             })
             .Build();
 
         services.AddLogging();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
 
         services.AddCacheInfrastructure(config);
         services.AddIdentityModule(config);
         services.AddNotificationsModule(config);
         services.AddAdministrationModule();
+#if (SampleEnabled)
+        services.AddCertificatesModule(config);
+#endif
+#if (IncludePdf)
+        services.AddFilesModule(config);
+#endif
 #if (ExampleModule)
         services.AddExampleModule(config);
 #endif
@@ -81,6 +98,23 @@ public sealed class RegistrationTests
             "If Scoped, concurrent requests will share a disposed instance.");
     }
 
+    [Fact]
+    public void TokenRevocation_MustBeScoped_AndIdentityMustNotDependOnCache()
+    {
+        using var provider = BuildMinimalServiceProvider();
+        using var first = provider.CreateScope();
+        using var second = provider.CreateScope();
+        var revocation = first.ServiceProvider.GetRequiredService<ITokenRevocationService>();
+        Assert.Same(revocation, first.ServiceProvider.GetRequiredService<ITokenRevocationService>());
+        Assert.NotSame(revocation, second.ServiceProvider.GetRequiredService<ITokenRevocationService>());
+        var result = NetArchTest.Rules.Types.InAssembly(typeof(IdentityModule).Assembly)
+            .ShouldNot().HaveDependencyOnAny(
+                typeof(ICacheService).FullName!, "StackExchange.Redis", "Microsoft.Extensions.Caching",
+                "ModularMonolith.Shared.Infrastructure.Caching")
+            .GetResult();
+        Assert.True(result.IsSuccessful, "Identity authentication must not depend on Redis or any cache.");
+    }
+
     /// <summary>
     /// IOutboxContext registrations must be Scoped — they wrap DbContext which is Scoped.
     /// A Singleton IOutboxContext would hold an open DB connection across ALL requests.
@@ -101,6 +135,9 @@ public sealed class RegistrationTests
             {
                 ["ConnectionStrings:appdb"] = "Host=localhost;Database=test;Username=sa;Password=sa",
                 ["ConnectionStrings:Database"] = "Host=localhost;Database=test;Username=sa;Password=sa",
+#if (IncludePdf)
+                ["Storage:Provider"] = "Local",
+#endif
                 ["JwtSettings:Secret"] = "test-secret-key-minimum-32-chars-long!!",
                 ["JwtSettings:Issuer"] = "ModularMonolith",
                 ["JwtSettings:Audience"] = "ModularMonolith",
@@ -108,9 +145,16 @@ public sealed class RegistrationTests
             .Build();
 
         services.AddLogging();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
         services.AddIdentityModule(config);
+#if (SampleEnabled)
+        services.AddCertificatesModule(config);
+#endif
+#if (IncludePdf)
+        services.AddFilesModule(config);
+#endif
 #if (ExampleModule)
         services.AddExampleModule(config);
 #endif
@@ -151,7 +195,8 @@ public sealed class RegistrationTests
             .Build();
 
         services.AddLogging();
-        services.AddSingleton<ConvertDomainEventsToOutboxMessagesInterceptor>();
+        services.AddSingleton<IConfiguration>(config);
+        services.AddOutboxProcessor();
         services.AddHttpContextAccessor();
         services.AddIdentityModule(config);
 

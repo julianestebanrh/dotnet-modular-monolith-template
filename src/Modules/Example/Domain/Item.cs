@@ -30,9 +30,9 @@ public sealed class Item : Entity<ItemId>, IAuditable, IUserOwned
         return item;
     }
 
-    public void Delete()
+    public void Delete(DateTime utcNow)
     {
-        DeletedAt = DateTime.UtcNow;
+        DeletedAt = utcNow;
         Status = ItemStatus.Deleted;
     }
 }

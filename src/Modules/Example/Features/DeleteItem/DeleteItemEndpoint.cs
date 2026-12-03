@@ -12,7 +12,7 @@ public sealed class DeleteItemEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapDelete("api/v1/items/{itemId:guid}", async (
+        app.MapDelete("items/{itemId:guid}", async (
             Guid itemId,
             ICommandHandler<DeleteItemCommand, Success> handler,
             CancellationToken ct) =>

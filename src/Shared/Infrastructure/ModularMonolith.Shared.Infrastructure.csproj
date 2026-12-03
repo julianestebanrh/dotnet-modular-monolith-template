@@ -15,6 +15,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="AWSSDK.S3" />
+    <PackageReference Include="Fluid.Core" />
+    <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
+    <!-- CVE GHSA-7hqp-7c5m-4vq6 / GHSA-c399-9853-6jmj / GHSA-r955-8q5j-3h83: DataProtection 10.0.10 pulls
+         Cryptography.Xml 10.0.10. Direct reference wires up the patched pin in Directory.Packages.props.
+         NU1510 is suppressed because the shared framework also ships this package; the reference is
+         still needed so NuGet resolves the patched version instead of the vulnerable transitive one. -->
+    <PackageReference Include="System.Security.Cryptography.Xml" NoWarn="NU1510" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />

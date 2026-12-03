@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Only two cross-module communication patterns",
+    "locale": "en",
+    "output": "artifacts/diagrams/module-communication.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "components": [
+    { "id": "identity", "type": "security", "label": "Identity producers", "sublabel": "register / forgot password", "pos": [40, 40], "size": [220, 72], "sources": [{ "path": "src/Modules/Identity/Features/Register/RegisterCommandHandler.cs" }, { "path": "src/Modules/Identity/Features/ForgotPassword/ForgotPasswordCommandHandler.cs" }] },
+    { "id": "outbox", "type": "database", "label": "Enqueue → owner Outbox", "sublabel": "dbContext.Enqueue(event, utcNow)", "pos": [450, 40], "size": [220, 72], "sources": [{ "path": "src/Shared/Infrastructure/Outbox/OutboxContextExtensions.cs" }, { "path": "src/Modules/Example/Features/CreateItem/CreateItemCommandHandler.cs" }, { "path": "src/Shared/Infrastructure/Outbox/ConvertDomainEventsToOutboxMessagesInterceptor.cs" }] },
+    { "id": "dispatch", "type": "messagebus", "label": "Outbox dispatcher", "sublabel": "IEventHandler<T> / Inbox", "pos": [880, 40], "size": [220, 72], "sources": [{ "path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }] },
+    { "id": "example", "type": "backend", "label": "Example producer", "sublabel": "optional --ExampleModule", "pos": [40, 250], "size": [220, 72], "sources": [{ "path": "src/Modules/Example/Features/CreateItem/CreateItemCommandHandler.cs" }] },
+    { "id": "example-consumer", "type": "backend", "label": "Example consumer", "sublabel": "own item event → log", "pos": [450, 250], "size": [220, 72], "sources": [{ "path": "src/Modules/Example/EventHandlers/ExampleItemCreatedEventHandler.cs" }] },
+    { "id": "notifications", "type": "backend", "label": "Notifications", "sublabel": "four email consumers", "pos": [880, 250], "size": [220, 72], "sources": [{ "path": "src/Modules/Notifications/NotificationsModule.cs" }, { "path": "src/Modules/Notifications/EventHandlers/UserRegisteredEventHandler.cs" }, { "path": "src/Modules/Notifications/EventHandlers/DocumentEmailRequestedEventHandler.cs" }] },
+    { "id": "admin", "type": "backend", "label": "Administration", "sublabel": "reads users / optional items", "pos": [40, 480], "size": [220, 72], "sources": [{ "path": "src/Modules/Administration/Features/GetAllUsers/GetAllUsersQueryHandler.cs" }, { "path": "src/Modules/Administration/Features/GetAllItems/GetAllItemsQueryHandler.cs" }] },
+    { "id": "ports", "type": "backend", "label": "Shared / Application", "sublabel": "read-only public ports", "pos": [450, 480], "size": [220, 72], "sources": [{ "path": "src/Shared/Application/Ports/IUserManagementService.cs" }, { "path": "src/Shared/Application/Ports/IItemAdminService.cs" }, { "path": "tests/ArchitectureTests/ModuleBoundaryTests.cs" }] },
+    { "id": "owners", "type": "backend", "label": "Owner implementations", "sublabel": "Identity / optional Example", "pos": [880, 480], "size": [220, 72], "sources": [{ "path": "src/Modules/Identity/Infrastructure/UserManagementService.cs" }, { "path": "src/Modules/Example/Infrastructure/ItemAdminService.cs" }, { "path": "src/Modules/Identity/IdentityModule.cs" }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Async: events are data records in Shared / Contracts", "wraps": ["identity", "outbox", "dispatch", "example", "example-consumer", "notifications"], "pad": 22 },
+    { "kind": "region", "label": "Sync: read-only port, no cross-module write", "wraps": ["admin", "ports", "owners"], "pad": 22 }
+  ],
+  "connections": [
+    { "id": "identity-events", "from": "identity", "to": "outbox", "label": "stage Contracts" },
+    { "id": "example-events", "from": "example", "to": "outbox", "label": "item + event save" },
+    { "id": "poll", "from": "outbox", "to": "dispatch", "label": "poll every 10 s", "variant": "dashed" },
+    { "id": "email-events", "from": "dispatch", "to": "notifications", "label": "Identity / document events", "variant": "dashed" },
+    { "id": "item-event", "from": "dispatch", "to": "example-consumer", "label": "item-created", "variant": "dashed" },
+    { "id": "consume-port", "from": "admin", "to": "ports", "label": "query DTOs" },
+    { "id": "resolve-port", "from": "ports", "to": "owners", "label": "resolve + read" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Actual Contracts events", "items": ["Register enqueues UserRegisteredEvent and EmailConfirmationRequestedEvent. ForgotPassword enqueues PasswordResetRequestedEvent only for an existing user, while always returning success.", "CreateItem enqueues ExampleItemCreatedEvent with the Item save. Its current consumer is Example itself, not Notifications.", "Owners enqueue DocumentEmailRequestedEvent with file references and a login-protected owner link. Notifications reads through optional IFileAccess; unavailable or oversized files yield link-only SMTP delivery.", "Domain events use the save interceptor; handlers stage Contracts records via dbContext.Enqueue(event, utcNow). The next SaveChangesAsync commits rows with aggregate changes; handlers never manipulate OutboxMessage. Stable EventTypeName aliases identify stored events."] },
+    { "dot": "amber", "title": "Claim, dispatch and retry", "items": ["Every 10 seconds, one UPDATE with FOR UPDATE SKIP LOCKED and RETURNING claims up to 20 messages and writes locked_until_utc for five minutes. FIFO is restored within the claimed batch.", "The pass clears leases before saving; if the processor dies, leases expire. No database transaction holds row locks across handler execution.", "Dispatch uses a fresh scope per handler, ordinal InboxHandlerKey ordering and per-handler deduplication. Other consumers still run after a failure; a failed pass schedules an exponential backoff, and after 10 attempts the message is dead-lettered for admin replay."] },
+    { "dot": "emerald", "title": "Read-only ports", "items": ["IUserManagementService: Administration → Identity. IItemAdminService: Administration → Example, when included.", "ICurrentUser: Identity's scoped implementation supplies request identity through a Shared port, not another module's internal type.", "The owner controls filtering and queries only its own schema; DTOs cross the boundary."] },
+    { "dot": "rose", "title": "Forbidden shortcuts", "items": ["No direct module assembly reference or shared module-private domain types.", "No cross-schema EF join, handler-to-handler call or foreign DbContext injection. Endpoints delegate to a single decorated handler.", "Async handlers persist their own work; scopes and change trackers are not shared. Inbox is deduplication, not exactly-once delivery.", "ModuleBoundaryTests checks every ordered pair of distinct modules, including optional Certificates, Files and Example. Its completeness test rejects any unlisted module directory."] }
+  ]
+}

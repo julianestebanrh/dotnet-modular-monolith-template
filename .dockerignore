@@ -1,0 +1,50 @@
+# COPY . . must never import local credentials, certificates or generated output.
+# Apply recursively: module/tool subdirectories can contain the same local files.
+**/.env
+**/.env.*
+**/secrets.json
+**/secrets.*.json
+**/secrets/
+**/.secrets/
+**/credentials/
+**/certs/
+**/certificates/
+**/*.pfx
+**/*.p12
+**/*.pem
+**/*.key
+**/*.crt
+**/*.cer
+**/id_rsa*
+**/id_ed25519*
+**/appsettings.Local.json
+**/appsettings.*.local.json
+**/appsettings.*.Local.json
+**/docker-compose.override.yml
+**/docker-compose.override.yaml
+
+# VCS, machine-local IDE/Aspire/agent state.
+**/.git/
+**/.vs/
+**/.idea/
+**/.vscode/
+**/.aspire/
+**/.codegraph/
+**/.atl/
+**/*.user
+**/*.suo
+**/.DS_Store
+
+# Generated .NET, npm, test and publish outputs (keep tracked template assets).
+**/bin/
+**/obj/
+**/node_modules/
+**/artifacts/
+**/out/
+**/publish/
+**/TestResults/
+**/coverage/
+**/*.trx
+**/*.coverage
+**/*.nupkg
+**/*.snupkg

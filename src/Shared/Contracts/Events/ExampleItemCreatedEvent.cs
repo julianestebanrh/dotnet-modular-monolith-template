@@ -1,3 +1,5 @@
+using ModularMonolith.Shared.Domain;
+
 namespace ModularMonolith.Shared.Contracts.Events;
 
 /// <summary>
@@ -5,6 +7,7 @@ namespace ModularMonolith.Shared.Contracts.Events;
 /// Demonstrates the full Outbox loop: domain event → interceptor → Outbox → IEventHandler.
 /// Excluded from generated output when --ExampleModule false.
 /// </summary>
+[EventTypeName("example.item-created")]
 public sealed record ExampleItemCreatedEvent(
     Guid ItemId,
     string Name,

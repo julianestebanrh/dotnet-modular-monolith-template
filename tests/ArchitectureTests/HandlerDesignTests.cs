@@ -1,4 +1,5 @@
 using System.Reflection;
+using Microsoft.Extensions.Configuration;
 using ModularMonolith.Shared.Application.Abstractions;
 
 namespace ModularMonolith.ArchitectureTests;
@@ -14,6 +15,12 @@ public sealed class HandlerDesignTests
         typeof(Modules.Identity.AssemblyReference).Assembly,
         typeof(Modules.Notifications.AssemblyReference).Assembly,
         typeof(Modules.Administration.AssemblyReference).Assembly,
+#if (SampleEnabled)
+        typeof(Modules.Certificates.AssemblyReference).Assembly,
+#endif
+#if (IncludePdf)
+        typeof(Modules.Files.AssemblyReference).Assembly,
+#endif
 #if (ExampleModule)
         typeof(Modules.Example.AssemblyReference).Assembly,
 #endif
@@ -152,6 +159,28 @@ public sealed class HandlerDesignTests
         Assert.True(violations.Count == 0,
             $"A type must not be both a command and a query. " +
             $"Commands change state, queries return data — never both. " +
+            $"Violations: {string.Join(", ", violations)}");
+    }
+
+    /// <summary>
+    /// Handlers must use typed options (IOptions&lt;T&gt; + ValidateOnStart) rather than IConfiguration.
+    /// IConfiguration bypasses startup validation and leaks raw key-string access throughout handlers.
+    /// </summary>
+    [Fact]
+    public void Handlers_ShouldNotInjectIConfiguration()
+    {
+        var violations = AllHandlerTypes()
+            .SelectMany(handlerType =>
+                handlerType.GetConstructors()
+                    .SelectMany(ctor => ctor.GetParameters())
+                    .Where(param => param.ParameterType == typeof(IConfiguration))
+                    .Select(_ => handlerType.FullName!))
+            .Distinct()
+            .ToList();
+
+        Assert.True(violations.Count == 0,
+            $"Handlers must NOT inject IConfiguration. " +
+            $"Use typed options (IOptions<T> + ValidateOnStart) instead. " +
             $"Violations: {string.Join(", ", violations)}");
     }
 

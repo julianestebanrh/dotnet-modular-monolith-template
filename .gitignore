@@ -1,5 +1,9 @@
 ## .NET gitignore
 
+# Email template tooling and snapshot mismatches
+node_modules/
+tests/UnitTests/Notifications/Snapshots/*.received
+
 # Build artifacts
 bin/
 obj/
@@ -33,6 +37,8 @@ TestResults/
 *.trx
 *.coverage
 *.coveragexml
+# --results-directory target used by the CI coverage steps and reproducible locally
+coverage/
 
 # Publish output
 publish/
@@ -65,3 +71,7 @@ docker-compose.override.yml
 
 # Aspire
 .aspire/
+
+# Local AI-agent tooling metadata (machine-specific absolute paths — never shared)
+.atl/
+odd/

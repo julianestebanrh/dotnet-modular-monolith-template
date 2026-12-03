@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Modular monolith: one host, isolated modules",
+    "locale": "en",
+    "output": "artifacts/diagrams/system-architecture.html",
+    "quality_profile": "showcase",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "components": [
+    { "id": "aspire", "type": "backend", "label": "Aspire AppHost", "sublabel": "local orchestration", "pos": [40, 40], "size": [180, 68], "sources": [{ "path": "src/AppHost/Program.cs" }] },
+    { "id": "api", "type": "backend", "label": "ASP.NET Core API", "sublabel": "Program.cs / IEndpoint", "pos": [410, 40], "size": [210, 68], "sources": [{ "path": "src/Api/Program.cs" }, { "path": "src/Api/Extensions/EndpointExtensions.cs" }] },
+    { "id": "telemetry", "type": "backend", "label": "Observability", "sublabel": "OpenTelemetry / Serilog", "pos": [900, 40], "size": [210, 68], "sources": [{ "path": "src/ServiceDefaults/Extensions.cs" }, { "path": "src/Api/Program.cs" }] },
+    { "id": "identity", "type": "security", "label": "Identity", "sublabel": "auth / user read ports", "pos": [40, 230], "size": [210, 68], "sources": [{ "path": "src/Modules/Identity/IdentityModule.cs" }, { "path": "tests/ArchitectureTests/ModuleBoundaryTests.cs" }] },
+    { "id": "notifications", "type": "backend", "label": "Notifications", "sublabel": "stateless email consumer", "pos": [320, 230], "size": [210, 68], "sources": [{ "path": "src/Modules/Notifications/NotificationsModule.cs" }] },
+    { "id": "admin", "type": "backend", "label": "Administration", "sublabel": "read-only Shared ports", "pos": [600, 230], "size": [210, 68], "sources": [{ "path": "src/Modules/Administration/AdministrationModule.cs" }] },
+    { "id": "example", "type": "backend", "label": "Example (optional)", "sublabel": "--ExampleModule", "pos": [900, 230], "size": [210, 68], "sources": [{ "path": "src/Modules/Example/ExampleModule.cs" }] },
+    { "id": "certificates", "type": "backend", "label": "Certificates (optional)", "sublabel": "owner / UserIsolation", "pos": [600, 365], "size": [210, 68], "sources": [{ "path": "src/Modules/Certificates/CertificatesModule.cs" }, { "path": "src/Modules/Certificates/Infrastructure/Persistence/CertificatesModuleDbContext.cs" }, { "path": "src/Modules/Certificates/EventHandlers/FileReadyEventHandler.cs" }] },
+    { "id": "files", "type": "backend", "label": "Files (optional)", "sublabel": "PDF / xmin + lease claims", "pos": [900, 365], "size": [210, 68], "sources": [{ "path": "src/Modules/Files/FilesModule.cs" }, { "path": "src/Modules/Files/Jobs/GenerateFileJob.cs" }, { "path": "src/Modules/Files/Infrastructure/Persistence/FilesModuleDbContext.cs" }] },
+    { "id": "domain", "type": "backend", "label": "Shared / Domain", "sublabel": "entities / domain events", "pos": [40, 560], "size": [210, 68], "sources": [{ "path": "src/Shared/Domain/Entity.cs" }] },
+    { "id": "contracts", "type": "messagebus", "label": "Shared / Contracts", "sublabel": "immutable event records", "pos": [320, 560], "size": [210, 68], "sources": [{ "path": "src/Shared/Contracts/Events/UserRegisteredEvent.cs" }] },
+    { "id": "application", "type": "backend", "label": "Shared / Application", "sublabel": "ports / CQRS decorators", "pos": [600, 560], "size": [210, 68], "sources": [{ "path": "src/Shared/Application/Extensions/ServiceCollectionExtensions.cs" }, { "path": "src/Shared/Application/Ports/ICurrentUser.cs" }] },
+    { "id": "infra", "type": "backend", "label": "Shared / Infrastructure", "sublabel": "Outbox / cache / audit", "pos": [900, 560], "size": [210, 68], "sources": [{ "path": "src/Api/Infrastructure/SharedInfrastructureExtensions.cs" }, { "path": "src/Shared/Infrastructure/Extensions/CacheServiceExtensions.cs" }, { "path": "src/Shared/Infrastructure/Extensions/FileStorageServiceExtensions.cs" }] },
+    { "id": "smtp", "type": "external", "label": "SMTP / Mailpit", "sublabel": "Mailpit in development", "pos": [320, 770], "size": [210, 68], "sources": [{ "path": "src/Modules/Notifications/Infrastructure/SmtpMimeMessageTransport.cs" }, { "path": "src/AppHost/Program.cs" }] },
+    { "id": "postgres", "type": "database", "label": "PostgreSQL", "sublabel": "module schemas + shared", "pos": [40, 770], "size": [210, 68], "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/IdentityModuleDbContext.cs" }, { "path": "src/Shared/Infrastructure/Auditing/SharedAuditDbContext.cs" }, { "path": "src/Modules/Files/Infrastructure/Persistence/FilesModuleDbContext.cs" }] },
+    { "id": "hangfire", "type": "messagebus", "label": "Hangfire", "sublabel": "PostgreSQL job storage", "pos": [450, 960], "size": [210, 68], "sources": [{ "path": "src/Api/Program.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }] },
+    { "id": "redis", "type": "database", "label": "Redis", "sublabel": "cache / idempotency", "pos": [600, 770], "size": [210, 68], "sources": [{ "path": "src/Shared/Infrastructure/Extensions/CacheServiceExtensions.cs" }, { "path": "src/Api/Middleware/IdempotencyKeyMiddleware.cs" }] },
+    { "id": "process-outbox", "type": "messagebus", "label": "Process Outbox", "sublabel": "10 s / five-minute lease", "pos": [40, 1150], "size": [210, 68], "sources": [{ "path": "src/Shared/Infrastructure/Outbox/ProcessOutboxMessagesJob.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }] },
+    { "id": "cleanup-outbox", "type": "backend", "label": "Cleanup Outbox", "sublabel": "weekly / processed > 7 days", "pos": [450, 1150], "size": [230, 68], "sources": [{ "path": "src/Shared/Infrastructure/Outbox/CleanupOutboxMessagesJob.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }] },
+    { "id": "cleanup-inbox", "type": "backend", "label": "Cleanup Inbox", "sublabel": "weekly / markers > 30 days", "pos": [900, 1150], "size": [230, 68], "sources": [{ "path": "src/Shared/Infrastructure/Inbox/CleanupInboxMessagesJob.cs" }, { "path": "src/Shared/Infrastructure/Extensions/OutboxServiceExtensions.cs" }] },
+    { "id": "storage", "type": "cloud", "label": "IFileStorage", "sublabel": "Local or S3-compatible", "tag": "SeaweedFS in dev", "pos": [900, 770], "size": [210, 86], "sources": [{ "path": "src/Shared/Infrastructure/Extensions/FileStorageServiceExtensions.cs" }, { "path": "src/AppHost/Program.cs" }] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Module boundary: no module-to-module assembly references", "wraps": ["identity", "notifications", "admin", "example", "certificates", "files"], "pad": 22 },
+    { "kind": "region", "label": "Shared layers: module dependencies terminate here", "wraps": ["domain", "contracts", "application", "infra"], "pad": 22 }
+  ],
+  "connections": [
+    { "id": "orchestrate", "from": "aspire", "to": "api", "label": "launch + references" },
+    { "id": "observe", "from": "api", "to": "telemetry", "label": "logs / metrics / traces" },
+    { "id": "compose", "from": "api", "to": "notifications", "label": "register modules" },
+    { "id": "identity-shared", "from": "identity", "to": "domain", "label": "Shared only" },
+    { "id": "notifications-shared", "from": "notifications", "to": "contracts", "label": "consumes events" },
+    { "id": "admin-shared", "from": "admin", "to": "application", "label": "read ports" },
+    { "id": "example-shared", "from": "example", "to": "infra", "label": "Outbox context" },
+    { "id": "certificates-shared", "from": "certificates", "to": "application", "label": "PDF read ports" },
+    { "id": "files-shared", "from": "files", "to": "infra", "label": "Outbox / storage" },
+    { "id": "identity-store", "from": "identity", "to": "postgres", "label": "identity schema" },
+    { "id": "email", "from": "notifications", "to": "smtp", "label": "SMTP" },
+    { "id": "cache", "from": "infra", "to": "redis", "label": "Redis cache" },
+    { "id": "bytes", "from": "infra", "to": "storage", "label": "if configured" },
+    { "id": "job-store", "from": "hangfire", "to": "postgres", "label": "job persistence" },
+    { "id": "run-outbox", "from": "hangfire", "to": "process-outbox", "label": "dispatch" },
+    { "id": "run-outbox-cleanup", "from": "hangfire", "to": "cleanup-outbox", "label": "weekly" },
+    { "id": "run-inbox-cleanup", "from": "hangfire", "to": "cleanup-inbox", "label": "weekly" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "One deployable host", "items": ["API startup composes all modules and Hangfire; AppHost provisions local PostgreSQL, Redis, Mailpit and optional storage integration.", "OpenTelemetry exports only when OTEL_EXPORTER_OTLP_ENDPOINT is configured; Serilog logs to console."] },
+    { "dot": "rose", "title": "Ownership, not shared state", "items": ["Modules may use Shared layers, never another module assembly. Administration uses Application ports only.", "Shared Domain is pure; Identity, Example, Certificates and Files own separate schemas. Shared infrastructure owns audit/Inbox tables and Data Protection keys; Administration and Notifications have no module DbContext.", "ModuleBoundaryTests checks every ordered pair of modules and fails if a module directory is missing from its list.", "Notifications owns SMTP I/O; Contracts only supplies immutable data. No cross-schema EF joins."] },
+    { "dot": "emerald", "title": "Hangfire and reliable delivery", "items": ["ProcessOutboxMessagesJob runs every 10 seconds. One UPDATE with FOR UPDATE SKIP LOCKED and RETURNING writes a five-minute locked_until_utc lease; the pass clears it, or it expires if the processor dies.", "CleanupOutboxMessagesJob runs weekly and removes processed rows older than seven days across IOutboxContext registrations. CleanupInboxMessagesJob runs weekly and removes shared Inbox markers older than 30 days.", "Files uses Hangfire for GenerateFileJob, not for the business-event transaction. Every attempt writes its own immutable files/{fileId}/{attempt}.pdf key; an unpublished upload is deleted best effort if completion loses or fails.", "An execution finding a live file claim schedules one recovery run at lease expiry plus a five-second margin. There is no periodic file recovery sweep. Ready objects are reused when still present."] },
+    { "dot": "amber", "title": "Optional capabilities", "items": ["Example (--ExampleModule), Files (--include-pdf) and Certificates (SampleEnabled) are optional. Certificates provides PDF templates/model ports, requests generation via its Outbox and queues document email on completion; modules never reference one another.", "Certificates applies the named UserIsolation query filter. Its background completion handler uses IgnoreQueryFilters([\"UserIsolation\"]) and atomically commits Ready plus the document-email event; PostgreSQL xmin rejects a losing concurrent save, committing neither.", "Storage:Provider absent means no IFileStorage registration. Files requires configured Storage:Provider and Pdf:Gotenberg:BaseUrl at startup. SeaweedFS is development S3-compatible storage, not an automatically selected provider."] }
+  ]
+}

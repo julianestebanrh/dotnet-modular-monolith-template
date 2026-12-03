@@ -1,7 +1,7 @@
 using ErrorOr;
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
-using ModularMonolith.Shared.Application.Decorators;
+using ModularMonolith.Shared.Application.Pipeline;
 using NSubstitute;
 
 namespace ModularMonolith.UnitTests.Shared;
@@ -33,5 +33,32 @@ public sealed class LoggingCommandHandlerDecoratorTests
         result.Value.Should().Be("result");
 
         await inner.Received(1).Handle(command, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Handle_WhenCommandFails_LogsErrorCodesButNeverDescriptions()
+    {
+        var inner = Substitute.For<ICommandHandler<LoggingTestCommand, string>>();
+        var logger = new CapturingLogger<LoggingCommandHandlerDecorator<LoggingTestCommand, string>>();
+        ErrorOr<string> failure = Error.Validation("Users.Invalid", "alice@example.com is not allowed");
+        inner.Handle(Arg.Any<LoggingTestCommand>(), Arg.Any<CancellationToken>()).Returns(failure);
+        var decorator = new LoggingCommandHandlerDecorator<LoggingTestCommand, string>(inner, logger);
+
+        await decorator.Handle(new LoggingTestCommand("value"), CancellationToken.None);
+
+        logger.Messages.Should().ContainSingle().Which.Should()
+            .Contain("Users.Invalid").And.NotContain("alice@example.com");
+    }
+
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter) => Messages.Add(formatter(state, exception));
     }
 }

@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <UserSecretsId>modular-monolith-api-secrets</UserSecretsId>
+    <!--#if (SampleEnabled)-->
+    <DefineConstants>$(DefineConstants);SampleEnabled</DefineConstants>
+    <!--#endif-->
   </PropertyGroup>
 
   <ItemGroup>
@@ -11,9 +14,21 @@
     <ProjectReference Include="..\Modules\Administration\ModularMonolith.Administration.csproj" />
     <ProjectReference Include="..\Modules\Identity\ModularMonolith.Identity.csproj" />
     <ProjectReference Include="..\Modules\Notifications\ModularMonolith.Notifications.csproj" />
+    <!--#if (SampleEnabled)-->
+    <ProjectReference Include="..\Modules\Certificates\ModularMonolith.Certificates.csproj" />
+    <!--#endif-->
+    <!--#if (IncludePdf)-->
+    <ProjectReference Include="..\Modules\Files\ModularMonolith.Files.csproj" />
+    <!--#endif-->
     <!--#if (ExampleModule)-->
     <ProjectReference Include="..\Modules\Example\ModularMonolith.Example.csproj" />
     <!--#endif-->
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ModularMonolith.UnitTests" />
+    <InternalsVisibleTo Include="ModularMonolith.ArchitectureTests" />
+    <InternalsVisibleTo Include="ModularMonolith.IntegrationTests" />
   </ItemGroup>
 
   <!-- Auto-installs Husky git hooks on dotnet restore. Skipped in CI (CI=true). -->
@@ -25,6 +40,12 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <!-- CVE GHSA-v5pm-xwqc-g5wc: Microsoft.AspNetCore.OpenApi 10.0.8+ pins the vulnerable
+         Microsoft.OpenApi 2.0.0. Direct reference wires up the CPM pin (2.7.5, patched) in
+         Directory.Packages.props so it wins across the restore graph. Stay on the 2.x line —
+         Microsoft.OpenApi 3.x breaks AspNetCore.OpenApi's source generator (see CPM comment).
+         Remove once AspNetCore.OpenApi upgrades its own Microsoft.OpenApi dependency. -->
+    <PackageReference Include="Microsoft.OpenApi" />
     <PackageReference Include="Scalar.AspNetCore" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="Serilog.Enrichers.Environment" />
@@ -33,12 +54,16 @@
     <PackageReference Include="AspNetCore.HealthChecks.Redis" />
     <PackageReference Include="AspNetCore.HealthChecks.Hangfire" />
     <PackageReference Include="AspNetCore.HealthChecks.UI.Client" />
+    <PackageReference Include="NetEscapades.AspNetCore.SecurityHeaders" />
     <PackageReference Include="Hangfire.AspNetCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Microsoft.FeatureManagement.AspNetCore" />
+    <PackageReference Include="Asp.Versioning.Http" />
+    <PackageReference Include="Asp.Versioning.Mvc.ApiExplorer" />
+    <PackageReference Include="Asp.Versioning.OpenApi" />
   </ItemGroup>
 
 </Project>

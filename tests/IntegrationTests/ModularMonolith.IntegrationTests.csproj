@@ -6,12 +6,12 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
+    <!--#if (SampleEnabled)-->
+    <DefineConstants>$(DefineConstants);SampleEnabled</DefineConstants>
+    <!--#endif-->
     <!-- xUnit test methods use underscores by convention (Method_When_Should). Suppress CA1707. -->
     <NoWarn>$(NoWarn);CA1707</NoWarn>
-    <!--#if (ExampleModule)-->
-    <!-- Enable the Example module so all endpoints are registered during integration tests. -->
-    <DefineConstants>$(DefineConstants);ExampleModule</DefineConstants>
-    <!--#endif-->
+    <!-- ExampleModule constant defined in Directory.Build.props — no override needed here -->
   </PropertyGroup>
 
   <ItemGroup>
@@ -38,6 +38,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Api\ModularMonolith.Api.csproj" />
+    <!--#if (SampleEnabled)-->
+    <ProjectReference Include="..\..\src\Modules\Certificates\ModularMonolith.Certificates.csproj" />
+    <!--#endif-->
+    <!--#if (IncludePdf)-->
+    <ProjectReference Include="..\..\src\Modules\Files\ModularMonolith.Files.csproj" />
+    <!--#endif-->
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,6 @@
 using FluentValidation;
+using Mapster;
+using MapsterMapper;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
@@ -29,7 +31,9 @@ public static class ExampleModule
         // DbContext — wires the interceptor so domain events are converted to Outbox messages
         services.AddDbContext<ExampleModuleDbContext>((sp, options) =>
         {
-            options.UseNpgsql(configuration.GetConnectionString("Database"))
+            options.UseNpgsql(
+                       configuration.GetConnectionString("appdb"),
+                       npgsql => npgsql.EnableRetryOnFailure())
                    .UseSnakeCaseNamingConvention();
             options.AddInterceptors(sp.GetRequiredService<ConvertDomainEventsToOutboxMessagesInterceptor>());
         });
@@ -43,11 +47,17 @@ public static class ExampleModule
         // Admin port — exposes all items without user isolation filter (admin cross-user reads)
         services.AddScoped<IItemAdminService, ItemAdminService>();
 
+        // Mapster — scan this assembly for IRegister implementations
+        TypeAdapterConfig.GlobalSettings.Scan(typeof(ExampleModule).Assembly);
+        services.AddSingleton(TypeAdapterConfig.GlobalSettings);
+        services.AddScoped<IMapper, ServiceMapper>();
+
         // Feature management
         services.AddFeatureManagement();
 
         // Validators
         services.AddScoped<IValidator<CreateItemCommand>, CreateItemCommandValidator>();
+        services.AddScoped<IValidator<DeleteItemCommand>, DeleteItemCommandValidator>();
 
         // Command handlers (with full decorator pipeline: Audit → Logging → Validation → Handler)
         services.AddCommandHandler<CreateItemCommand, CreateItemResponse, CreateItemCommandHandler>();

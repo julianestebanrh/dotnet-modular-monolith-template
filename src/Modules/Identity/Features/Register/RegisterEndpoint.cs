@@ -11,7 +11,7 @@ public sealed class RegisterEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/v1/auth/register", async (
+        app.MapPost("auth/register", async (
             RegisterCommand command,
             ICommandHandler<RegisterCommand, RegisterResponse> handler,
             CancellationToken ct) =>

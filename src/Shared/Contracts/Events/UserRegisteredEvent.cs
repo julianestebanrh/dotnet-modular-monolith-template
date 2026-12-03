@@ -1,3 +1,5 @@
+using ModularMonolith.Shared.Domain;
+
 namespace ModularMonolith.Shared.Contracts.Events;
 
 /// <summary>
@@ -5,9 +7,10 @@ namespace ModularMonolith.Shared.Contracts.Events;
 /// Consumed by Notifications module to send a welcome email.
 /// Payload carries raw token + base URL so Notifications composes the final link.
 /// </summary>
+[EventTypeName("identity.user-registered")]
 public sealed record UserRegisteredEvent(
     Guid UserId,
     string Email,
     string UserName,
-    string Token,
+    [property: OutboxEncrypted] string Token,
     string BaseUrl);

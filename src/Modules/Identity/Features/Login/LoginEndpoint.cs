@@ -10,7 +10,7 @@ public sealed class LoginEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app)
     {
-        app.MapPost("api/v1/auth/login", async (
+        app.MapPost("auth/login", async (
             LoginCommand command,
             ICommandHandler<LoginCommand, LoginResponse> handler,
             CancellationToken ct) =>

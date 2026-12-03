@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "PostgreSQL schemas: physical tables and keys",
+    "locale": "en",
+    "output": "artifacts/diagrams/database-schemas.html",
+    "quality_profile": "standard",
+    "repository": { "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git", "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4" }
+  },
+  "layout": { "mode": "grid", "entityW": 370, "gapX": 70, "gapY": 65 },
+  "entities": [
+    {
+      "id": "users", "label": "identity.\"AspNetUsers\"", "tag": "Identity accounts", "row": 0, "col": 0,
+      "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/Migrations/IdentityModuleDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "id", "type": "uuid", "key": "pk" },
+        { "name": "user_name", "type": "character varying(256)" },
+        { "name": "normalized_user_name", "type": "character varying(256)", "key": "uk" },
+        { "name": "email", "type": "character varying(256)" },
+        { "name": "normalized_email", "type": "character varying(256)" },
+        { "name": "email_confirmed", "type": "boolean" },
+        { "name": "password_hash", "type": "text" },
+        { "name": "security_stamp", "type": "text" },
+        { "name": "concurrency_stamp", "type": "text" },
+        { "name": "phone_number", "type": "text" },
+        { "name": "phone_number_confirmed", "type": "boolean" },
+        { "name": "two_factor_enabled", "type": "boolean" },
+        { "name": "lockout_end", "type": "timestamp with time zone" },
+        { "name": "lockout_enabled", "type": "boolean" },
+        { "name": "access_failed_count", "type": "integer" },
+        { "name": "created_at", "type": "timestamp with time zone" },
+        { "name": "updated_at", "type": "timestamp with time zone" },
+        { "name": "anonymized_at", "type": "timestamp with time zone" }
+      ]
+    },
+    {
+      "id": "roles", "label": "identity.\"AspNetRoles\"", "tag": "Identity accounts", "row": 0, "col": 1,
+      "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/Migrations/IdentityModuleDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "id", "type": "uuid", "key": "pk" },
+        { "name": "name", "type": "character varying(256)" },
+        { "name": "normalized_name", "type": "character varying(256)", "key": "uk" },
+        { "name": "concurrency_stamp", "type": "text" }
+      ]
+    },
+    {
+      "id": "refresh", "label": "identity.refresh_tokens", "tag": "Identity accounts", "row": 1, "col": 0,
+      "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/Migrations/IdentityModuleDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "id", "type": "uuid", "key": "pk" },
+        { "name": "user_id", "type": "uuid", "key": "fk", "references": "users.id" },
+        { "name": "token", "type": "character varying(512)", "key": "uk" },
+        { "name": "expires_at", "type": "timestamp with time zone" },
+        { "name": "revoked_at", "type": "timestamp with time zone" }
+      ]
+    },
+    {
+      "id": "user-roles", "label": "identity.\"AspNetUserRoles\"", "tag": "Identity accounts", "row": 1, "col": 1,
+      "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/Migrations/IdentityModuleDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "user_id", "type": "uuid", "key": ["pk", "fk"], "references": "users.id" },
+        { "name": "role_id", "type": "uuid", "key": ["pk", "fk"], "references": "roles.id" }
+      ]
+    },
+    {
+      "id": "identity-outbox", "label": "identity.outbox_messages", "tag": "Identity delivery", "row": 2, "col": 0,
+      "sources": [{ "path": "src/Modules/Identity/Infrastructure/Persistence/Migrations/IdentityModuleDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "id", "type": "uuid", "key": "pk" },
+        { "name": "type", "type": "character varying(500)" },
+        { "name": "content", "type": "jsonb" },
+        { "name": "occurred_on_utc", "type": "timestamp with time zone" },
+        { "name": "processed_on_utc", "type": "timestamp with time zone" },
+        { "name": "locked_until_utc", "type": "timestamp with time zone" },
+        { "name": "error", "type": "text" },
+        { "name": "retry_count", "type": "integer" }
+      ]
+    },
+    {
+      "id": "audit", "label": "shared.audit_logs", "tag": "Shared services", "row": 0, "col": 2,
+      "sources": [{ "path": "src/Shared/Infrastructure/Auditing/Migrations/SharedAuditDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "id", "type": "uuid", "key": "pk" },
+        { "name": "action", "type": "character varying(200)" },
+        { "name": "data", "type": "jsonb" },
+        { "name": "entity_id", "type": "character varying(100)" },
+        { "name": "entity_type", "type": "character varying(200)" },
+        { "name": "occurred_at", "type": "timestamp with time zone" },
+        { "name": "outcome", "type": "character varying(20)" },
+        { "name": "user_id", "type": "character varying(100)" }
+      ]
+    },
+    {
+      "id": "inbox", "label": "shared.inbox_messages", "tag": "Shared services", "row": 1, "col": 2,
+      "sources": [{ "path": "src/Shared/Infrastructure/Auditing/Migrations/SharedAuditDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "message_id", "type": "uuid", "key": "pk" },
+        { "name": "handler_type", "type": "character varying(500)", "key": "pk" },
+        { "name": "processed_at_utc", "type": "timestamp with time zone" }
+      ]
+    },
+    {
+      "id": "keys", "label": "shared.data_protection_keys", "tag": "Shared services", "row": 2, "col": 2,
+      "sources": [{ "path": "src/Shared/Infrastructure/Auditing/Migrations/SharedAuditDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "id", "type": "integer", "key": "pk" },
+        { "name": "friendly_name", "type": "text" },
+        { "name": "xml", "type": "text" }
+      ]
+    },
+    {
+      "id": "items", "label": "example.items (optional)", "tag": "Example / optional", "row": 0, "col": 3,
+      "sources": [{ "path": "src/Modules/Example/Infrastructure/Persistence/Migrations/ExampleModuleDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "id", "type": "uuid", "key": "pk" },
+        { "name": "name", "type": "character varying(200)" },
+        { "name": "status", "type": "character varying(20)" },
+        { "name": "user_id", "type": "uuid" },
+        { "name": "created_at", "type": "timestamp with time zone" },
+        { "name": "updated_at", "type": "timestamp with time zone" },
+        { "name": "deleted_at", "type": "timestamp with time zone" }
+      ]
+    },
+    {
+      "id": "example-outbox", "label": "example.outbox_messages", "tag": "Example / optional", "row": 1, "col": 3,
+      "sources": [{ "path": "src/Modules/Example/Infrastructure/Persistence/Migrations/ExampleModuleDbContextModelSnapshot.cs" }],
+      "attributes": [
+        { "name": "id", "type": "uuid", "key": "pk" },
+        { "name": "type", "type": "character varying(500)" },
+        { "name": "content", "type": "jsonb" },
+        { "name": "occurred_on_utc", "type": "timestamp with time zone" },
+        { "name": "processed_on_utc", "type": "timestamp with time zone" },
+        { "name": "locked_until_utc", "type": "timestamp with time zone" },
+        { "name": "error", "type": "text" },
+        { "name": "retry_count", "type": "integer" }
+      ]
+    }
+  ],
+  "relationships": [
+    { "id": "refresh-user", "from": "refresh", "to": "users", "fromCardinality": "many", "toCardinality": "one", "fromOptional": true, "identifying": false },
+    { "id": "membership-user", "from": "user-roles", "to": "users", "fromCardinality": "many", "toCardinality": "one", "fromOptional": true },
+    { "id": "membership-role", "from": "user-roles", "to": "roles", "fromCardinality": "many", "toCardinality": "one", "fromOptional": true }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Physical schema, not conceptual joins", "items": ["Identity migrations create quoted AspNetUsers, AspNetRoles and AspNetUserRoles, not snake-case table names. All physical columns of each selected table are shown with SQL types from its pinned model snapshot.", "AspNetUserRoles has composite PK (user_id, role_id). Inbox has composite PK (message_id, handler_type); handler_type stores the stable handler key.", "Only declared foreign keys are drawn. items.user_id, audit.user_id and Inbox message_id have no cross-schema FK. No cross-module joins are implied."] },
+    { "dot": "amber", "title": "Deliberate scope", "items": ["Identity claim/login/token tables are omitted: AspNetRoleClaims, AspNetUserClaims, AspNetUserLogins and AspNetUserTokens. Their creation is present in the Initial migration.", "Example is optional (--ExampleModule). Notifications and Administration have no module DbContext.", "Migration-history and Hangfire-owned tables are outside this EF application-table map. PK/FK/unique-index roles are shown; nullability, nonunique indexes and defaults remain in the cited source.", "refresh_tokens.token is a stored hash, not a raw credential. No rows or sample credentials are included.", "PostgreSQL xmin is a system column, not an application-defined physical column. refresh_tokens maps it as an xid concurrency token; it is intentionally noted here rather than listed as a physical attribute row."] }
+  ]
+}

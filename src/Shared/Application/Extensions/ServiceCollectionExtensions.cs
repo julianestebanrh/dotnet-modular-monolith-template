@@ -3,14 +3,16 @@ using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using ModularMonolith.Shared.Application.Abstractions;
-using ModularMonolith.Shared.Application.Decorators;
+using ModularMonolith.Shared.Application.Pipeline;
+using ModularMonolith.Shared.Application.Ports;
 
 namespace ModularMonolith.Shared.Application.Extensions;
 
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers a command handler with the full decorator stack.
+    /// Registers a command handler with the full decorator stack. Requires <see cref="IAuditLogService"/>:
+    /// a host without it fails on resolution instead of silently skipping the audit.
     /// Runtime order (outermost first): Audit → Logging → Validation → Handler
     /// </summary>
     public static IServiceCollection AddCommandHandler<TCommand, TResult, THandler>(
@@ -38,7 +40,9 @@ public static class ServiceCollectionExtensions
             // Outermost: Audit
             handler = new AuditCommandHandlerDecorator<TCommand, TResult>(
                 handler,
-                sp.GetService<IAuditLogService>());
+                sp.GetRequiredService<IAuditLogService>(),
+                sp.GetService<ICurrentUser>(),
+                sp.GetRequiredService<ILogger<AuditCommandHandlerDecorator<TCommand, TResult>>>());
 
             return handler;
         });
@@ -64,6 +68,37 @@ public static class ServiceCollectionExtensions
             handler = new QueryLoggingDecorator<TQuery, TResult>(
                 handler,
                 sp.GetRequiredService<ILogger<QueryLoggingDecorator<TQuery, TResult>>>());
+
+            return handler;
+        });
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers a query handler with caching + logging decorators.
+    /// Pipeline order (outermost first): Cache → Logging → Handler
+    /// TQuery must implement ICacheableQuery&lt;TResult&gt; and provide CacheKey + CacheDuration.
+    /// </summary>
+    public static IServiceCollection AddCachedQueryHandler<TQuery, TResult, THandler>(
+        this IServiceCollection services)
+        where TQuery : ICacheableQuery<TResult>
+        where THandler : class, IQueryHandler<TQuery, TResult>
+    {
+        services.AddScoped<THandler>();
+
+        services.AddScoped<IQueryHandler<TQuery, TResult>>(sp =>
+        {
+            IQueryHandler<TQuery, TResult> handler = sp.GetRequiredService<THandler>();
+
+            handler = new QueryLoggingDecorator<TQuery, TResult>(
+                handler,
+                sp.GetRequiredService<ILogger<QueryLoggingDecorator<TQuery, TResult>>>());
+
+            handler = new CachingQueryHandlerDecorator<TQuery, TResult>(
+                handler,
+                sp.GetRequiredKeyedService<ICacheService>(CacheServiceKeys.BestEffort),
+                sp.GetRequiredService<ILogger<CachingQueryHandlerDecorator<TQuery, TResult>>>());
 
             return handler;
         });

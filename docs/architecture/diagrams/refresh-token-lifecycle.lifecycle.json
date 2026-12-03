@@ -1,0 +1,100 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Refresh token lifecycle: rotation, expiry and reuse",
+    "locale": "en",
+    "output": "artifacts/diagrams/refresh-token-lifecycle.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/julianestebanrh/dotnet-modular-monolith-template.git",
+      "revision": "578af86dfbc83bd9b4751115daa6b16dca8e4bc4"
+    }
+  },
+  "mainPath": ["active", "revoked"],
+  "states": [
+    {
+      "id": "active", "type": "start", "label": "Active",
+      "sublabel": "Not revoked; now < ExpiresAt", "step": "01",
+      "sources": [
+        {"path": "src/Modules/Identity/Domain/RefreshToken.cs"},
+        {"path": "src/Modules/Identity/Features/RefreshToken/RefreshTokenCommandHandler.cs"},
+        {"path": "src/Modules/Identity/Infrastructure/Persistence/Configurations/RefreshTokenConfiguration.cs"}
+      ]
+    },
+    {
+      "id": "revoked", "type": "neutral", "label": "Rotated / Revoked",
+      "sublabel": "RevokedAt has a value", "step": "02",
+      "sources": [
+        {"path": "src/Modules/Identity/Features/RefreshToken/RefreshTokenCommandHandler.cs"},
+        {"path": "src/Modules/Identity/Features/ResetPassword/ResetPasswordCommandHandler.cs"},
+        {"path": "src/Modules/Identity/Features/Logout/LogoutCommandHandler.cs"}
+      ]
+    },
+    {
+      "id": "expired", "type": "waiting", "label": "Expired",
+      "sublabel": "Unrevoked; now >= ExpiresAt",
+      "sources": [
+        {"path": "src/Modules/Identity/Domain/RefreshToken.cs"},
+        {"path": "src/Modules/Identity/Features/RefreshToken/RefreshTokenCommandHandler.cs"}
+      ]
+    },
+    {
+      "id": "family-revoked", "type": "failure", "label": "Family-revoked",
+      "sublabel": "User-wide revocation outcome",
+      "sources": [
+        {"path": "src/Modules/Identity/Features/RefreshToken/RefreshTokenCommandHandler.cs"},
+        {"path": "src/Modules/Identity/Features/ResetPassword/ResetPasswordCommandHandler.cs"},
+        {"path": "src/Modules/Identity/Domain/RefreshToken.cs"}
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "rotate-or-revoke", "from": "active", "to": "revoked", "label": "Rotate / revoke",
+      "note": "Refresh, owner logout, or successful password reset."
+    },
+    {
+      "id": "natural-expiry", "from": "active", "to": "expired", "label": "Lifetime elapses",
+      "note": "Time predicate only; no database write."
+    },
+    {
+      "id": "replay-revoked", "from": "revoked", "to": "family-revoked", "label": "Revoked replay",
+      "variant": "security"
+    },
+    {
+      "id": "peer-replay", "from": "active", "to": "family-revoked", "label": "Peer replay / reset",
+      "variant": "security", "note": "Another revoked token is replayed, or password reset succeeds."
+    },
+    {
+      "id": "expired-peer-replay", "from": "expired", "to": "family-revoked", "label": "Peer replay / reset",
+      "variant": "security", "note": "Bulk revocation includes expired rows with RevokedAt == null."
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan", "title": "One row never becomes active again",
+      "items": [
+        "States are derived views of RevokedAt and ExpiresAt, not a persisted enum. Login and successful rotation create a new Active row; no arrow reactivates the old row.",
+        "Create uses 64 random bytes. Only the Base64 SHA-256 hash is stored or queried; the raw token is returned once. Lifetime comes from JwtSettings:RefreshTokenDays.",
+        "Rotation revokes the old row and inserts the successor in one SaveChangesAsync. PostgreSQL xmin rejects a competing writer; the loser returns Identity.InvalidRefreshToken and commits no successor."
+      ]
+    },
+    {
+      "dot": "amber", "title": "Expiry is not reuse",
+      "items": [
+        "Presenting an expired, unrevoked token returns Identity.InvalidRefreshToken without saving or revoking other sessions. Expiry begins at utcNow >= ExpiresAt.",
+        "The handler checks IsRevoked before IsExpired. A revoked token remains a reuse signal even after its expiry; it does not follow the harmless natural-expiry branch.",
+        "Owner-checked logout revokes only an Active token of the authenticated caller. Missing, inactive or foreign tokens are silently ignored; the caller's access-token denylist is independent."
+      ]
+    },
+    {
+      "dot": "rose", "title": "Family means every session of one user",
+      "items": [
+        "Revoked replay (Rotated / Revoked → Family-revoked) rejects the request and attempts to revoke every unrevoked row for that user. There is no family identifier or stored Family-revoked status: this is a bulk operation over UserId and RevokedAt == null, including expired but unrevoked rows.",
+        "Revoked-token reuse attempts that bulk save, catches DbUpdateConcurrencyException and still rejects the request; concurrent interference is not proof that every row was revoked.",
+        "Successful password reset also revokes all unrevoked refresh rows. Already issued access JWTs remain valid until expiry unless separately denylisted by logout. Reset revocation follows ResetPasswordAsync; no shared transaction is asserted."
+      ]
+    }
+  ]
+}

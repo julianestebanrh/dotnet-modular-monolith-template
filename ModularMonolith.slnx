@@ -25,6 +25,16 @@
     <Project Path="src/Modules/Example/ModularMonolith.Example.csproj" />
   </Folder>
   <!--#endif-->
+  <!--#if (SampleEnabled)-->
+  <Folder Name="/src/Modules/Certificates/">
+    <Project Path="src/Modules/Certificates/ModularMonolith.Certificates.csproj" />
+  </Folder>
+  <!--#endif-->
+  <!--#if (IncludePdf)-->
+  <Folder Name="/src/Modules/Files/">
+    <Project Path="src/Modules/Files/ModularMonolith.Files.csproj" />
+  </Folder>
+  <!--#endif-->
   <Folder Name="/src/Modules/Identity/">
     <Project Path="src/Modules/Identity/ModularMonolith.Identity.csproj" />
   </Folder>
