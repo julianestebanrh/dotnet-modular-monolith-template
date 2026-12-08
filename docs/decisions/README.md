@@ -23,6 +23,7 @@ Do not add an ADR for routine implementation details already covered by a guide 
 - [Retry Outbox messages with exponential backoff, dead-letter explicitly and replay only by an operator](0007-outbox-backoff-dead-letter-and-replay.md)
 - [Rotate the JWT signing secret through validation-only previous secrets and a key id](0008-jwt-key-rotation-with-previous-secrets.md)
 - [Require an authenticated user by default and list the anonymous surface explicitly](0009-deny-by-default-authorization.md)
+- [Do not ship a dependency update bot configuration](0010-no-dependency-update-bot.md)
 
 ## Required fields
 
