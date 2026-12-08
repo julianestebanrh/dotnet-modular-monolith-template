@@ -9,6 +9,9 @@ no-bump-message: "^(chore|docs)(\\(.+\\))?: (skip ci|no bump)"
 branches:
   main:
     label: ""
+    # Default mode appends the commit count as a pre-release number (1.0.0-241); the stable tag and image tag
+    # must be a plain MAJOR.MINOR.PATCH.
+    mode: ContinuousDeployment
     increment: Patch
     prevent-increment:
       of-merged-branch: true
