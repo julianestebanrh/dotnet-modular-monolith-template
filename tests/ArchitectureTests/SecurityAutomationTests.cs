@@ -44,32 +44,6 @@ public sealed class SecurityAutomationTests
     }
 
     [Fact]
-    public void Dependabot_HasExistingDirectoriesAndRequiredWeeklyConfiguration()
-    {
-        // No YAML dependency: intentionally validate the small, fixed block-style configuration.
-        var text = Read(".github/dependabot.yml");
-        text.Should().StartWith("version: 2\nupdates:\n");
-        var blocks = Regex.Split(text, "(?m)^  - package-ecosystem: ").Skip(1).ToArray();
-        blocks.Should().HaveCount(5);
-        blocks.Select(b => b.Split('\n')[0].Trim('"')).Should().BeEquivalentTo("nuget", "github-actions", "npm", "docker", "docker-compose");
-        foreach (var block in blocks)
-        {
-            var directory = Regex.Match(block, "(?m)^    directory: \"(/[^\"]*)\"$");
-            directory.Success.Should().BeTrue();
-            Directory.Exists(Path.Combine(Root(), directory.Groups[1].Value.TrimStart('/'))).Should().BeTrue();
-            block.Should().Contain("    schedule:\n      interval: weekly\n").And.Contain("    open-pull-requests-limit: 5\n");
-        }
-        blocks.Single(b => b.StartsWith("\"npm\"", StringComparison.Ordinal)).Should().Contain("directory: \"/tools/email-templates\"");
-        foreach (var ecosystem in new[] { "nuget", "github-actions", "docker", "docker-compose" })
-            blocks.Single(b => b.StartsWith($"\"{ecosystem}\"", StringComparison.Ordinal)).Should().Contain("directory: \"/\"");
-        var nuget = blocks.Single(b => b.StartsWith("\"nuget\"", StringComparison.Ordinal));
-        nuget.Should().Contain("groups:").And.Contain("update-types: [minor, patch]")
-            .And.Contain("dependency-name: xunit").And.Contain("dependency-name: MessagePack").And.Contain("dependency-name: Microsoft.OpenApi");
-        File.Exists(Path.Combine(Root(), "tools/email-templates/package-lock.json")).Should().BeTrue();
-        File.Exists(Path.Combine(Root(), "tools/email-templates/package.json")).Should().BeTrue();
-    }
-
-    [Fact]
     public void Workflows_UseGateAndScheduleHasOnlyReadPermission()
     {
         foreach (var path in new[] { ".github/workflows/ci-pr.yml", ".github/workflows/ci-main.yml", ".github/workflows/security-scheduled.yml" })

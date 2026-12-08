@@ -18,7 +18,7 @@ For an exceptional per-project version, use `VersionOverride="x.y.z"` on `Packag
 
 ## Security checks and update proposals
 
-The [security automation guide](../operations/security-automation.md) documents the actual SDK-inherited audit defaults, warnings-as-errors policy, weekly Dependabot proposals, CI vulnerability gate and failure-response procedure. Keep compatibility holds justified beside their CPM entries. Never suppress an advisory without a recorded applicability reason, owner and expiry/review date. Complete the private-report policy in [SECURITY.md](../../SECURITY.md) before publishing.
+The [security automation guide](../operations/security-automation.md) documents the actual SDK-inherited audit defaults, warnings-as-errors policy, the manual update workflow, CI vulnerability gate and failure-response procedure. Keep compatibility holds justified beside their CPM entries. Never suppress an advisory without a recorded applicability reason, owner and expiry/review date. Complete the private-report policy in [SECURITY.md](../../SECURITY.md) before publishing.
 
 ## Non-NuGet tooling
 
