@@ -139,7 +139,7 @@ The GitHub Actions references also build the container image. `ci-pr.yml` builds
 
 Choose and adapt one reference before relying on automated validation, releases, or deployments. A cloned repository does not gain team CI/CD merely because these files are present.
 
-GitVersion maps `feat` to minor, `fix`/`refactor`/`perf` to patch, and `feat!` or `BREAKING CHANGE` to major. `chore: skip ci` and `docs: no bump` avoid a release.
+GitVersion maps `feat` to minor, `fix`/`refactor`/`perf` to patch, and `feat!` or `BREAKING CHANGE` to major. `chore: skip ci` and `docs: no bump` avoid a release. The `main` branch uses `mode: ContinuousDeployment` so stable versions are plain `MAJOR.MINOR.PATCH` (`1.0.0`); in GitVersion's default mode it would append the commit count (`1.0.0-241`) and the release and image tags would look like pre-releases. `develop` and `staging` keep their `alpha` and `rc` labels.
 
 The included GitHub Actions branch workflows already use `actions/checkout@v4` with `fetch-depth: 0` for GitVersion. Preserve complete history when adapting any branch-push workflow because a shallow checkout can silently produce `0.1.0`. The included pull-request workflow validates tests and coverage but intentionally has no release step. Keep pull-request validation separate from branch release workflows.
 
