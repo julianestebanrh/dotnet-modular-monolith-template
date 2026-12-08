@@ -25,7 +25,7 @@ Alternatives considered:
 
 - No automatic pull requests: package, image and action updates happen only when someone chooses to make them. The weekly scan still reports advisories published after a merge.
 - Stale dependencies are the maintainers' responsibility. A scheduled reminder or a documented review cadence is a possible follow-up.
-- Open Dependabot pull requests must be closed, and Dependabot's own open-PR and version records disappear with the file.
+- Pull requests that Dependabot already opened against `main` must be closed by hand. Until this change reaches `main`, the old file is still the one Dependabot reads.
 - Generated projects no longer receive a Dependabot reference configuration.
 
 ## Evidence
