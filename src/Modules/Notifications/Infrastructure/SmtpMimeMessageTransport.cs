@@ -58,10 +58,14 @@ internal sealed partial class SmtpMimeMessageTransport(
             await client.SendAsync(message, deadline.Token);
             await client.DisconnectAsync(quit: true, deadline.Token);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (Exception ex) when ((ex is OperationCanceledException && !ct.IsCancellationRequested) || ex is TimeoutException)
         {
-            // A timeout is an ordinary delivery failure: the Outbox records it and retries with backoff.
-            throw new TimeoutException($"SMTP delivery exceeded SmtpSettings:SendTimeoutSeconds ({_settings.SendTimeoutSeconds} s).");
+            // The overall deadline cancels the token; MailKit's per-operation timeout has the same duration and
+            // reports a TimeoutException of its own when it fires first. Either way the delivery exceeded the
+            // configured bound, so both surface as one exception. It is an ordinary delivery failure: the
+            // Outbox records it and retries with backoff.
+            throw new TimeoutException(
+                $"SMTP delivery exceeded SmtpSettings:SendTimeoutSeconds ({_settings.SendTimeoutSeconds} s).", ex);
         }
 
         if (logger.IsEnabled(LogLevel.Information))
