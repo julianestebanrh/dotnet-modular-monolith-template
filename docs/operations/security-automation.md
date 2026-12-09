@@ -5,7 +5,7 @@ Adopt the reference checks, assign an owner for failures, and complete [SECURITY
 ## Quick path
 
 1. Enable/adapt the chosen CI provider and make its vulnerability gate a required check in host-side branch protection. GitHub and Jenkins are references, not managed infrastructure.
-2. Review `.github/dependabot.yml` on the default branch, enable updates where the host requires it, and assign reviewers. On another host, configure equivalent update automation.
+2. Decide how dependency updates are proposed. The template ships no update bot ([ADR 0010](../decisions/0010-no-dependency-update-bot.md)); if you adopt one, point it at your integration branch, keep the compatibility holds below and assign reviewers.
 3. Run `CI=true bash scripts/check-vulnerable-packages.sh` locally or in your pipeline with the .NET 10 SDK and access to the NuGet vulnerability feed.
 4. Set the reporting contact, response targets and escalation owner in [SECURITY.md](../../SECURITY.md), then enable the host-side protections below.
 
@@ -15,21 +15,13 @@ Adopt the reference checks, assign an owner for failures, and complete [SECURITY
 
 Restore auditing and the explicit list gate are complementary. Restore can reject an affected graph before listing completes; this is an incomplete scan (exit 2), never a clean result. A successful restore alone is not a freshness guarantee for cached advisory data.
 
-## Dependency proposals, not automatic approval
+## Dependency updates are manual
 
-Dependabot proposes weekly updates with an open version-update PR limit of five per ecosystem. NuGet scans `/` and supports the existing Central Package Management layout: versions stay in `Directory.Packages.props`, not project-level `Version` attributes. Minor/patch NuGet and npm updates are grouped; major proposals remain separate unless deliberately held. Security-update grouping/limits are host-controlled separately from version updates. No auto-merge is configured.
+The template does not configure Dependabot or any other update bot, so no pull requests appear on their own. Update packages deliberately: change versions only in `Directory.Packages.props`, never as a project-level `Version` attribute, then run the vulnerability gate and the test suites. An update tool adopted later should target the branch where changes are integrated (for example `develop` in the `develop` -> `staging` -> `main` flow), not the release branch.
 
-| Ecosystem | Directory / coverage |
-|---|---|
-| `nuget` | `/`: solution/project graphs and CPM versions |
-| `github-actions` | `/`: workflow action references |
-| `npm` | `/tools/email-templates`: committed package and lock file; regenerate compiled templates when upgrading MJML |
-| `docker` | `/`: Dockerfile SDK/runtime tags and image references |
-| `docker-compose` | `/`: image tags in the Compose files at the root. Confirmed in the official Dependabot options reference as a separate ecosystem (v2/v3); whether it picks up `docker-compose.full.yml` by name is not verified, so check the first Dependabot run |
+Coordinate image tags and digests with Aspire, tests and workflow pre-pulls manually; the C# and shell references to them are not synchronized by any tool.
 
-There is no Dockerfile or image manifest under `docker/`; `docker/seaweedfs/s3.json` is service configuration, so a second Docker updater there would have nothing to update. Coordinate image tags/digests with Aspire, tests and workflow pre-pulls manually; Dependabot does not synchronize these C# and shell references.
-
-The only ignore rules block **major** version updates for compatibility holds documented beside the corresponding entries in `Directory.Packages.props`:
+These **major** version holds are compatibility decisions documented beside the corresponding entries in `Directory.Packages.props`; respect them in any manual or automated update:
 
 - `xunit` and `xunit.runner.visualstudio`: the Testing section deliberately holds the v2 test infrastructure pending a dedicated v3 migration.
 - `MessagePack`: the Security — CVE pins section requires 2.x for StreamJsonRpc's 2.x API.
@@ -37,9 +29,7 @@ The only ignore rules block **major** version updates for compatibility holds do
 
 Patch/minor fixes on held lines remain eligible. A hold is not permission to leave a known vulnerability unresolved; review migration or mitigation if a patched held-line release is unavailable. Other exact CVE pins are minimum patched resolutions, not update exclusions. EF instrumentation is a compatibility-sensitive beta; review proposed changes against EF 10 and monitor for a stable replacement. Keep Aspire packages and JWT/IdentityModel pairs aligned as their CPM comments require.
 
-Proposals run the ordinary PR workflow (email-template consistency, vulnerability gate and test suites); main runs the same vulnerability gate before release. Develop/staging references remain unchanged: adopters requiring every branch release to be gated should add the same step there or enforce promotion through required PR checks. Jenkins adds one `Dependency Security` stage after restore. Review release notes, compatibility and test results before merging, even when a group is green.
-
-Configuration reference: [Dependabot options](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference). The deterministic architecture check uses minimal structural text validation, not a YAML/schema library; no NuGet parser dependency was added. YAML syntax validation does not establish host-side acceptance; verify the update configuration on your repository host during adoption.
+Update pull requests run the ordinary PR workflow (email-template consistency, vulnerability gate and test suites); main runs the same vulnerability gate before release. Develop/staging references remain unchanged: adopters requiring every branch release to be gated should add the same step there or enforce promotion through required PR checks. Jenkins adds one `Dependency Security` stage after restore. Review release notes, compatibility and test results before merging, even when everything is green.
 
 ## Vulnerability gate and weekly detection
 
@@ -82,9 +72,9 @@ Triage, patch and notification SLAs are adopter-owned: set severity-specific tar
 | Host secret scanning and push protection | Enable GitHub's protections when available for your repository/license, or equivalents on your host. Configure bypass review and incident ownership; these are host settings, not enabled by this template. |
 | CodeQL default setup | Consider host-managed static analysis where repository/language/license support permits it. Select scope, permissions and failure policy. No CodeQL job or account is provisioned here. |
 | Gitleaks pre-commit or CI | A local/CI scanner can run without an external service account. Adopt a verified version/checksum or full action SHA, baseline and exception-review policy; do not upload secrets to an unreviewed service. No scanner binary/action is installed here. |
-| Full commit-SHA action pins | Stronger immutability than mutable major tags, but less readable and requires verified upstream commits plus an update process. Existing reference tags remain unchanged; no unverified SHA was invented. Dependabot's `github-actions` ecosystem can update pinned SHAs too. |
+| Full commit-SHA action pins | Stronger immutability than mutable major tags, but less readable and requires verified upstream commits plus an update process. Existing reference tags remain unchanged; no unverified SHA was invented. An update tool, if you adopt one, can keep pinned SHAs current. |
 | SBOM and deployment/image scanning | Consider a verified CycloneDX tool and registry/runtime scanners; define ownership, retention and release linkage. No new tool is installed here. |
 
 Existing defenses are not secret scanning: Husky validates commit format and runs unit/architecture tests before push; `.dockerignore` excludes conventional secret paths from build contexts; tracked appsettings must contain no real secrets; startup validates JWT configuration. None detects arbitrary leaked credentials. An exposed secret still needs revocation/rotation even after removing it from a file.
 
-Not provided: live scanning of deployed images, registry/OS vulnerability gates, npm advisory gating (`npm ci` does not fail merely because its audit summary reports issues), SBOM generation, provenance/signing, SAST execution, automatic remediation/merge, private-report host setup, incident notifications, SLA enforcement or fleet containment. Dependency update proposals and a clean NuGet scan do not certify production security.
+Not provided: live scanning of deployed images, registry/OS vulnerability gates, npm advisory gating (`npm ci` does not fail merely because its audit summary reports issues), SBOM generation, provenance/signing, SAST execution, automatic remediation/merge, private-report host setup, incident notifications, SLA enforcement or fleet containment. A clean NuGet scan does not certify production security.

@@ -98,6 +98,7 @@ jobs:
         with:
           tag_name: v${{ steps.gitversion.outputs.fullSemVer }}
           name: v${{ steps.gitversion.outputs.fullSemVer }}
+          target_commitish: ${{ github.sha }}
           prerelease: true
           generate_release_notes: true
           body: |

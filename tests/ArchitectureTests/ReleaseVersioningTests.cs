@@ -15,6 +15,20 @@ public sealed class ReleaseVersioningTests
         main.Should().Contain("label: \"\"").And.Contain("mode: ContinuousDeployment");
     }
 
+    [Theory]
+    [InlineData("ci-develop.yml")]
+    [InlineData("ci-staging.yml")]
+    [InlineData("ci-main.yml")]
+    public void BranchWorkflows_PinTheReleaseTagToTheCommitThatWasTested(string workflow)
+    {
+        // Without target_commitish, GitHub creates the tag at the head of the default branch (main). A release
+        // candidate or alpha built from staging or develop then pointed at an unrelated main commit.
+        var text = ReadRootFile(Path.Combine(".github", "workflows", workflow));
+
+        text.Should().Contain("softprops/action-gh-release")
+            .And.Contain("target_commitish: ${{ github.sha }}");
+    }
+
     [Fact]
     public void GitVersion_PrereleaseBranches_KeepTheirLabels()
     {
