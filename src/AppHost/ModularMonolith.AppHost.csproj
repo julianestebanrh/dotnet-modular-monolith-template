@@ -1,4 +1,4 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.6.5">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -8,16 +8,16 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Aspire 17 removed the need for Aspire.AppHost.Sdk: the AppHost uses Microsoft.NET.Sdk with these two explicit
+         packages, and adds the API with AddDotnetProject (by path) instead of a ProjectReference. -->
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" />
     <PackageReference Include="Aspire.Hosting.Redis" />
     <!-- CVE GHSA-hv8m-jj95-wg3x: transitive via StreamJsonRpc (Aspire.Hosting.AppHost dependency).
          Direct reference wires up the patched 2.5.302 pin in Directory.Packages.props. Remove once
          StreamJsonRpc/Aspire ships pinning a patched MessagePack. -->
     <PackageReference Include="MessagePack" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <ProjectReference Include="..\Api\ModularMonolith.Api.csproj" />
   </ItemGroup>
 
 </Project>

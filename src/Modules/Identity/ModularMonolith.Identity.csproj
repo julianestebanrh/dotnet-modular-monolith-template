@@ -36,6 +36,10 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" />
+    <!-- CVE GHSA-jhxf-6qff-p2jg (high): Microsoft.Bcl.Cryptography 10.0.0-10.0.15 denial of service. Transitive via
+         Microsoft.IdentityModel.Tokens 8.25.0 (which asks for 10.0.2). Direct reference wires up the patched pin in
+         Directory.Packages.props; NU1510 is suppressed because the shared framework also ships this assembly. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" NoWarn="NU1510" />
   </ItemGroup>
 
 </Project>
