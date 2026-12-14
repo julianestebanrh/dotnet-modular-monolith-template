@@ -28,7 +28,7 @@ public sealed class StorageFixture : IAsyncLifetime
             """{"identities":[{"name":"tests","credentials":[{"accessKey":"test-access","secretKey":"test-secret"}],"actions":["Admin","Read","Write","List","Tagging"]}]}""");
         _container = new ContainerBuilder(Image)
             .WithPortBinding(8333, true)
-            .WithResourceMapping(configPath, "/etc/seaweedfs/")
+            .WithResourceMapping(FilePath.Of(configPath), DirectoryPath.Of("/etc/seaweedfs/"))
             .WithCommand("server", "-dir=/data", "-ip.bind=0.0.0.0", "-s3", "-s3.config=/etc/seaweedfs/s3.json")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8333).ForPath("/healthz")))
             .Build();
