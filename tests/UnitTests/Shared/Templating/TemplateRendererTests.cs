@@ -276,6 +276,97 @@ public sealed class TemplateRendererTests
         act.Should().Throw<TemplateRenderException>().Which.ToString().Should().NotContain(ModelValue);
     }
 
+    [Theory]
+    [InlineData("{{ Model.Child.UserName }}")]
+    [InlineData("{{ Model.Child.Number }}")]
+    [InlineData("{{ Model['Child']['UserName'] }}")]
+    [InlineData("{{ Model.Name.Length }}")]
+    [InlineData("{{ Model.When.Year }}")]
+    [InlineData("{{ Model.GetType }}")]
+    [InlineData("{{ Model.ToString }}")]
+    [InlineData("{{ Model.GetHashCode }}")]
+    [InlineData("{{ Model.name }}")]
+    [InlineData("{{ Model.NAME }}")]
+    public void Render_WithMembersOutsideTheRegisteredModel_ThrowsSafeException(string source)
+    {
+        using var provider = new ServiceCollection().AddTemplateModel<NestedModel>().AddTemplateRendering().BuildServiceProvider();
+        var renderer = provider.GetRequiredService<ITemplateRenderer>();
+
+        var act = () => renderer.Render(TemplateKey, source, TemplateFormat.Text,
+            new NestedModel(new Leaf(ModelValue, 7), "ok", new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)));
+
+        var exception = act.Should().Throw<TemplateRenderException>().Which;
+        exception.ToString().Should().NotContain(ModelValue);
+        exception.InnerException.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData("{{ Model | json }}")]
+    [InlineData("{{ Model.Child | json }}")]
+    public void Render_WithJsonFilter_DoesNotSerializeMembersOfUnregisteredNestedTypes(string source)
+    {
+        // Fluid 3's default member access reflects over any object it meets, so a registered model holding a nested
+        // object would leak every public property of that object through the json filter.
+        using var provider = new ServiceCollection().AddTemplateModel<NestedModel>().AddTemplateRendering().BuildServiceProvider();
+        var renderer = provider.GetRequiredService<ITemplateRenderer>();
+
+        var result = renderer.Render(TemplateKey, source, TemplateFormat.Text,
+            new NestedModel(new Leaf(ModelValue, 7), "ok", new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)));
+
+        result.Should().NotContain(ModelValue).And.NotContain("UserName");
+    }
+
+    [Fact]
+    public void Render_IteratingAnUnregisteredNestedObject_YieldsNothing()
+    {
+        using var provider = new ServiceCollection().AddTemplateModel<NestedModel>().AddTemplateRendering().BuildServiceProvider();
+        var renderer = provider.GetRequiredService<ITemplateRenderer>();
+
+        var result = renderer.Render(TemplateKey, "{% for i in Model.Child %}{{ i }}{% endfor %}", TemplateFormat.Text,
+            new NestedModel(new Leaf(ModelValue, 7), "ok", new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)));
+
+        result.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Render_WithPublicField_DoesNotExposeIt()
+    {
+        // Only public properties are registered. Fluid 2 also exposed public fields; Fluid 3 with the allow-list does not.
+        using var provider = new ServiceCollection().AddTemplateModel<FieldModel>().AddTemplateRendering().BuildServiceProvider();
+        var renderer = provider.GetRequiredService<ITemplateRenderer>();
+
+        var act = () => renderer.Render(TemplateKey, "{{ Model.Field }}", TemplateFormat.Text, new FieldModel());
+
+        act.Should().Throw<TemplateRenderException>().Which.ToString().Should().NotContain(ModelValue);
+        renderer.Render(TemplateKey + "-property", "{{ Model.Property }}", TemplateFormat.Text, new FieldModel()).Should().Be("ok");
+    }
+
+    [Fact]
+    public void Render_WithUnformattedDate_UsesTheFluid3DefaultFormat()
+    {
+        // Pins an upgrade difference: Fluid 2 printed 2026-01-02 03:04:05Z. Templates that need a stable layout
+        // should use the date filter.
+        using var provider = new ServiceCollection().AddTemplateModel<NestedModel>().AddTemplateRendering().BuildServiceProvider();
+        var renderer = provider.GetRequiredService<ITemplateRenderer>();
+
+        var result = renderer.Render(TemplateKey, "{{ Model.When }}", TemplateFormat.Text,
+            new NestedModel(new Leaf(ModelValue, 7), "ok", new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)));
+
+        result.Should().Be("2026-01-02 03:04:05 UTC");
+    }
+
+    [Fact]
+    public void Render_WithRegisteredModel_ExposesItsPublicPropertiesByExactName()
+    {
+        using var provider = new ServiceCollection().AddTemplateModel<NestedModel>().AddTemplateRendering().BuildServiceProvider();
+        var renderer = provider.GetRequiredService<ITemplateRenderer>();
+
+        var result = renderer.Render(TemplateKey, "{{ Model.Name }}|{{ Model.When | date: '%Y' }}", TemplateFormat.Text,
+            new NestedModel(new Leaf(ModelValue, 7), "ok", new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc)));
+
+        result.Should().Be("ok|2026");
+    }
+
     private static ServiceProvider CreateProvider() => new ServiceCollection()
         .AddTemplateModel<SampleModel>()
         .AddTemplateRendering()
@@ -291,6 +382,17 @@ public sealed class TemplateRendererTests
 
     public sealed record SampleModel(string UserName);
     public sealed record ParentModel(SampleModel Child);
+    public sealed record Leaf(string UserName, int Number);
+    public sealed record NestedModel(Leaf Child, string Name, DateTime When);
+
+    public sealed class FieldModel
+    {
+#pragma warning disable CA1051 // Intentional: the test checks that a public field is not exposed to templates.
+        public string Field = ModelValue;
+#pragma warning restore CA1051
+
+        public string Property { get; } = "ok";
+    }
 
     public sealed record CancelingModel(CancellationToken CancellationToken)
     {
