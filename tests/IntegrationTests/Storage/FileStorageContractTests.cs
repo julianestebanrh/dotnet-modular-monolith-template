@@ -28,7 +28,7 @@ public sealed class StorageFixture : IAsyncLifetime
             """{"identities":[{"name":"tests","credentials":[{"accessKey":"test-access","secretKey":"test-secret"}],"actions":["Admin","Read","Write","List","Tagging"]}]}""");
         _container = new ContainerBuilder(Image)
             .WithPortBinding(8333, true)
-            .WithResourceMapping(configPath, "/etc/seaweedfs/")
+            .WithResourceMapping(FilePath.Of(configPath), DirectoryPath.Of("/etc/seaweedfs/"))
             .WithCommand("server", "-dir=/data", "-ip.bind=0.0.0.0", "-s3", "-s3.config=/etc/seaweedfs/s3.json")
             .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(r => r.ForPort(8333).ForPath("/healthz")))
             .Build();
@@ -176,7 +176,9 @@ public abstract class FileStorageContractTests(StorageFixture fixture, bool s3)
         var storage = provider.GetRequiredService<IFileStorage>();
         var key = Key + "/a + é";
         await storage.SaveAsync(key, new MemoryStream([1, 2]), "text/plain");
-        var uri = await storage.GetTemporaryUrlAsync(key, TimeSpan.FromSeconds(2));
+        // The positive and tampering checks use a URL that cannot expire under a slow CI runner: with a 2 s lifetime a
+        // first request delayed by more than 2 s came back Forbidden and failed the test for the wrong reason.
+        var uri = await storage.GetTemporaryUrlAsync(key, TimeSpan.FromMinutes(5));
         if (!s3) { Assert.Null(uri); return; }
         Assert.NotNull(uri);
         Assert.Equal("http", uri.Scheme);
@@ -189,14 +191,17 @@ public abstract class FileStorageContractTests(StorageFixture fixture, bool s3)
         Assert.NotEqual(uri, tampered);
         using var invalidResponse = await http.GetAsync(tampered);
         Assert.Equal(HttpStatusCode.Forbidden, invalidResponse.StatusCode);
-        // The server validates expiry with its own clock; a container/VM clock that lags the host by a few
-        // seconds must not make this flaky, so wait for the URL to stop working instead of a fixed delay.
+        // Expiry is checked on a separate short-lived URL. The server validates expiry with its own clock; a
+        // container/VM clock that lags the host by a few seconds must not make this flaky, so wait for the URL to
+        // stop working instead of a fixed delay.
+        var shortLived = await storage.GetTemporaryUrlAsync(key, TimeSpan.FromSeconds(2));
+        Assert.NotNull(shortLived);
         var deadline = DateTime.UtcNow.AddSeconds(30);
         HttpStatusCode last;
         do
         {
             await Task.Delay(TimeSpan.FromMilliseconds(500));
-            using var expiredResponse = await http.GetAsync(uri);
+            using var expiredResponse = await http.GetAsync(shortLived);
             last = expiredResponse.StatusCode;
         }
         while (last != HttpStatusCode.Forbidden && DateTime.UtcNow < deadline);

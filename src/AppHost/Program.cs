@@ -35,7 +35,10 @@ var gotenberg = builder.AddContainer("gotenberg", "gotenberg/gotenberg", "8.38.1
     .WithHttpHealthCheck("/health");
 #endif
 
-var api = builder.AddProject<Projects.ModularMonolith_Api>("api")
+// The "http" launch profile (Api/Properties/launchSettings.json) sets ASPNETCORE_ENVIRONMENT=Development and port 5000.
+// Without it Aspire picks the first profile ("docker"), which is meant for the Docker Compose flow.
+var api = builder.AddDotnetProject("api", "../Api/ModularMonolith.Api.csproj", options => options.LaunchProfileName = "http")
+    .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
     .WithReference(db)
     .WithReference(redis)
     .WaitFor(db)

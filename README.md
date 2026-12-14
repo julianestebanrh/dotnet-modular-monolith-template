@@ -121,7 +121,7 @@ These diagrams introduce the shape of the template, not every implementation det
 | `src/Shared/Infrastructure/` | IOutboxContext, BaseModuleDbContext, ProcessOutboxMessagesJob, Redis cache, Audit, Liquid template renderer, `IFileStorage` (Local and S3-compatible) |
 | `src/Shared/Contracts/` | Cross-module event records |
 | `src/ServiceDefaults/` | OTel traces/metrics/logs, health checks, resilience |
-| `src/AppHost/` | Aspire 9.3 orchestration: Postgres + pgAdmin, Redis + Commander, Mailpit (dev mail catcher), SeaweedFS (dev S3 storage) |
+| `src/AppHost/` | Aspire 17 orchestration: Postgres + pgAdmin, Redis + Commander, Mailpit (dev mail catcher), SeaweedFS (dev S3 storage) |
 | `tools/email-templates/` | MJML build tooling for email templates (Node only needed when editing templates) |
 | `tests/` | Unit, Integration (Testcontainers), Architecture (NetArchTest) |
 
@@ -141,19 +141,18 @@ These diagrams introduce the shape of the template, not every implementation det
 
 ### Aspire (recommended)
 
-1. Install the Aspire workload (one-time):
-   ```bash
-   dotnet workload install aspire
-   ```
-2. Set JWT signing key:
+1. Set the JWT signing key and the public base URL (the API refuses to start without them):
    ```bash
    dotnet user-secrets set "JwtSettings:Secret" "your-secret-min-32-chars" --project src/Api
+   dotnet user-secrets set "AppSettings:BaseUrl" "http://localhost:5000" --project src/Api
    ```
-3. Run:
+2. Run (no Aspire workload is needed with Aspire 17; the first run creates an ignored `src/AppHost/aspire.config.json`):
    ```bash
    dotnet run --project src/AppHost
    ```
-4. Open the Aspire dashboard at `https://localhost:15888`
+3. Open the Aspire dashboard with the login link printed in the console.
+
+On macOS, AirPlay Receiver answers on port 5000 for `localhost` (IPv6) with `403`; call the API at `http://127.0.0.1:5000` or turn AirPlay Receiver off.
 
 ### Docker Compose (no Aspire workload needed)
 
@@ -161,9 +160,10 @@ These diagrams introduce the shape of the template, not every implementation det
    ```bash
    docker compose up -d
    ```
-2. Set JWT signing key and run:
+2. Set the JWT signing key and the public base URL, then run:
    ```bash
    dotnet user-secrets set "JwtSettings:Secret" "your-secret-min-32-chars" --project src/Api
+   dotnet user-secrets set "AppSettings:BaseUrl" "http://localhost:5000" --project src/Api
    dotnet run --project src/Api --launch-profile docker
    ```
 

@@ -3,7 +3,7 @@
 # Stage 2 (runtime): copies only the published output into the ASP.NET runtime image.
 
 # Base images are pinned by digest for reproducible, scanned builds; Dependabot (docker ecosystem) proposes updates.
-FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:aff8e56307cc2389d1b07d60a2d9512402361d445be6e24630e1edf89ae50bcd AS build
 WORKDIR /src
 # Skips the Husky git-hook install that Api.csproj runs on restore outside CI (no .git in the image).
 ENV CI=true
@@ -43,8 +43,16 @@ RUN dotnet publish src/Api/ModularMonolith.Api.csproj \
     -o /app/publish
 
 # ── Runtime stage ──────────────────────────────────────────────────────────────
-FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:aac50ceef10391e78a899e3d2ccd00bbafa2dcb56ccf4586cbccf00edb84fc21 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 AS runtime
 WORKDIR /app
+
+# Microsoft rebuilds this base image on its own schedule, so Ubuntu security fixes can lag behind the archive for
+# days and the image scan in CI (fixed High/Critical findings fail the build) would block every release. Upgrade the
+# OS packages here, as root and before dropping to the non-root user. The digest pin above keeps the base reproducible;
+# this layer only applies the patches Ubuntu has already published and becomes a no-op once the base catches up.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
 
 # Non-root user — never run as root in production. The .NET 8+ images (Ubuntu-based since .NET 10) ship a
 # non-root `app` user and expose its numeric id as APP_UID; a numeric USER satisfies Kubernetes runAsNonRoot.

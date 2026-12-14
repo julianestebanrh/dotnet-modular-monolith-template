@@ -71,6 +71,8 @@ docker-compose.override.yml
 
 # Aspire
 .aspire/
+# Created by the Aspire CLI on every `dotnet run` of the AppHost
+src/AppHost/aspire.config.json
 
 # Local AI-agent tooling metadata (machine-specific absolute paths — never shared)
 .atl/
