@@ -120,6 +120,23 @@ public sealed class ContainerHardeningTests
     }
 
     [Fact]
+    public void Dockerfile_UpgradesOsPackagesInTheRuntimeStage_BeforeDroppingRoot()
+    {
+        // Microsoft rebuilds the base image on its own schedule, so Ubuntu security fixes can lag behind the archive
+        // for days and the CI image scan (fixed High/Critical findings fail) blocks every build. The upgrade runs as
+        // root in the runtime stage, before USER switches to the non-root app user.
+        var dockerfile = ReadRootFile("Dockerfile");
+        var runtime = dockerfile[dockerfile.IndexOf("AS runtime", StringComparison.Ordinal)..];
+
+        var upgrade = runtime.IndexOf("apt-get upgrade", StringComparison.Ordinal);
+        var user = runtime.IndexOf("USER $APP_UID", StringComparison.Ordinal);
+
+        Assert.True(upgrade >= 0, "The runtime stage must upgrade OS packages");
+        Assert.True(user > upgrade, "The upgrade must run before USER $APP_UID");
+        Assert.Contains("rm -rf /var/lib/apt/lists/*", runtime);
+    }
+
+    [Fact]
     public void Dockerfile_CopiesEveryProjectTheApiReferences_BeforeRestore()
     {
         // A ProjectReference whose .csproj is not copied before `dotnet restore` leaves it out of the assets file,
