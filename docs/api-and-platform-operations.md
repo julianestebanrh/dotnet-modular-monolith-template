@@ -127,6 +127,8 @@ type(scope)?: description
 
 Valid types: `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`. Scopes are optional lowercase alphanumeric with `._-` allowed. `commit-msg` validates this format; `pre-push` runs unit and architecture tests, not Docker-dependent integration tests.
 
+`pre-commit` and `pre-push` also run the [secret and sensitive-file check](operations/security-automation.md#secret-and-sensitive-file-check), which requires `gitleaks` on `PATH`.
+
 Branches release as follows: `develop` produces alpha releases, `staging` release candidates, and `main` stable releases. Feature branches inherit their increment from `develop` and publish no release.
 
 ## CI/CD and GitVersion
