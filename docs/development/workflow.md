@@ -8,6 +8,8 @@ This guide covers everything from first setup to adding a production feature.
 
 ### 1. Clone and restore
 
+Install [gitleaks](https://github.com/gitleaks/gitleaks#installing) (`brew install gitleaks`); commits and pushes are blocked without it.
+
 ```bash
 git clone <repo-url>
 cd <project-name>

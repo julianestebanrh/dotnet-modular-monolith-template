@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks secrets and sensitive files from being committed.
+exec bash scripts/check-secrets.sh staged

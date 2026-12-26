@@ -200,7 +200,7 @@ dotnet test tests/IntegrationTests/           # requires Docker running
 
 ## Git workflow
 
-This project enforces [Conventional Commits](https://www.conventionalcommits.org) via **Husky.Net** (a .NET tool — no Node.js required for commits or builds). Hooks are installed automatically on `dotnet restore`.
+This project enforces [Conventional Commits](https://www.conventionalcommits.org) via **Husky.Net** (a .NET tool — no Node.js required for commits or builds). Hooks are installed automatically on `dotnet restore`. Commits and pushes also require [gitleaks](https://github.com/gitleaks/gitleaks#installing) for the [secret check](docs/operations/security-automation.md#secret-and-sensitive-file-check).
 
 ### Commit types
 

@@ -65,16 +65,30 @@ Triage, patch and notification SLAs are adopter-owned: set severity-specific tar
 3. Have the deployment owner contain exposure using approved incident procedures, rotate compromised secrets/sessions as appropriate and coordinate with affected operators. The template team cannot contain adopter infrastructure.
 4. Patch/mitigate, rerun checks and deployment smoke tests, and monitor the actual fleet. Agree on private status updates and coordinated disclosure; record residual risk and follow-up work. Do not promise a remediation date without the adopter's decision.
 
+## Secret and sensitive-file check
+
+`scripts/check-secrets.sh` blocks credentials and files such as `.env`, `*.pfx`, `*.pem` or `secrets.json`:
+
+| Where | What is checked |
+|---|---|
+| `pre-commit` hook | Staged changes |
+| `pre-push` hook | Every commit being pushed, including ones a later commit reverted |
+| `CI — secret scan` workflow | The whole history, on every push and pull request |
+
+- The hooks require [gitleaks](https://github.com/gitleaks/gitleaks#installing) (`brew install gitleaks`) and block when it is missing. CI installs a pinned, checksum-verified release.
+- Rules live in `.gitleaks.toml`; `bash scripts/test-check-secrets.sh` tests the behaviour.
+- False positive: add `gitleaks:allow` in a comment on that line, or a narrow allowlist in `.gitleaks.toml` reviewed like code. Never allow a real credential.
+- Limits: hooks can be skipped with `--no-verify`, and CI detects a leak only after it was pushed. Pattern matching misses some secrets. A leaked value must be revoked and rotated.
+
 ## Adopter-owned protections and explicit gaps
 
 | Option | Why / decision to make |
 |---|---|
 | Host secret scanning and push protection | Enable GitHub's protections when available for your repository/license, or equivalents on your host. Configure bypass review and incident ownership; these are host settings, not enabled by this template. |
 | CodeQL default setup | Consider host-managed static analysis where repository/language/license support permits it. Select scope, permissions and failure policy. No CodeQL job or account is provisioned here. |
-| Gitleaks pre-commit or CI | A local/CI scanner can run without an external service account. Adopt a verified version/checksum or full action SHA, baseline and exception-review policy; do not upload secrets to an unreviewed service. No scanner binary/action is installed here. |
 | Full commit-SHA action pins | Stronger immutability than mutable major tags, but less readable and requires verified upstream commits plus an update process. Existing reference tags remain unchanged; no unverified SHA was invented. An update tool, if you adopt one, can keep pinned SHAs current. |
 | SBOM and deployment/image scanning | Consider a verified CycloneDX tool and registry/runtime scanners; define ownership, retention and release linkage. No new tool is installed here. |
 
-Existing defenses are not secret scanning: Husky validates commit format and runs unit/architecture tests before push; `.dockerignore` excludes conventional secret paths from build contexts; tracked appsettings must contain no real secrets; startup validates JWT configuration. None detects arbitrary leaked credentials. An exposed secret still needs revocation/rotation even after removing it from a file.
+Other defenses are not secret scanning: `.dockerignore` excludes conventional secret paths from build contexts; tracked appsettings must contain no real secrets; startup validates JWT configuration. An exposed secret still needs revocation/rotation even after removing it from a file.
 
 Not provided: live scanning of deployed images, registry/OS vulnerability gates, npm advisory gating (`npm ci` does not fail merely because its audit summary reports issues), SBOM generation, provenance/signing, SAST execution, automatic remediation/merge, private-report host setup, incident notifications, SLA enforcement or fleet containment. A clean NuGet scan does not certify production security.
