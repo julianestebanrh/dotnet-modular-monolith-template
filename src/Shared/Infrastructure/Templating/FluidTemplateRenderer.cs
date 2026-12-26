@@ -20,20 +20,28 @@ internal sealed class FluidTemplateRenderer : ITemplateRenderer
 
     public FluidTemplateRenderer(IOptions<TemplateRendererOptions> options, IEnumerable<ITemplateModelRegistration> registrations)
     {
-        _options = new TemplateOptions
-        {
-            MaxSteps = options.Value.MaxSteps,
-            MaxRecursion = options.Value.MaxRecursion,
-            StrictVariables = true,
-            ModelNamesComparer = StringComparer.Ordinal
-        };
-        _options.MemberAccessStrategy.IgnoreCasing = false;
-
-        foreach (var registration in registrations)
+        var registered = registrations.ToList();
+        foreach (var registration in registered)
         {
             _modelTypes.Add(registration.ModelType);
-            registration.Register(_options.MemberAccessStrategy);
         }
+
+        // Fluid 3 options are immutable: member access is configured through the builder, and only the members that
+        // each registered model type exposes are reachable from a template.
+        _options = new TemplateOptionsBuilder()
+            .WithMemberAccessStrategy(() => new AllowListMemberAccessStrategy())
+            .WithMaxSteps(options.Value.MaxSteps)
+            .WithMaxRecursion(options.Value.MaxRecursion)
+            .WithStrictVariables()
+            .WithModelNamesComparer(StringComparer.Ordinal)
+            .ConfigureMemberAccess(strategy =>
+            {
+                foreach (var registration in registered)
+                {
+                    registration.Register(strategy);
+                }
+            })
+            .Build();
     }
 
     public string Render<TModel>(string templateKey, string templateSource, TemplateFormat format, TModel model)
