@@ -1,0 +1,3 @@
+#!/bin/sh
+# Blocks secrets and sensitive files from being pushed. Git passes the refs being pushed on stdin.
+exec bash scripts/check-secrets.sh push

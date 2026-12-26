@@ -216,6 +216,7 @@ Do not turn an architecture-test failure into an exception. Read the linked guid
 - Central Package Management is mandatory: versions belong only in `Directory.Packages.props`; `Directory.Build.props` contains build properties; normal project references have no `Version=`. See [dependency management](docs/development/dependency-management.md).
 - Husky.Net installs hooks on `dotnet restore` outside CI. Commit messages use `type(scope)?: description`; scopes are lowercase alphanumeric plus `._-`.
 - `commit-msg` validates the format; `pre-push` runs unit and architecture tests, not integration tests.
+- Never commit secrets or key files. `scripts/check-secrets.sh` (`pre-commit`, `pre-push`, `secret-scan.yml`) blocks them and requires `gitleaks`; never bypass it with `--no-verify` or widen `.gitleaks.toml` for a real credential. See [security automation](docs/operations/security-automation.md#secret-and-sensitive-file-check).
 - Branch-push workflows that run GitVersion (`ci-develop.yml`, `ci-staging.yml`, `ci-main.yml`) must use `actions/checkout@v4` with `fetch-depth: 0`. Removing it silently produces incorrect versions.
 
 See [API and platform operations](docs/api-and-platform-operations.md) for release, coverage, Docker, Aspire, and smoke-test contracts.
