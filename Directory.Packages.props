@@ -36,6 +36,9 @@
     <PackageVersion Include="Aspire.Hosting.Redis" Version="17.0.1" />
     <PackageVersion Include="Aspire.Npgsql.EntityFrameworkCore.PostgreSQL" Version="17.0.1" />
     <PackageVersion Include="Aspire.StackExchange.Redis" Version="17.0.1" />
+    <!-- GHSA-r5w3-c3gf-w53h (high): Aspire 17.0.1 brings YamlDotNet 18.1.0 transitively; 18.1.2 is the first
+         patched release. The AppHost references it directly so this version applies. -->
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup Label="Service Defaults / OTel">
