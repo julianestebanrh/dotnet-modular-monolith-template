@@ -245,3 +245,7 @@ Start with the [documentation map](docs/README.md) for the full, navigable guide
 | [`AGENTS.md`](AGENTS.md) | Canonical portable technical contract for repository work. |
 | [`CLAUDE.md`](CLAUDE.md) | Claude compatibility adapter that imports `AGENTS.md`. |
 | [`docs/README.md`](docs/README.md) | Complete guide map: architecture, development, operations, AI collaboration, and decisions. |
+
+## License
+
+Released under the [MIT License](LICENSE).
