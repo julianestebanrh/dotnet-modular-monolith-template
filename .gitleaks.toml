@@ -1,0 +1,49 @@
+# Secret scanning rules used by scripts/check-secrets.sh (git hooks and CI).
+# The default gitleaks rules detect provider tokens and private keys; the rules below add plain passwords.
+title = "Repository secret rules"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "connection-string-password"
+description = "Literal password inside a connection string"
+regex = '''(?i)\b(?:password|pwd)=([^;"'\s<>{}$\\][^;"'\s\\]{3,})'''
+secretGroup = 1
+keywords = ["password=", "pwd="]
+
+[[rules.allowlists]]
+description = "Local development database placeholder"
+regexes = ['''^postgres$''']
+
+[[rules.allowlists]]
+description = "Test projects use fake connection strings"
+paths = ['''^tests/''']
+
+[[rules]]
+id = "config-file-credential"
+description = "Literal credential in a configuration file"
+path = '''(?i)(appsettings[^/]*\.json|\.ya?ml|\.env[^/]*|\.config|\.properties)$'''
+regex = '''(?i)[\w.:-]*(?:password|secret|api_?key|access_?key|token)["']?\s*[:=]\s*["']?([^"'\s,{}$<>#?\[\]][^"'\s]{5,})'''
+secretGroup = 1
+keywords = ["password", "secret", "key", "token"]
+
+[[rules.allowlists]]
+description = "Local development placeholders"
+regexes = ['''^postgres$''', '''^your-secret-32-chars-min$''']
+
+[[rules]]
+id = "source-code-credential"
+description = "Hardcoded credential in source code or scripts"
+path = '''(?i)\.(cs|sh|ps1|js|mjs|ts)$'''
+regex = '''(?i)\b\w*(?:password|secret|api_?key|access_?key)\s*=\s*"([^"$\s{}][^"\s{}]{7,})"'''
+secretGroup = 1
+keywords = ["password", "secret", "key"]
+
+[[rules.allowlists]]
+description = "Test projects use throwaway credentials; provider tokens are still detected by the default rules"
+paths = ['''^tests/''']
+
+[[rules.allowlists]]
+description = "Fixed password of the disposable account created by scripts/smoke-test.sh"
+regexes = ['''^Smoke@test123!$''']

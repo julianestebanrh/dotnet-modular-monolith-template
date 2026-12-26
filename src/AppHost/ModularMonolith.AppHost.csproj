@@ -18,6 +18,9 @@
          Direct reference wires up the patched 2.5.302 pin in Directory.Packages.props. Remove once
          StreamJsonRpc/Aspire ships pinning a patched MessagePack. -->
     <PackageReference Include="MessagePack" />
+    <!-- GHSA-r5w3-c3gf-w53h: wires up the patched YamlDotNet pin over the Aspire transitive version.
+         Remove once Aspire ships with YamlDotNet 18.1.2 or later. -->
+    <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
 </Project>
